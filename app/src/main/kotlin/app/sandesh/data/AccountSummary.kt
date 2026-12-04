@@ -2,7 +2,10 @@ package app.sandesh.data
 
 import app.sandesh.core.AccountKind
 import app.sandesh.core.AccountUpdate
+import app.sandesh.core.Sender
 import app.sandesh.core.SenderNames
+import app.sandesh.core.SenderParser
+import app.sandesh.core.Transaction
 
 /** One bank account, credit card or wallet, as last described by its SMS. */
 data class AccountSummary(
@@ -51,4 +54,32 @@ fun FinanceItem.belongsTo(account: AccountSummary): Boolean {
     val bank = tx.bank ?: return false
     if (AccountUpdate.issuerFamily(bank) != account.name) return false
     return account.last4 == null || tx.account?.takeLast(4) == account.last4
+}
+
+/** One SMS about an account: its full text, plus the money it moved when the SMS says. */
+data class AccountMessage(val message: Message, val tx: Transaction?)
+
+/**
+ * Whether an SMS is about this account. The sender must be the same bank or wallet, and the
+ * last digits must match: the ones parsed from the SMS when there are any, otherwise the
+ * digits appearing anywhere in its text. Accounts with no known digits (most wallets) take
+ * the issuer's SMS that name no other account.
+ */
+fun AccountSummary.owns(address: String, body: String, update: AccountUpdate?, tx: Transaction?): Boolean {
+    val entity = tx?.bank ?: update?.issuer ?: (SenderParser.parse(address) as? Sender.Business)?.entity ?: return false
+    if (AccountUpdate.issuerFamily(entity) != name) return false
+    val parsed = update?.last4
+    val spent = tx?.account?.takeLast(4)
+    return if (last4 != null) {
+        when {
+            // The account parser also names the account's kind, so a card never passes for a bank account.
+            parsed == last4 -> update!!.kind == kind
+            // A bill payment names the debited bank account (tx) and the card it paid (update): both count.
+            spent == last4 -> parsed != spent
+            parsed == null && spent == null -> Regex("""(?<!\d)$last4(?!\d)""").containsMatchIn(body)
+            else -> false
+        }
+    } else {
+        parsed == null && spent == null && (update == null || update.kind == kind)
+    }
 }

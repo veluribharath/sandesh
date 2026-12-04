@@ -26,14 +26,14 @@ import kotlinx.coroutines.delay
 
 /** Copies an OTP; the button itself says "Copied" for a moment, so no toast is needed. */
 @Composable
-fun CopyButton(code: String, modifier: Modifier = Modifier) {
+fun CopyButton(code: String, modifier: Modifier = Modifier, label: String = "OTP") {
     val context = LocalContext.current
     var copied by remember { mutableStateOf(false) }
     LaunchedEffect(copied) { if (copied) { delay(2000); copied = false } }
     FilledTonalButton(
         onClick = {
             context.getSystemService(ClipboardManager::class.java)
-                ?.setPrimaryClip(ClipData.newPlainText("OTP", code))
+                ?.setPrimaryClip(ClipData.newPlainText(label, code))
             copied = true
         },
         modifier = modifier.heightIn(min = 48.dp),

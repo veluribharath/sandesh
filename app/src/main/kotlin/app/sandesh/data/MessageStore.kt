@@ -119,6 +119,23 @@ class MessageStore(private val context: Context) {
         return out
     }
 
+    /** Every transaction SMS since [from] about [account], newest first. */
+    fun accountMessages(account: AccountSummary, from: Long): List<AccountMessage> {
+        val out = ArrayList<AccountMessage>()
+        query(
+            "${Telephony.Sms.TYPE} = ? AND ${Telephony.Sms.DATE} >= ?",
+            arrayOf(Telephony.Sms.MESSAGE_TYPE_INBOX.toString(), from.toString()),
+            "${Telephony.Sms.DATE} DESC",
+        ) { m ->
+            if (Classifier.classify(m.address, m.body) == Category.TRANSACTIONS) {
+                val update = app.sandesh.core.AccountParser.parse(m.address, m.body)
+                val tx = FinanceParser.parse(m.address, m.body)
+                if (account.owns(m.address, m.body, update, tx)) out += AccountMessage(m, tx)
+            }
+        }
+        return out
+    }
+
     /** Every SMS since [from] that names a bank account, card or wallet, newest first. */
     fun accountEvents(from: Long, limit: Int = Int.MAX_VALUE): List<AccountEvent> {
         val out = ArrayList<AccountEvent>()

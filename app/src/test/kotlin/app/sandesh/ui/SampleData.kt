@@ -1,6 +1,7 @@
 package app.sandesh.ui
 
 import app.sandesh.core.AccountKind
+import app.sandesh.data.AccountMessage
 import app.sandesh.data.AccountSummary
 import android.provider.Telephony
 import app.sandesh.core.Category
@@ -96,5 +97,18 @@ object SampleData {
         acct(AccountKind.CARD, "AXISBK", "9012", 1 * DAY, limit = 84001.0, due = 15998.0, dueDate = "18-12-2026"),
         acct(AccountKind.CARD, "HDFCBK", "7781", 9 * DAY, limit = 142500.0),
         acct(AccountKind.WALLET, "AMAZNP", null, 3 * DAY, balance = 640.0),
+    )
+
+    private fun sms(id: Long, address: String, body: String, ago: Long) = run {
+        val m = Message(id, 10, address, body, now - ago, Telephony.Sms.MESSAGE_TYPE_INBOX, -1, true)
+        AccountMessage(m, app.sandesh.core.FinanceParser.parse(address, body))
+    }
+
+    val hdfcMessages = listOf(
+        sms(101, "AX-HDFCBK-S", "Rs.2,450.00 debited from A/c XX1234 to VPA swiggy@icici on 04-12-26. Not you? Call 18002586161. Avl Bal Rs 18,320.55", 30 * MIN),
+        sms(102, "VM-HDFCBK-S", "Update! INR 1,200.00 credited to HDFC Bank A/c XX1234 on 04-12-26 by VPA rahul@okaxis. Avl Bal INR 20,770.55", 3 * HOUR),
+        sms(103, "AX-HDFCBK-S", "Rs.1,500.00 debited from A/c XX1234 to VPA ramesh@okhdfcbank on 02-12-26. Avl Bal Rs 19,570.55", 2 * DAY),
+        sms(104, "AX-HDFCBK-S", "Available Bal in HDFC Bank A/c XX1234 as on 01-12-26 is INR 21,070.55. Cheque clearing may affect balance.", 3 * DAY),
+        sms(105, "AX-HDFCBK-S", "Rs.12,000.00 debited from A/c XX1234 on 01-12-26 towards HDFC Bank Credit Card XX7781 payment. Avl Bal Rs 33,070.55", 3 * DAY + 2 * HOUR),
     )
 }

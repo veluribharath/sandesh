@@ -55,6 +55,7 @@ import app.sandesh.core.SpendCategorizer
 import app.sandesh.core.SpendCategory
 import app.sandesh.data.FinanceItem
 import app.sandesh.data.MessageStore
+import app.sandesh.data.AccountMessage
 import app.sandesh.data.AccountSummary
 import app.sandesh.data.summarizeAccounts
 import androidx.compose.material3.SegmentedButton
@@ -98,11 +99,6 @@ fun FinanceScreen(
             runCatching { summarizeAccounts(MessageStore(context).accountEvents(yearAgo)) }.getOrDefault(emptyList())
         }
     }
-    val yearItems by produceState<List<FinanceItem>?>(null) {
-        value = withContext(Dispatchers.IO) {
-            runCatching { MessageStore(context).transactions(yearAgo, System.currentTimeMillis() + 60_000) }.getOrDefault(emptyList())
-        }
-    }
 
     FinanceContent(
         month = DateFormat.format("MMMM yyyy", start).toString(),
@@ -114,7 +110,13 @@ fun FinanceScreen(
         showBalances = showBalances,
         bottomBar = bottomBar,
         accounts = accounts,
-        accountItems = yearItems,
+        accountMessages = { account ->
+            produceState<List<AccountMessage>?>(null, account.key) {
+                value = withContext(Dispatchers.IO) {
+                    runCatching { MessageStore(context).accountMessages(account, yearAgo) }.getOrDefault(emptyList())
+                }
+            }.value
+        },
     )
 }
 
@@ -155,7 +157,8 @@ fun FinanceContent(
     showBalances: Boolean = false,
     bottomBar: @Composable () -> Unit = {},
     accounts: List<AccountSummary>? = emptyList(),
-    accountItems: List<FinanceItem>? = null,
+    /** The account's SMS, newest first; null while loading. */
+    accountMessages: @Composable (AccountSummary) -> List<AccountMessage>? = { emptyList() },
     initialView: FinanceView = FinanceView.SPENDING,
     initialAccount: String? = null,
 ) {
@@ -167,7 +170,7 @@ fun FinanceContent(
     val open = accounts?.firstOrNull { it.key == openKey }
     if (open != null) {
         androidx.activity.compose.BackHandler { openKey = null }
-        AccountDetail(open, accountItems, reveal, { reveal = !reveal }, { openKey = null }, onOpenThread)
+        AccountDetail(open, accountMessages(open), reveal, { reveal = !reveal }, { openKey = null }, onOpenThread)
         return
     }
 
@@ -366,7 +369,7 @@ private fun WhereItWent(list: List<FinanceItem>) {
 }
 
 @Composable
-private fun CategoryIcon(c: SpendCategory, size: androidx.compose.ui.unit.Dp = 36.dp) {
+internal fun CategoryIcon(c: SpendCategory, size: androidx.compose.ui.unit.Dp = 36.dp) {
     val color = c.color()
     Box(
         Modifier.size(size).clip(CircleShape).background(color.copy(alpha = 0.18f)),
