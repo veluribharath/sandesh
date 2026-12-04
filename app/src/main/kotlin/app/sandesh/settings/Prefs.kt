@@ -28,7 +28,7 @@ class Prefs private constructor(private val sp: SharedPreferences?) {
         private set
     var otpCopyInNotification by mutableStateOf(sp?.getBoolean(OTP_COPY, true) ?: true)
         private set
-    var showBalances by mutableStateOf(sp?.getBoolean(BALANCES, true) ?: true)
+    var showBalances by mutableStateOf(sp?.getBoolean(BALANCES, false) ?: false)
         private set
     /** Subscription id of the SIM to send from by default, or -1 for "ask / first SIM". */
     var defaultSim by mutableStateOf(sp?.getInt(SIM, -1) ?: -1)

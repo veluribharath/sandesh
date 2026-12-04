@@ -1,5 +1,7 @@
 package app.sandesh.ui
 
+import app.sandesh.core.AccountKind
+import app.sandesh.data.AccountSummary
 import android.provider.Telephony
 import app.sandesh.core.Category
 import app.sandesh.core.Direction
@@ -77,5 +79,22 @@ object SampleData {
         fin(899.0, Direction.DEBIT, "APOLLO PHARMACY", "AXISBK", Mode.CARD, 5 * DAY),
         fin(299.0, Direction.DEBIT, "jio@sbi", "SBIUPI", Mode.UPI, 6 * DAY),
         fin(1500.0, Direction.DEBIT, "ramesh@okhdfcbank", "HDFCBK", Mode.UPI, 6 * DAY),
+    )
+
+    private fun acct(kind: AccountKind, issuer: String, last4: String?, ago: Long, balance: Double? = null, limit: Double? = null, due: Double? = null, dueDate: String? = null) =
+        AccountSummary(
+            key = "$kind|$issuer|$last4", kind = kind, issuer = issuer, last4 = last4, lastSeen = now - ago,
+            balance = balance, balanceDate = balance?.let { now - ago },
+            availableLimit = limit, limitDate = limit?.let { now - ago },
+            totalDue = due, dueDate = dueDate,
+        )
+
+    val accounts = listOf(
+        acct(AccountKind.BANK, "HDFCBK", "1234", 30 * MIN, balance = 18320.55),
+        acct(AccountKind.BANK, "ICICIB", "5678", 1 * DAY, balance = 102450.20),
+        acct(AccountKind.BANK, "SBIN", "4410", 12 * DAY, balance = 46210.00),
+        acct(AccountKind.CARD, "AXISBK", "9012", 1 * DAY, limit = 84001.0, due = 15998.0, dueDate = "18-12-2026"),
+        acct(AccountKind.CARD, "HDFCBK", "7781", 9 * DAY, limit = 142500.0),
+        acct(AccountKind.WALLET, "AMAZNP", null, 3 * DAY, balance = 640.0),
     )
 }

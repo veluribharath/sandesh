@@ -128,8 +128,8 @@ fun SettingsScreen(
             item {
                 Section("Finance") {
                     SwitchRow(
-                        R.drawable.sym_account_balance_wallet, "Show account balances",
-                        "Turn off to hide balances when showing the screen to others",
+                        R.drawable.sym_account_balance_wallet, "Show balances when Finance opens",
+                        "Off keeps amounts hidden until you tap Show balances",
                         prefs.showBalances, prefs::updateShowBalances,
                     )
                 }
