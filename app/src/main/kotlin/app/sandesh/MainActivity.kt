@@ -1,48 +1,154 @@
 package app.sandesh
 
 import android.Manifest
-import android.content.pm.PackageManager
+import android.content.Intent
 import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.activity.viewModels
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
-import androidx.core.content.ContextCompat
-import app.sandesh.ui.InboxScreen
-import app.sandesh.ui.PermissionScreen
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
+import androidx.lifecycle.lifecycleScope
+import app.sandesh.data.Contacts
+import app.sandesh.data.MessageStore
+import app.sandesh.notify.Notifications
+import app.sandesh.ui.ConversationListScreen
+import app.sandesh.ui.ConversationScreen
+import app.sandesh.ui.InboxViewModel
+import app.sandesh.ui.NewMessageScreen
 import app.sandesh.ui.SandeshTheme
+import app.sandesh.ui.SetupScreen
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+/** Which screen is showing. Kept tiny on purpose: three screens don't need a navigation library. */
+sealed interface Screen {
+    data object Inbox : Screen
+    data class Thread(val threadId: Long, val address: String, val draft: String = "") : Screen
+    data class New(val draft: String = "") : Screen
+}
 
 class MainActivity : ComponentActivity() {
+    private val viewModel: InboxViewModel by viewModels()
+    private var screen by mutableStateOf<Screen>(Screen.Inbox)
+    private var isDefault by mutableStateOf(false)
 
-    private val permissions = buildList {
-        add(Manifest.permission.READ_SMS)
-        add(Manifest.permission.RECEIVE_SMS)
+    private val extraPermissions = buildList {
+        add(Manifest.permission.READ_CONTACTS)     // show names instead of numbers
+        add(Manifest.permission.READ_PHONE_STATE)  // list SIMs for dual-SIM phones
         if (Build.VERSION.SDK_INT >= 33) add(Manifest.permission.POST_NOTIFICATIONS)
     }.toTypedArray()
-
-    private fun canReadSms() =
-        ContextCompat.checkSelfPermission(this, Manifest.permission.READ_SMS) ==
-            PackageManager.PERMISSION_GRANTED
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        Notifications.createChannels(this)
+        isDefault = DefaultSmsApp.isDefault(this)
+        handleIntent(intent)
+
         setContent {
             SandeshTheme {
-                var granted by remember { mutableStateOf(canReadSms()) }
-                val launcher = rememberLauncherForActivityResult(
+                val askPermissions = rememberLauncherForActivityResult(
                     ActivityResultContracts.RequestMultiplePermissions()
-                ) { granted = canReadSms() }
+                ) { Contacts.clearCache(); viewModel.reload() }
+                val askDefault = rememberLauncherForActivityResult(
+                    ActivityResultContracts.StartActivityForResult()
+                ) {
+                    isDefault = DefaultSmsApp.isDefault(this)
+                    if (isDefault) askPermissions.launch(extraPermissions)
+                    viewModel.reload()
+                }
+                // Re-check when coming back: the user may have switched SMS apps in Settings.
+                LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { isDefault = DefaultSmsApp.isDefault(this@MainActivity) }
 
-                if (granted) InboxScreen()
-                else PermissionScreen(onAllow = { launcher.launch(permissions) })
+                if (!isDefault) {
+                    SetupScreen(onMakeDefault = { askDefault.launch(DefaultSmsApp.requestIntent(this)) })
+                    return@SandeshTheme
+                }
+
+                val scope = rememberCoroutineScope()
+                val conversations by viewModel.conversations.collectAsState()
+                val messages by viewModel.messages.collectAsState()
+
+                BackHandler(enabled = screen != Screen.Inbox) { screen = Screen.Inbox }
+
+                when (val s = screen) {
+                    Screen.Inbox -> ConversationListScreen(
+                        conversations = conversations,
+                        onOpen = { screen = Screen.Thread(it.threadId, it.address) },
+                        onCompose = { screen = Screen.New() },
+                    )
+                    is Screen.Thread -> {
+                        LaunchedEffect(s.threadId) { viewModel.open(s.threadId) }
+                        ConversationScreen(
+                            address = s.address,
+                            messages = messages,
+                            initialText = s.draft,
+                            onBack = { viewModel.close(); screen = Screen.Inbox },
+                            onSend = { text, sub -> viewModel.send(s.address, text, sub) },
+                            onDelete = { viewModel.delete(s.threadId); viewModel.close(); screen = Screen.Inbox },
+                        )
+                    }
+                    is Screen.New -> NewMessageScreen(
+                        initialText = s.draft,
+                        onBack = { screen = Screen.Inbox },
+                        onSend = { address, text, sub ->
+                            viewModel.send(address, text, sub)
+                            scope.launch { screen = Screen.Thread(viewModel.threadIdFor(address), address) }
+                        },
+                    )
+                }
             }
         }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        handleIntent(intent)
+    }
+
+    /** Opened from a notification, a "send SMS" link in another app, or a share. */
+    private fun handleIntent(intent: Intent?) {
+        intent ?: return
+        val threadFromNotification = intent.getLongExtra(EXTRA_THREAD_ID, -1)
+        when {
+            threadFromNotification >= 0 -> openThread(threadFromNotification, null, "")
+            intent.action == Intent.ACTION_SENDTO || intent.action == Intent.ACTION_VIEW -> {
+                val address = intent.data?.schemeSpecificPart?.substringBefore('?')?.split(',', ';')?.firstOrNull()?.trim()
+                val draft = intent.getStringExtra("sms_body") ?: intent.getStringExtra(Intent.EXTRA_TEXT).orEmpty()
+                if (!address.isNullOrBlank()) openThread(null, address, draft) else screen = Screen.New(draft)
+            }
+            intent.action == Intent.ACTION_SEND ->
+                screen = Screen.New(intent.getStringExtra(Intent.EXTRA_TEXT).orEmpty())
+        }
+    }
+
+    private fun openThread(threadId: Long?, address: String?, draft: String) {
+        val store = MessageStore(this)
+        lifecycleScope.launch {
+            val (id, addr) = withContext(Dispatchers.IO) {
+                when {
+                    threadId != null -> threadId to (store.messages(threadId).lastOrNull()?.address ?: "")
+                    else -> store.threadIdFor(address!!) to address
+                }
+            }
+            if (addr.isNotBlank()) screen = Screen.Thread(id, addr, draft)
+        }
+    }
+
+    companion object {
+        const val EXTRA_THREAD_ID = "thread_id"
     }
 }

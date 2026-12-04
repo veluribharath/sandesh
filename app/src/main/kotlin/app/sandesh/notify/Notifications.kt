@@ -1,0 +1,118 @@
+package app.sandesh.notify
+
+import android.Manifest
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.os.Build
+import androidx.core.app.NotificationCompat
+import androidx.core.app.NotificationManagerCompat
+import androidx.core.app.RemoteInput
+import androidx.core.content.ContextCompat
+import app.sandesh.MainActivity
+import app.sandesh.core.Category
+import app.sandesh.core.Classifier
+import app.sandesh.core.OtpExtractor
+import app.sandesh.data.Contacts
+import app.sandesh.otp.CopyOtpReceiver
+import app.sandesh.sms.NotificationActionReceiver
+
+/**
+ * New-message notifications. Each tab gets its own Android notification channel,
+ * so the user can (for example) silence Promotions in system settings while
+ * OTPs still pop up loudly.
+ */
+object Notifications {
+    const val KEY_REPLY = "reply"
+
+    private val channels = mapOf(
+        Category.PERSONAL to Triple("personal", "Personal messages", NotificationManager.IMPORTANCE_HIGH),
+        Category.OTP to Triple("otp", "One-time passwords", NotificationManager.IMPORTANCE_HIGH),
+        Category.TRANSACTIONS to Triple("transactions", "Transactions", NotificationManager.IMPORTANCE_DEFAULT),
+        Category.PROMOTIONS to Triple("promotions", "Promotions", NotificationManager.IMPORTANCE_LOW),
+    )
+
+    fun idFor(threadId: Long) = threadId.toInt()
+
+    fun createChannels(context: Context) {
+        val nm = context.getSystemService(NotificationManager::class.java)
+        channels.values.forEach { (id, name, importance) ->
+            nm.createNotificationChannel(NotificationChannel(id, name, importance))
+        }
+    }
+
+    fun showIncoming(context: Context, address: String, body: String, threadId: Long) {
+        if (Build.VERSION.SDK_INT >= 33 &&
+            ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS)
+            != PackageManager.PERMISSION_GRANTED
+        ) return
+        createChannels(context)
+
+        val category = Classifier.classify(address, body)
+        val name = Contacts.displayName(context, address)
+        val id = idFor(threadId)
+        val otp = if (category == Category.OTP) OtpExtractor.extract(body) else null
+
+        val open = PendingIntent.getActivity(
+            context, id,
+            Intent(context, MainActivity::class.java)
+                .putExtra(MainActivity.EXTRA_THREAD_ID, threadId)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+        )
+
+        val builder = NotificationCompat.Builder(context, channels.getValue(category).first)
+            .setSmallIcon(android.R.drawable.ic_dialog_email)
+            .setContentTitle(if (otp != null) "OTP $otp · $name" else name)
+            .setContentText(body)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(body))
+            .setCategory(NotificationCompat.CATEGORY_MESSAGE)
+            .setContentIntent(open)
+            .setAutoCancel(true)
+
+        if (otp != null) {
+            builder.addAction(0, "Copy $otp", copyIntent(context, otp, id))
+            builder.setTimeoutAfter(10 * 60 * 1000L) // OTPs expire; tidy up after 10 minutes
+        }
+        if (category == Category.PERSONAL) {
+            val reply = RemoteInput.Builder(KEY_REPLY).setLabel("Reply").build()
+            builder.addAction(
+                NotificationCompat.Action.Builder(0, "Reply", actionIntent(context, NotificationActionReceiver.ACTION_REPLY, threadId, address, mutable = true))
+                    .addRemoteInput(reply)
+                    .setAllowGeneratedReplies(true)
+                    .build()
+            )
+        }
+        builder.addAction(0, "Mark as read", actionIntent(context, NotificationActionReceiver.ACTION_MARK_READ, threadId, address, mutable = false))
+
+        NotificationManagerCompat.from(context).notify(id, builder.build())
+    }
+
+    private fun copyIntent(context: Context, code: String, notificationId: Int) = PendingIntent.getBroadcast(
+        context, notificationId,
+        Intent(context, CopyOtpReceiver::class.java)
+            .putExtra(CopyOtpReceiver.EXTRA_CODE, code)
+            .putExtra(CopyOtpReceiver.EXTRA_NOTIFICATION_ID, notificationId),
+        PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+    )
+
+    private fun actionIntent(context: Context, action: String, threadId: Long, address: String, mutable: Boolean): PendingIntent {
+        // A reply's typed text is added to the intent by the system, so it must be mutable.
+        val mutability = when {
+            !mutable -> PendingIntent.FLAG_IMMUTABLE
+            Build.VERSION.SDK_INT >= 31 -> PendingIntent.FLAG_MUTABLE
+            else -> 0
+        }
+        val flags = PendingIntent.FLAG_UPDATE_CURRENT or mutability
+        return PendingIntent.getBroadcast(
+            context, (threadId * 10 + (if (mutable) 1 else 2)).toInt(),
+            Intent(action, null, context, NotificationActionReceiver::class.java)
+                .putExtra(NotificationActionReceiver.EXTRA_THREAD_ID, threadId)
+                .putExtra(NotificationActionReceiver.EXTRA_ADDRESS, address),
+            flags,
+        )
+    }
+}
