@@ -62,13 +62,17 @@ class MainActivity : ComponentActivity() {
             SandeshTheme {
                 val askPermissions = rememberLauncherForActivityResult(
                     ActivityResultContracts.RequestMultiplePermissions()
-                ) { Contacts.clearCache(); viewModel.reload() }
+                ) { Contacts.clearCache(); if (isDefault) viewModel.reload() }
                 val askDefault = rememberLauncherForActivityResult(
                     ActivityResultContracts.StartActivityForResult()
                 ) {
                     isDefault = DefaultSmsApp.isDefault(this)
-                    if (isDefault) askPermissions.launch(extraPermissions)
-                    viewModel.reload()
+                    // Only touch the SMS database once Android has made us the default app;
+                    // before that we have no access and the query would crash.
+                    if (isDefault) {
+                        askPermissions.launch(extraPermissions)
+                        viewModel.reload()
+                    }
                 }
                 // Re-check when coming back: the user may have switched SMS apps in Settings.
                 LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { isDefault = DefaultSmsApp.isDefault(this@MainActivity) }
@@ -81,12 +85,15 @@ class MainActivity : ComponentActivity() {
                 val scope = rememberCoroutineScope()
                 val conversations by viewModel.conversations.collectAsState()
                 val messages by viewModel.messages.collectAsState()
+                val searchHits by viewModel.searchHits.collectAsState()
 
                 BackHandler(enabled = screen != Screen.Inbox) { screen = Screen.Inbox }
 
                 when (val s = screen) {
                     Screen.Inbox -> ConversationListScreen(
                         conversations = conversations,
+                        searchHits = searchHits,
+                        onSearch = viewModel::search,
                         onOpen = { screen = Screen.Thread(it.threadId, it.address) },
                         onCompose = { screen = Screen.New() },
                     )

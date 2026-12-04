@@ -132,7 +132,7 @@ private fun Bubble(m: Message) {
                 Text(
                     DateUtils.getRelativeTimeSpanString(m.date).toString() + statusLabel(m),
                     style = MaterialTheme.typography.labelSmall,
-                    color = if (m.type == Telephony.Sms.MESSAGE_TYPE_FAILED) MaterialTheme.colorScheme.error
+                    color = if (m.type == Telephony.Sms.MESSAGE_TYPE_FAILED || m.status == Telephony.Sms.STATUS_FAILED) MaterialTheme.colorScheme.error
                     else MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
@@ -145,6 +145,7 @@ private fun statusLabel(m: Message): String = when {
     m.type == Telephony.Sms.MESSAGE_TYPE_FAILED -> " · Not sent"
     m.type == Telephony.Sms.MESSAGE_TYPE_OUTBOX || m.type == Telephony.Sms.MESSAGE_TYPE_QUEUED -> " · Sending…"
     m.status == Telephony.Sms.STATUS_COMPLETE -> " · Delivered ✓✓"
+    m.status == Telephony.Sms.STATUS_FAILED -> " · Not delivered"
     else -> " · Sent ✓"
 }
 

@@ -30,6 +30,11 @@ class InboxViewModel(app: Application) : AndroidViewModel(app) {
     private val _messages = MutableStateFlow<List<Message>>(emptyList())
     val messages: StateFlow<List<Message>> = _messages
 
+    /** Threads with a message matching the current search, or null when not searching. */
+    private val _searchHits = MutableStateFlow<Set<Long>?>(null)
+    val searchHits: StateFlow<Set<Long>?> = _searchHits
+    private var searchJob: Job? = null
+
     private var openThread: Long? = null
     private var reloadJob: Job? = null
 
@@ -45,8 +50,30 @@ class InboxViewModel(app: Application) : AndroidViewModel(app) {
     fun reload() {
         reloadJob?.cancel()
         reloadJob = viewModelScope.launch(Dispatchers.IO) {
-            _conversations.value = store.conversations()
-            openThread?.let { _messages.value = store.messages(it) }
+            try {
+                _conversations.value = store.conversations()
+                openThread?.let { _messages.value = store.messages(it) }
+            } catch (e: SecurityException) {
+                // Not the default SMS app (yet, or any more): nothing to show.
+                _conversations.value = emptyList()
+            }
+        }
+    }
+
+    /** Searches every message body, not just each conversation's latest one. */
+    fun search(query: String) {
+        searchJob?.cancel()
+        if (query.isBlank()) {
+            _searchHits.value = null
+            return
+        }
+        searchJob = viewModelScope.launch(Dispatchers.IO) {
+            kotlinx.coroutines.delay(250) // wait until typing pauses
+            _searchHits.value = try {
+                store.search(query, limit = 1000).map { it.threadId }.toSet()
+            } catch (e: SecurityException) {
+                emptySet()
+            }
         }
     }
 

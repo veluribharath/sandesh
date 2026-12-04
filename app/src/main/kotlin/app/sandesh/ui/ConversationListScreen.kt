@@ -49,6 +49,8 @@ import app.sandesh.data.Conversation
 @Composable
 fun ConversationListScreen(
     conversations: List<Conversation>?,
+    searchHits: Set<Long>?,
+    onSearch: (String) -> Unit,
     onOpen: (Conversation) -> Unit,
     onCompose: () -> Unit,
 ) {
@@ -60,11 +62,11 @@ fun ConversationListScreen(
     val counts = remember(conversations) {
         conversations.orEmpty().filter { it.unread > 0 }.groupingBy { it.category }.eachCount()
     }
-    val shown = remember(conversations, tab, searching, query) {
+    val shown = remember(conversations, tab, searching, query, searchHits) {
         val all = conversations.orEmpty()
         if (searching && query.isNotBlank()) {
             all.filter {
-                it.snippet.contains(query, ignoreCase = true) ||
+                searchHits.orEmpty().contains(it.threadId) ||
                     Contacts.displayName(context, it.address).contains(query, ignoreCase = true)
             }
         } else all.filter { it.category == tab }
@@ -77,13 +79,13 @@ fun ConversationListScreen(
                     title = {
                         if (searching) TextField(
                             value = query,
-                            onValueChange = { query = it },
+                            onValueChange = { query = it; onSearch(it) },
                             placeholder = { Text("Search messages") },
                             singleLine = true,
                         ) else Text("Sandesh")
                     },
                     actions = {
-                        IconButton(onClick = { searching = !searching; query = "" }) {
+                        IconButton(onClick = { searching = !searching; query = ""; onSearch("") }) {
                             Icon(if (searching) Icons.Default.Close else Icons.Default.Search, "Search")
                         }
                     },
