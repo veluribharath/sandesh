@@ -66,8 +66,8 @@ fun SettingsScreen(
     isDefaultSmsApp: Boolean,
     sims: List<Sim>,
     versionName: String,
-    bottomBar: @Composable () -> Unit = {},
     onOpenSpam: () -> Unit = {},
+    bottomBar: @Composable () -> Unit = {},
 ) {
     val context = LocalContext.current
     val scroll = TopAppBarDefaults.exitUntilCollapsedScrollBehavior(rememberTopAppBarState())

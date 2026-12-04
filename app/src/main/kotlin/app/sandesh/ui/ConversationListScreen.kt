@@ -114,6 +114,7 @@ fun ConversationListScreen(
     // Likely scams stay out of the tabs; they wait in the Spam folder.
     val inbox = remember(conversations) { conversations.orEmpty().filterNot { it.isSpam } }
     val spamCount = remember(conversations) { conversations.orEmpty().count { it.isSpam } }
+    val newSpam = remember(conversations) { conversations.orEmpty().count { it.isSpam && it.unread > 0 } }
     val unreadByTab = remember(inbox) {
         inbox.filter { it.unread > 0 }.groupingBy { it.category }.eachCount()
     }
@@ -155,6 +156,8 @@ fun ConversationListScreen(
                         onOpenSpam = onOpenSpam,
                     )
                 }
+                // New scam texts arrive silently, so say so where it can't be missed.
+                AnimatedVisibility(!searching && newSpam > 0) { SpamBanner(newSpam, onOpenSpam) }
             }
         },
         bottomBar = bottomBar,
@@ -684,3 +687,24 @@ private fun highlight(text: String, query: String, bg: androidx.compose.ui.graph
             i = text.indexOf(query, i + query.length, ignoreCase = true)
         }
     }
+
+@Composable
+private fun SpamBanner(count: Int, onClick: () -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    Surface(
+        color = colors.errorContainer,
+        shape = MaterialTheme.shapes.medium,
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp)
+            .clip(MaterialTheme.shapes.medium).clickable(role = Role.Button, onClick = onClick),
+    ) {
+        Row(Modifier.padding(horizontal = 16.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+            Sym(R.drawable.sym_report, null, Modifier.size(20.dp), colors.onErrorContainer)
+            Spacer(Modifier.width(12.dp))
+            Text(
+                if (count == 1) "1 new message looks like a scam. Moved to Spam." else "$count new messages look like scams. Moved to Spam.",
+                style = MaterialTheme.typography.bodyMedium, color = colors.onErrorContainer, modifier = Modifier.weight(1f),
+            )
+            Sym(R.drawable.sym_chevron_right, null, Modifier.size(20.dp), colors.onErrorContainer)
+        }
+    }
+}
