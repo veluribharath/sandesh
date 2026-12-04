@@ -55,19 +55,27 @@ import app.sandesh.core.SpendCategorizer
 import app.sandesh.core.SpendCategory
 import app.sandesh.data.FinanceItem
 import app.sandesh.data.MessageStore
+import app.sandesh.data.AccountSummary
+import app.sandesh.data.summarizeAccounts
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
+import androidx.compose.runtime.mutableStateOf
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.util.Calendar
 import kotlin.math.roundToInt
 
+enum class FinanceView(val label: String) { SPENDING("Spending"), ACCOUNTS("Accounts") }
+
 /**
- * Money in and out for one month, read from bank and UPI SMS on this phone.
- * Nothing is stored or uploaded: it's recalculated from the messages each time.
+ * Money in and out for one month, and every account seen in the last year, read from
+ * bank and UPI SMS on this phone. Nothing is stored or uploaded: it's recalculated each time.
  */
 @Composable
 fun FinanceScreen(
     onOpenThread: (threadId: Long, address: String) -> Unit,
-    showBalances: Boolean = true,
+    showBalances: Boolean = false,
     bottomBar: @Composable () -> Unit = {},
 ) {
     val context = LocalContext.current
@@ -84,6 +92,17 @@ fun FinanceScreen(
             runCatching { MessageStore(context).transactions(start.timeInMillis, end.timeInMillis) }.getOrDefault(emptyList())
         }
     }
+    val yearAgo = remember { System.currentTimeMillis() - 365L * 86_400_000L }
+    val accounts by produceState<List<AccountSummary>?>(null) {
+        value = withContext(Dispatchers.IO) {
+            runCatching { summarizeAccounts(MessageStore(context).accountEvents(yearAgo)) }.getOrDefault(emptyList())
+        }
+    }
+    val yearItems by produceState<List<FinanceItem>?>(null) {
+        value = withContext(Dispatchers.IO) {
+            runCatching { MessageStore(context).transactions(yearAgo, System.currentTimeMillis() + 60_000) }.getOrDefault(emptyList())
+        }
+    }
 
     FinanceContent(
         month = DateFormat.format("MMMM yyyy", start).toString(),
@@ -94,6 +113,8 @@ fun FinanceScreen(
         onOpenThread = onOpenThread,
         showBalances = showBalances,
         bottomBar = bottomBar,
+        accounts = accounts,
+        accountItems = yearItems,
     )
 }
 
@@ -131,50 +152,100 @@ fun FinanceContent(
     onPrevious: () -> Unit,
     onNext: () -> Unit,
     onOpenThread: (threadId: Long, address: String) -> Unit,
-    showBalances: Boolean = true,
+    showBalances: Boolean = false,
     bottomBar: @Composable () -> Unit = {},
+    accounts: List<AccountSummary>? = emptyList(),
+    accountItems: List<FinanceItem>? = null,
+    initialView: FinanceView = FinanceView.SPENDING,
+    initialAccount: String? = null,
 ) {
+    var view by rememberSaveable { mutableStateOf(initialView) }
+    var openKey by rememberSaveable { mutableStateOf(initialAccount) }
+    // Balances stay hidden until asked for, so the screen can be shown to others.
+    var reveal by rememberSaveable { mutableStateOf(showBalances) }
+
+    val open = accounts?.firstOrNull { it.key == openKey }
+    if (open != null) {
+        androidx.activity.compose.BackHandler { openKey = null }
+        AccountDetail(open, accountItems, reveal, { reveal = !reveal }, { openKey = null }, onOpenThread)
+        return
+    }
+
     Scaffold(
         topBar = { TopAppBar(title = { Text("Finance") }) },
         bottomBar = bottomBar,
     ) { padding ->
         Column(Modifier.fillMaxSize().padding(padding)) {
-            MonthPicker(month, canGoNext, onPrevious, onNext)
-            val list = items
-            when {
-                list == null -> Box(Modifier.fillMaxSize()) { CircularProgressIndicator(Modifier.align(Alignment.Center)) }
-                list.isEmpty() -> EmptyState(
-                    R.drawable.sym_account_balance_wallet,
-                    "No bank messages this month",
-                    "When your bank sends an SMS about a payment or a credit, it's added up here. Nothing leaves your phone.",
-                )
-                else -> {
-                    val byDay = remember(list) { list.groupBy { dayLabel(it.date) } }
-                    LazyColumn(
-                        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 24.dp),
-                        verticalArrangement = Arrangement.spacedBy(12.dp),
-                    ) {
-                        item { Summary(list) }
-                        item { WhereItWent(list) }
-                        if (showBalances) item { Balances(list) }
-                        byDay.forEach { (day, dayItems) ->
-                            item(key = "h$day") {
-                                Text(
-                                    day,
-                                    style = MaterialTheme.typography.titleSmall,
-                                    color = MaterialTheme.colorScheme.primary,
-                                    modifier = Modifier.padding(start = 8.dp, top = 8.dp),
-                                )
-                            }
-                            item(key = "d$day") {
-                                Card {
-                                    dayItems.forEach { item ->
-                                        TransactionRow(item) { onOpenThread(item.threadId, item.address) }
-                                    }
-                                }
-                            }
-                        }
-                    }
+            SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp)) {
+                FinanceView.entries.forEachIndexed { i, v ->
+                    SegmentedButton(
+                        selected = view == v,
+                        onClick = { view = v },
+                        shape = SegmentedButtonDefaults.itemShape(i, FinanceView.entries.size),
+                        modifier = Modifier.heightIn(min = 48.dp),
+                        icon = {},
+                        label = { Text(v.label) },
+                    )
+                }
+            }
+            when (view) {
+                FinanceView.SPENDING -> Spending(month, canGoNext, items, onPrevious, onNext, onOpenThread)
+                FinanceView.ACCOUNTS -> AccountsList(accounts, reveal, { reveal = it }) { openKey = it.key }
+            }
+        }
+    }
+}
+
+@Composable
+private fun Spending(
+    month: String,
+    canGoNext: Boolean,
+    items: List<FinanceItem>?,
+    onPrevious: () -> Unit,
+    onNext: () -> Unit,
+    onOpenThread: (threadId: Long, address: String) -> Unit,
+) {
+    Column(Modifier.fillMaxSize()) {
+        MonthPicker(month, canGoNext, onPrevious, onNext)
+        val list = items
+        when {
+            list == null -> Box(Modifier.fillMaxSize()) { CircularProgressIndicator(Modifier.align(Alignment.Center)) }
+            list.isEmpty() -> EmptyState(
+                R.drawable.sym_account_balance_wallet,
+                "No bank messages this month",
+                "When your bank sends an SMS about a payment or a credit, it's added up here. Nothing leaves your phone.",
+            )
+            else -> {
+                LazyColumn(
+                    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 24.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    item { Summary(list) }
+                    item { WhereItWent(list) }
+                    transactionsByDay(list, onOpenThread)
+                }
+            }
+        }
+    }
+}
+
+internal fun androidx.compose.foundation.lazy.LazyListScope.transactionsByDay(
+    list: List<FinanceItem>,
+    onOpenThread: (threadId: Long, address: String) -> Unit,
+) {
+    list.groupBy { dayLabel(it.date) }.forEach { (day, dayItems) ->
+        item(key = "h$day") {
+            Text(
+                day,
+                style = MaterialTheme.typography.titleSmall,
+                color = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.padding(start = 8.dp, top = 8.dp),
+            )
+        }
+        item(key = "d$day") {
+            Card {
+                dayItems.forEach { item ->
+                    TransactionRow(item) { onOpenThread(item.threadId, item.address) }
                 }
             }
         }
@@ -182,7 +253,7 @@ fun FinanceContent(
 }
 
 @Composable
-private fun Card(content: @Composable () -> Unit) {
+internal fun Card(content: @Composable () -> Unit) {
     Surface(shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
         Column { content() }
     }
@@ -305,45 +376,8 @@ private fun CategoryIcon(c: SpendCategory, size: androidx.compose.ui.unit.Dp = 3
     }
 }
 
-/** Latest known balance for each bank account (list is newest first). */
 @Composable
-private fun Balances(list: List<FinanceItem>) {
-    val latest = list.filter { it.tx.balance != null }
-        .distinctBy { (it.tx.bank ?: "") + (it.tx.account ?: "") }
-    if (latest.isEmpty()) return
-    Card {
-        Column(Modifier.padding(vertical = 12.dp)) {
-            Text(
-                "Balances", style = MaterialTheme.typography.titleMedium,
-                modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp),
-            )
-            latest.forEach {
-                Row(
-                    Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(horizontal = 20.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Box(
-                        Modifier.size(36.dp).clip(CircleShape).background(MaterialTheme.colorScheme.secondaryContainer),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Sym(R.drawable.sym_account_balance, null, Modifier.size(20.dp), MaterialTheme.colorScheme.onSecondaryContainer)
-                    }
-                    Spacer(Modifier.width(12.dp))
-                    Column(Modifier.weight(1f)) {
-                        Text(it.tx.bank?.let(SenderNames::friendly) ?: "Account", style = MaterialTheme.typography.bodyLarge)
-                        it.tx.account?.let { a ->
-                            Text("Account ••$a", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        }
-                    }
-                    Text(it.tx.balance!!.inr(), style = MaterialTheme.typography.titleMedium)
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun TransactionRow(item: FinanceItem, onClick: () -> Unit) {
+internal fun TransactionRow(item: FinanceItem, onClick: () -> Unit) {
     val context = LocalContext.current
     val extra = LocalSandeshColors.current
     val tx = item.tx

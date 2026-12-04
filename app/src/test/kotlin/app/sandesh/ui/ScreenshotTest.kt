@@ -94,10 +94,26 @@ class ScreenshotTest {
     @Test fun setup() = shot("setup") { SetupScreen {} }
 
     @Test fun finance() = shot("finance") {
-        FinanceContent("December 2026", false, SampleData.finance, {}, {}, { _, _ -> }) { HomeNavigationBar(Screen.Finance) {} }
+        FinanceContent("December 2026", false, SampleData.finance, {}, {}, { _, _ -> }, bottomBar = { HomeNavigationBar(Screen.Finance) {} })
     }
 
     @Test fun financeEmpty() = shot("finance-empty") {
-        FinanceContent("November 2026", true, emptyList(), {}, {}, { _, _ -> }) { HomeNavigationBar(Screen.Finance) {} }
+        FinanceContent("November 2026", true, emptyList(), {}, {}, { _, _ -> }, bottomBar = { HomeNavigationBar(Screen.Finance) {} })
+    }
+
+    @Test fun financeAccounts() = shot("finance-accounts") {
+        FinanceContent("December 2026", false, SampleData.finance, {}, {}, { _, _ -> },
+            accounts = SampleData.accounts, initialView = FinanceView.ACCOUNTS, bottomBar = { HomeNavigationBar(Screen.Finance) {} })
+    }
+
+    @Test fun financeAccountsShown() = shot("finance-accounts-shown") {
+        FinanceContent("December 2026", false, SampleData.finance, {}, {}, { _, _ -> }, showBalances = true,
+            accounts = SampleData.accounts, initialView = FinanceView.ACCOUNTS, bottomBar = { HomeNavigationBar(Screen.Finance) {} })
+    }
+
+    @Test fun financeAccountDetail() = shot("finance-account-detail") {
+        FinanceContent("December 2026", false, SampleData.finance, {}, {}, { _, _ -> }, showBalances = true,
+            accounts = SampleData.accounts, accountItems = SampleData.finance, initialView = FinanceView.ACCOUNTS,
+            initialAccount = SampleData.accounts.first().key, bottomBar = { HomeNavigationBar(Screen.Finance) {} })
     }
 }

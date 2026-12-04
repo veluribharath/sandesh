@@ -119,6 +119,22 @@ class MessageStore(private val context: Context) {
         return out
     }
 
+    /** Every SMS since [from] that names a bank account, card or wallet, newest first. */
+    fun accountEvents(from: Long, limit: Int = Int.MAX_VALUE): List<AccountEvent> {
+        val out = ArrayList<AccountEvent>()
+        query(
+            "${Telephony.Sms.TYPE} = ? AND ${Telephony.Sms.DATE} >= ?",
+            arrayOf(Telephony.Sms.MESSAGE_TYPE_INBOX.toString(), from.toString()),
+            "${Telephony.Sms.DATE} DESC",
+            limit,
+        ) { m ->
+            if (Classifier.classify(m.address, m.body) == Category.TRANSACTIONS) {
+                app.sandesh.core.AccountParser.parse(m.address, m.body)?.let { out += AccountEvent(it, m.date) }
+            }
+        }
+        return out
+    }
+
     /** Threads that contain [text] in any SMS or MMS. */
     fun searchThreads(text: String, limit: Int = 1000): Set<Long> {
         val out = HashSet<Long>()
@@ -224,7 +240,6 @@ class MessageStore(private val context: Context) {
             "${Telephony.Sms.TYPE} = ? AND ${Telephony.Sms.DATE} < ?",
             arrayOf(Telephony.Sms.MESSAGE_TYPE_INBOX.toString(), before.toString()),
             "${Telephony.Sms.DATE} DESC",
-            5000,
         ) { m -> if (Classifier.classify(m.address, m.body) == Category.OTP) old += m }
         deleteMessages(old)
         return old.size
