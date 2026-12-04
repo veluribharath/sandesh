@@ -30,6 +30,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.ScrollableTabRow
 import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TextField
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
@@ -57,6 +58,7 @@ fun ConversationListScreen(
     onSearch: (String) -> Unit,
     onOpen: (Conversation) -> Unit,
     onCompose: () -> Unit,
+    onFinance: () -> Unit,
 ) {
     val context = LocalContext.current
     var tab by rememberSaveable { mutableStateOf(Category.PERSONAL) }
@@ -93,6 +95,7 @@ fun ConversationListScreen(
                         IconButton(onClick = { searching = !searching; query = ""; onSearch("") }) {
                             Icon(if (searching) Icons.Default.Close else Icons.Default.Search, "Search")
                         }
+                        TextButton(onClick = onFinance) { Text("₹ Finance") }
                         Box {
                             IconButton(onClick = { menu = true }) { Icon(Icons.Default.MoreVert, "More") }
                             DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
