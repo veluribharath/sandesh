@@ -1,47 +1,47 @@
 package app.sandesh.ui
 
+import android.content.Intent
 import android.net.Uri
 import android.provider.Telephony
+import android.util.Patterns
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.Image
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.size
-import androidx.compose.material.icons.filled.AddCircle
-import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.text.style.TextOverflow
-import app.sandesh.data.splitRecipients
-import android.text.format.DateUtils
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.automirrored.filled.Send
-import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.Warning
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.AssistChip
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.Icon
+import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -56,13 +56,32 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.LinkAnnotation
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextLinkStyles
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.withLink
 import androidx.compose.ui.unit.dp
+import app.sandesh.R
+import app.sandesh.core.Category
+import app.sandesh.core.Classifier
+import app.sandesh.core.FinanceParser
 import app.sandesh.core.OtpExtractor
 import app.sandesh.core.Sender
 import app.sandesh.core.SenderParser
 import app.sandesh.data.Contacts
 import app.sandesh.data.Message
+import app.sandesh.data.splitRecipients
+import java.util.Calendar
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -81,33 +100,70 @@ fun ConversationScreen(
     var text by rememberSaveable { mutableStateOf(initialText) }
     var confirmDelete by remember { mutableStateOf(false) }
     var confirmBlock by remember { mutableStateOf(false) }
+    var menu by remember { mutableStateOf(false) }
     var image by remember { mutableStateOf<Uri?>(null) }
     val recipients = splitRecipients(address)
     val isGroup = recipients.size > 1
+    val sender = SenderParser.parse(address)
+    val isPerson = !isGroup && sender is Sender.Person
     val listState = rememberLazyListState()
     // Businesses' headers (AX-HDFCBK-S) can't receive replies.
-    val canReply = isGroup || SenderParser.parse(address) !is Sender.Business
+    val canReply = isGroup || sender !is Sender.Business
+    val name = recipients.joinToString(", ") { Contacts.displayName(context, it) }
+    val category = remember(address, messages.lastOrNull()?.key) {
+        Classifier.classify(address, messages.lastOrNull()?.body.orEmpty())
+    }
+    val rows = remember(messages) { chatRows(messages) }
 
-    LaunchedEffect(messages.size) {
-        if (messages.isNotEmpty()) listState.scrollToItem(messages.lastIndex)
+    LaunchedEffect(rows.size) {
+        if (rows.isNotEmpty()) listState.scrollToItem(rows.lastIndex)
     }
 
     Scaffold(
         topBar = {
             TopAppBar(
                 title = {
-                    Text(
-                        recipients.joinToString(", ") { Contacts.displayName(context, it) },
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Avatar(address, name, category, size = 40.dp, group = isGroup)
+                        Spacer(Modifier.width(12.dp))
+                        Column {
+                            Text(name, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.titleMedium)
+                            val sub = when {
+                                isGroup -> "${recipients.size} people"
+                                isPerson && name != address -> address
+                                !canReply -> "Business · replies not possible"
+                                else -> null
+                            }
+                            if (sub != null) Text(
+                                sub, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
                 },
                 navigationIcon = {
-                    IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") }
+                    IconButton(onClick = onBack) { Sym(R.drawable.sym_arrow_back, "Back") }
                 },
                 actions = {
-                    if (!isGroup) IconButton(onClick = { confirmBlock = true }) { Icon(Icons.Default.Warning, "Block sender") }
-                    IconButton(onClick = { confirmDelete = true }) { Icon(Icons.Default.Delete, "Delete conversation") }
+                    if (isPerson) IconButton(onClick = {
+                        runCatching { context.startActivity(Intent(Intent.ACTION_DIAL, Uri.parse("tel:$address"))) }
+                    }) { Sym(R.drawable.sym_call, "Call") }
+                    Box {
+                        IconButton(onClick = { menu = true }) { Sym(R.drawable.sym_more_vert, "More options") }
+                        DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                            if (!isGroup) DropdownMenuItem(
+                                text = { Text("Block") },
+                                leadingIcon = { Sym(R.drawable.sym_block, null) },
+                                onClick = { menu = false; confirmBlock = true },
+                            )
+                            DropdownMenuItem(
+                                text = { Text("Delete conversation") },
+                                leadingIcon = { Sym(R.drawable.sym_delete, null) },
+                                onClick = { menu = false; confirmDelete = true },
+                            )
+                        }
+                    }
                 },
             )
         },
@@ -125,28 +181,35 @@ fun ConversationScreen(
                     text = ""
                     image = null
                 },
-            )
+            ) else NoReplyNote()
         },
     ) { padding ->
         LazyColumn(
             state = listState,
-            modifier = Modifier.fillMaxSize().padding(padding).padding(horizontal = 12.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp),
+            modifier = Modifier.fillMaxSize().padding(padding),
+            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
         ) {
-            items(messages, key = { it.key }) { Bubble(it, showSender = isGroup) }
+            items(rows, key = { it.key }) { row ->
+                when (row) {
+                    is ChatRow.Day -> DayDivider(row.label)
+                    is ChatRow.Bubble -> Bubble(row, showSender = isGroup)
+                }
+            }
         }
     }
 
     if (confirmBlock) AlertDialog(
         onDismissRequest = { confirmBlock = false },
-        title = { Text("Block ${Contacts.displayName(context, address)}?") },
-        text = { Text("You won't get their messages or calls, and this conversation will be deleted. You can unblock from the menu on the main screen.") },
+        icon = { Sym(R.drawable.sym_block, null) },
+        title = { Text("Block $name?") },
+        text = { Text("You won't get their messages or calls, and this conversation will be deleted. You can unblock them in Settings.") },
         confirmButton = { TextButton(onClick = { confirmBlock = false; onBlock() }) { Text("Block") } },
         dismissButton = { TextButton(onClick = { confirmBlock = false }) { Text("Cancel") } },
     )
 
     if (confirmDelete) AlertDialog(
         onDismissRequest = { confirmDelete = false },
+        icon = { Sym(R.drawable.sym_delete, null) },
         title = { Text("Delete this conversation?") },
         text = { Text("All its messages will be removed from this phone.") },
         confirmButton = { TextButton(onClick = { confirmDelete = false; onDelete() }) { Text("Delete") } },
@@ -154,48 +217,183 @@ fun ConversationScreen(
     )
 }
 
+/** What the chat list shows: day dividers, and messages that know their neighbours. */
+private sealed interface ChatRow {
+    val key: String
+    data class Day(val label: String, override val key: String) : ChatRow
+    /** [first]/[last]: whether this bubble starts or ends a run from the same side. */
+    data class Bubble(val m: Message, val first: Boolean, val last: Boolean) : ChatRow {
+        override val key get() = m.key
+    }
+}
+
+private fun chatRows(messages: List<Message>): List<ChatRow> {
+    val out = ArrayList<ChatRow>()
+    var lastDay = -1L
+    messages.forEachIndexed { i, m ->
+        val day = dayKey(m.date)
+        if (day != lastDay) {
+            out += ChatRow.Day(dayLabel(m.date), "d$day")
+            lastDay = day
+        }
+        val prev = messages.getOrNull(i - 1)
+        val next = messages.getOrNull(i + 1)
+        fun together(a: Message?, b: Message?) = a != null && b != null &&
+            a.isIncoming == b.isIncoming && a.address == b.address &&
+            dayKey(a.date) == dayKey(b.date) && kotlin.math.abs(b.date - a.date) < 10 * 60_000
+        out += ChatRow.Bubble(m, first = !together(prev, m), last = !together(m, next))
+    }
+    return out
+}
+
+private fun dayKey(millis: Long): Long {
+    val c = Calendar.getInstance().apply { timeInMillis = millis }
+    return c.get(Calendar.YEAR) * 1000L + c.get(Calendar.DAY_OF_YEAR)
+}
+
 @Composable
-private fun Bubble(m: Message, showSender: Boolean) {
+private fun DayDivider(label: String) {
+    Box(Modifier.fillMaxWidth().padding(vertical = 12.dp), contentAlignment = Alignment.Center) {
+        Surface(shape = CircleShape, color = MaterialTheme.colorScheme.surfaceContainerHigh) {
+            Text(
+                label,
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
+            )
+        }
+    }
+}
+
+@Composable
+private fun Bubble(row: ChatRow.Bubble, showSender: Boolean) {
+    val m = row.m
     val context = LocalContext.current
     val mine = !m.isIncoming
-    Box(Modifier.fillMaxWidth(), contentAlignment = if (mine) Alignment.CenterEnd else Alignment.CenterStart) {
-        Surface(
-            shape = RoundedCornerShape(16.dp),
-            color = if (mine) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant,
-            modifier = Modifier.widthIn(max = 300.dp),
-        ) {
-            Column(Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) {
-                if (showSender && m.isIncoming && m.address.isNotBlank()) {
-                    Text(
-                        Contacts.displayName(context, m.address),
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.primary,
-                    )
-                }
+    val colors = MaterialTheme.colorScheme
+    val failed = m.type == Telephony.Sms.MESSAGE_TYPE_FAILED || m.status == Telephony.Sms.STATUS_FAILED
+    val big = 20.dp
+    val small = 6.dp
+    // Joined corners are tight on the sender's side, so a run of messages reads as one block.
+    val shape = if (mine) RoundedCornerShape(big, if (row.first) big else small, if (row.last) big else small, big)
+    else RoundedCornerShape(if (row.first) big else small, big, big, if (row.last) big else small)
+    val bg = when {
+        failed -> colors.errorContainer
+        mine -> colors.primary
+        else -> colors.surfaceContainerHigh
+    }
+    val fg = when {
+        failed -> colors.onErrorContainer
+        mine -> colors.onPrimary
+        else -> colors.onSurface
+    }
+    val otp = if (m.isIncoming) OtpExtractor.extract(m.body) else null
+    val tx = if (m.isIncoming && SenderParser.parse(m.address) is Sender.Business) FinanceParser.parse(m.address, m.body) else null
+
+    Column(
+        Modifier.fillMaxWidth().padding(top = if (row.first) 6.dp else 2.dp),
+        horizontalAlignment = if (mine) Alignment.End else Alignment.Start,
+    ) {
+        if (showSender && m.isIncoming && row.first && m.address.isNotBlank()) {
+            Text(
+                Contacts.displayName(context, m.address),
+                style = MaterialTheme.typography.labelMedium,
+                color = colors.primary,
+                modifier = Modifier.padding(start = 12.dp, bottom = 2.dp),
+            )
+        }
+        Surface(shape = shape, color = bg, contentColor = fg, modifier = Modifier.widthIn(max = 320.dp)) {
+            Column(Modifier.padding(horizontal = 14.dp, vertical = 10.dp)) {
                 m.attachments.forEach { a ->
                     if (a.isImage) AttachmentImage(a.uri)
                     else Text("📎 ${a.contentType}", style = MaterialTheme.typography.bodyMedium)
                 }
-                if (m.body.isNotBlank()) Text(m.body, style = MaterialTheme.typography.bodyLarge)
-                if (m.isIncoming) OtpExtractor.extract(m.body)?.let { CopyButton(it) }
+                if (m.body.isNotBlank()) Text(linkify(m.body, fg), style = MaterialTheme.typography.bodyLarge, color = fg)
+                if (otp != null) {
+                    Spacer(Modifier.height(10.dp))
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        OtpCode(otp)
+                        Spacer(Modifier.width(10.dp))
+                        CopyButton(otp)
+                    }
+                }
+                if (tx != null) {
+                    Spacer(Modifier.height(8.dp))
+                    AmountChip(tx.amount, tx.direction)
+                }
+            }
+        }
+        if (row.last || failed) {
+            Row(
+                Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
                 Text(
-                    DateUtils.getRelativeTimeSpanString(m.date).toString() + statusLabel(m),
+                    android.text.format.DateFormat.getTimeFormat(context).format(java.util.Date(m.date)),
                     style = MaterialTheme.typography.labelSmall,
-                    color = if (m.type == Telephony.Sms.MESSAGE_TYPE_FAILED || m.status == Telephony.Sms.STATUS_FAILED) MaterialTheme.colorScheme.error
-                    else MaterialTheme.colorScheme.onSurfaceVariant,
+                    color = colors.onSurfaceVariant,
                 )
+                if (mine) {
+                    val (icon, label, tint) = status(m)
+                    Spacer(Modifier.width(6.dp))
+                    Sym(icon, null, Modifier.size(16.dp), tint)
+                    Spacer(Modifier.width(4.dp))
+                    Text(label, style = MaterialTheme.typography.labelSmall, color = tint)
+                }
             }
         }
     }
 }
 
-private fun statusLabel(m: Message): String = when {
-    m.isIncoming -> ""
-    m.type == Telephony.Sms.MESSAGE_TYPE_FAILED -> " · Not sent"
-    m.type == Telephony.Sms.MESSAGE_TYPE_OUTBOX || m.type == Telephony.Sms.MESSAGE_TYPE_QUEUED -> " · Sending…"
-    m.status == Telephony.Sms.STATUS_COMPLETE -> " · Delivered ✓✓"
-    m.status == Telephony.Sms.STATUS_FAILED -> " · Not delivered"
-    else -> " · Sent ✓"
+@Composable
+private fun status(m: Message): Triple<Int, String, androidx.compose.ui.graphics.Color> {
+    val c = MaterialTheme.colorScheme
+    return when {
+        m.type == Telephony.Sms.MESSAGE_TYPE_FAILED -> Triple(R.drawable.sym_error, "Not sent", c.error)
+        m.type == Telephony.Sms.MESSAGE_TYPE_OUTBOX || m.type == Telephony.Sms.MESSAGE_TYPE_QUEUED ->
+            Triple(R.drawable.sym_schedule, "Sending…", c.onSurfaceVariant)
+        m.status == Telephony.Sms.STATUS_COMPLETE -> Triple(R.drawable.sym_done_all, "Delivered", c.primary)
+        m.status == Telephony.Sms.STATUS_FAILED -> Triple(R.drawable.sym_error, "Not delivered", c.error)
+        else -> Triple(R.drawable.sym_check, "Sent", c.onSurfaceVariant)
+    }
+}
+
+/** Web links and phone numbers in a message become tappable. */
+private fun linkify(body: String, color: androidx.compose.ui.graphics.Color): AnnotatedString {
+    val style = TextLinkStyles(SpanStyle(color = color, textDecoration = TextDecoration.Underline, fontWeight = FontWeight.Medium))
+    val spans = buildList {
+        Patterns.WEB_URL.matcher(body).let { mt -> while (mt.find()) add(Triple(mt.start(), mt.end(), "url")) }
+        Regex("""(?<!\d)((\+91[\s-]?)?[6-9]\d{9}|18[06]0[\s-]?\d{3}[\s-]?\d{4})(?!\d)""").findAll(body).forEach { add(Triple(it.range.first, it.range.last + 1, "tel")) }
+    }.sortedBy { it.first }
+    if (spans.isEmpty()) return AnnotatedString(body)
+    return buildAnnotatedString {
+        var i = 0
+        for ((s, e, kind) in spans) {
+            if (s < i) continue
+            append(body.substring(i, s))
+            val text = body.substring(s, e)
+            val target = when (kind) {
+                "tel" -> "tel:" + text.filter { it.isDigit() || it == '+' }
+                else -> if (text.startsWith("http")) text else "https://$text"
+            }
+            withLink(LinkAnnotation.Url(target, style)) { append(text) }
+            i = e
+        }
+        append(body.substring(i))
+    }
+}
+
+@Composable
+private fun NoReplyNote() {
+    Surface(color = MaterialTheme.colorScheme.surfaceContainer) {
+        Text(
+            "This is an automated sender. Replies can't be sent to it.",
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            textAlign = TextAlign.Center,
+            modifier = Modifier.fillMaxWidth().navigationBarsPadding().padding(16.dp),
+        )
+    }
 }
 
 @Composable
@@ -214,44 +412,74 @@ fun Composer(
     val pickPhoto = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
         if (uri != null) onImageChange(uri)
     }
-    Surface(tonalElevation = 3.dp) {
-      Column(Modifier.imePadding()) {
-        if (image != null) {
-            Row(Modifier.padding(start = 12.dp, top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                val bmp by rememberImage(image, maxPx = 200)
-                bmp?.let { Image(it, "Photo to send", Modifier.size(64.dp).clip(RoundedCornerShape(8.dp)), contentScale = ContentScale.Crop) }
-                TextButton(onClick = { onImageChange(null) }) { Text("Remove photo") }
-            }
-        }
-        Row(
-            Modifier.fillMaxWidth().padding(8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            IconButton(onClick = {
-                pickPhoto.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
-            }) { Icon(Icons.Default.AddCircle, "Attach photo") }
-            if (sims.size > 1 && sim != null) {
-                Box {
-                    AssistChip(onClick = { simMenu = true }, label = { Text("SIM ${sims.indexOf(sim) + 1}") })
-                    DropdownMenu(expanded = simMenu, onDismissRequest = { simMenu = false }) {
-                        sims.forEach { s ->
-                            DropdownMenuItem(text = { Text(s.label) }, onClick = { onSimChange(s); simMenu = false })
-                        }
+    val canSend = text.isNotBlank() || image != null
+    Surface(color = MaterialTheme.colorScheme.surface) {
+        Column(Modifier.navigationBarsPadding().imePadding().padding(horizontal = 8.dp, vertical = 8.dp)) {
+            AnimatedVisibility(image != null) {
+                Row(Modifier.padding(start = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    image?.let { uri ->
+                        val bmp by rememberImage(uri, maxPx = 200)
+                        bmp?.let { Image(it, "Photo to send", Modifier.size(72.dp).clip(MaterialTheme.shapes.medium), contentScale = ContentScale.Crop) }
                     }
+                    TextButton(onClick = { onImageChange(null) }) { Text("Remove photo") }
                 }
             }
-            OutlinedTextField(
-                value = text,
-                onValueChange = onTextChange,
-                placeholder = { Text("Text message") },
-                modifier = Modifier.weight(1f).padding(horizontal = 8.dp),
-                maxLines = 5,
-            )
-            IconButton(onClick = onSend, enabled = text.isNotBlank() || image != null) {
-                Icon(Icons.AutoMirrored.Filled.Send, "Send")
+            Row(verticalAlignment = Alignment.Bottom) {
+                Surface(
+                    shape = RoundedCornerShape(28.dp),
+                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    modifier = Modifier.weight(1f).heightIn(min = 56.dp),
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(horizontal = 4.dp)) {
+                        IconButton(onClick = {
+                            pickPhoto.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+                        }) { Sym(R.drawable.sym_add_photo_alternate, "Attach photo", tint = MaterialTheme.colorScheme.onSurfaceVariant) }
+                        Box(Modifier.weight(1f).padding(vertical = 16.dp)) {
+                            if (text.isEmpty()) Text(
+                                "Text message", style = MaterialTheme.typography.bodyLarge,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                            BasicTextField(
+                                value = text,
+                                onValueChange = onTextChange,
+                                maxLines = 6,
+                                textStyle = MaterialTheme.typography.bodyLarge.copy(color = MaterialTheme.colorScheme.onSurface),
+                                cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+                                modifier = Modifier.fillMaxWidth(),
+                            )
+                        }
+                        if (sims.size > 1 && sim != null) {
+                            Box {
+                                TextButton(onClick = { simMenu = true }) {
+                                    Sym(R.drawable.sym_sim_card, null, Modifier.size(18.dp))
+                                    Spacer(Modifier.width(4.dp))
+                                    Text("${sims.indexOf(sim) + 1}")
+                                }
+                                DropdownMenu(expanded = simMenu, onDismissRequest = { simMenu = false }) {
+                                    sims.forEach { s ->
+                                        DropdownMenuItem(text = { Text(s.label) }, onClick = { onSimChange(s); simMenu = false })
+                                    }
+                                }
+                            }
+                        } else Spacer(Modifier.width(8.dp))
+                    }
+                }
+                Spacer(Modifier.width(8.dp))
+                val sendBg by animateColorAsState(
+                    if (canSend) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceContainerHighest, label = "send",
+                )
+                FilledIconButton(
+                    onClick = onSend,
+                    enabled = canSend,
+                    modifier = Modifier.size(56.dp),
+                    colors = IconButtonDefaults.filledIconButtonColors(
+                        containerColor = sendBg,
+                        disabledContainerColor = sendBg,
+                        disabledContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                    ),
+                ) { Sym(R.drawable.sym_send, "Send") }
             }
         }
-      }
     }
 }
 
@@ -264,7 +492,7 @@ private fun AttachmentImage(uri: Uri) {
     } else {
         Image(
             b, "Photo",
-            Modifier.widthIn(max = 260.dp).heightIn(max = 320.dp).clip(RoundedCornerShape(12.dp)).padding(bottom = 4.dp),
+            Modifier.widthIn(max = 260.dp).heightIn(max = 320.dp).clip(RoundedCornerShape(14.dp)).padding(bottom = 4.dp),
             contentScale = ContentScale.Fit,
         )
     }

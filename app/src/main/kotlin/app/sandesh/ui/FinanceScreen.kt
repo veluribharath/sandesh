@@ -1,60 +1,69 @@
 package app.sandesh.ui
 
 import android.text.format.DateFormat
+import androidx.annotation.DrawableRes
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
-import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
-import androidx.compose.material3.Card
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import app.sandesh.R
 import app.sandesh.core.Direction
 import app.sandesh.core.Mode
+import app.sandesh.core.SenderNames
+import app.sandesh.core.SpendCategorizer
+import app.sandesh.core.SpendCategory
 import app.sandesh.data.FinanceItem
 import app.sandesh.data.MessageStore
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import java.text.NumberFormat
 import java.util.Calendar
-import java.util.Locale
-
-private val green = Color(0xFF2E7D32)
+import kotlin.math.roundToInt
 
 /**
  * Money in and out for one month, read from bank and UPI SMS on this phone.
  * Nothing is stored or uploaded: it's recalculated from the messages each time.
  */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun FinanceScreen(
     onOpenThread: (threadId: Long, address: String) -> Unit,
@@ -88,6 +97,30 @@ fun FinanceScreen(
     )
 }
 
+/** Category colours: a fixed, colour-blind-checked order, so a category keeps its colour every month. */
+private val lightSeries = listOf(0xFF257DE0, 0xFFF47230, 0xFF00B894, 0xFFF2A600, 0xFFEE7FAC, 0xFF008A17, 0xFF6A4CE2, 0xFF8A8A8A)
+private val darkSeries = listOf(0xFF338CED, 0xFFE76624, 0xFF00A888, 0xFFD28E05, 0xFFE24D8B, 0xFF0AAC23, 0xFF9887EF, 0xFF8F8F8F)
+
+@Composable
+private fun SpendCategory.color(): Color {
+    val dark = MaterialTheme.colorScheme.surface.luminance() < 0.5f
+    return Color((if (dark) darkSeries else lightSeries)[ordinal])
+}
+
+private fun Color.luminance(): Float = 0.2126f * red + 0.7152f * green + 0.0722f * blue
+
+@DrawableRes
+private fun SpendCategory.icon(): Int = when (this) {
+    SpendCategory.FOOD -> R.drawable.sym_restaurant
+    SpendCategory.SHOPPING -> R.drawable.sym_shopping_bag
+    SpendCategory.BILLS -> R.drawable.sym_receipt_long
+    SpendCategory.HEALTH -> R.drawable.sym_medication
+    SpendCategory.TRAVEL -> R.drawable.sym_directions_car
+    SpendCategory.CASH -> R.drawable.sym_local_atm
+    SpendCategory.PEOPLE -> R.drawable.sym_group
+    SpendCategory.OTHER -> R.drawable.sym_payments
+}
+
 /** The Finance screen itself, without loading: what screenshot tests render. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -102,37 +135,45 @@ fun FinanceContent(
     bottomBar: @Composable () -> Unit = {},
 ) {
     Scaffold(
-        topBar = {
-            TopAppBar(
-                title = { Text("Finance") },
-            )
-        },
+        topBar = { TopAppBar(title = { Text("Finance") }) },
         bottomBar = bottomBar,
     ) { padding ->
         Column(Modifier.fillMaxSize().padding(padding)) {
-            Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                IconButton(onClick = onPrevious) { Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, "Previous month") }
-                Text(
-                    month,
-                    style = MaterialTheme.typography.titleLarge,
-                    modifier = Modifier.weight(1f),
-                )
-                IconButton(onClick = onNext, enabled = canGoNext) {
-                    Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, "Next month")
-                }
-            }
+            MonthPicker(month, canGoNext, onPrevious, onNext)
             val list = items
             when {
                 list == null -> Box(Modifier.fillMaxSize()) { CircularProgressIndicator(Modifier.align(Alignment.Center)) }
-                list.isEmpty() -> Box(Modifier.fillMaxSize()) {
-                    Text("No bank or UPI messages this month", Modifier.align(Alignment.Center))
-                }
-                else -> LazyColumn {
-                    item { Summary(list) }
-                    if (showBalances) item { Balances(list) }
-                    items(list, key = { it.date.toString() + it.threadId + it.tx.amount }) { item ->
-                        TransactionRow(item) { onOpenThread(item.threadId, item.address) }
-                        HorizontalDivider()
+                list.isEmpty() -> EmptyState(
+                    R.drawable.sym_account_balance_wallet,
+                    "No bank messages this month",
+                    "When your bank sends an SMS about a payment or a credit, it's added up here. Nothing leaves your phone.",
+                )
+                else -> {
+                    val byDay = remember(list) { list.groupBy { dayLabel(it.date) } }
+                    LazyColumn(
+                        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 24.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        item { Summary(list) }
+                        item { WhereItWent(list) }
+                        if (showBalances) item { Balances(list) }
+                        byDay.forEach { (day, dayItems) ->
+                            item(key = "h$day") {
+                                Text(
+                                    day,
+                                    style = MaterialTheme.typography.titleSmall,
+                                    color = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.padding(start = 8.dp, top = 8.dp),
+                                )
+                            }
+                            item(key = "d$day") {
+                                Card {
+                                    dayItems.forEach { item ->
+                                        TransactionRow(item) { onOpenThread(item.threadId, item.address) }
+                                    }
+                                }
+                            }
+                        }
                     }
                 }
             }
@@ -141,22 +182,126 @@ fun FinanceContent(
 }
 
 @Composable
+private fun Card(content: @Composable () -> Unit) {
+    Surface(shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
+        Column { content() }
+    }
+}
+
+@Composable
+private fun MonthPicker(month: String, canGoNext: Boolean, onPrevious: () -> Unit, onNext: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        IconButton(onClick = onPrevious, modifier = Modifier.size(48.dp)) { Sym(R.drawable.sym_chevron_left, "Previous month") }
+        Text(
+            month,
+            style = MaterialTheme.typography.titleLarge,
+            modifier = Modifier.weight(1f),
+            textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+        )
+        IconButton(onClick = onNext, enabled = canGoNext, modifier = Modifier.size(48.dp)) {
+            Sym(R.drawable.sym_chevron_right, "Next month")
+        }
+    }
+}
+
+@Composable
 private fun Summary(list: List<FinanceItem>) {
+    val extra = LocalSandeshColors.current
     val spent = list.filter { it.tx.direction == Direction.DEBIT }.sumOf { it.tx.amount }
     val received = list.filter { it.tx.direction == Direction.CREDIT }.sumOf { it.tx.amount }
-    Row(Modifier.fillMaxWidth().padding(12.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        Card(Modifier.weight(1f)) {
-            Column(Modifier.padding(16.dp)) {
-                Text("Spent", style = MaterialTheme.typography.labelLarge)
-                Text(spent.inr(), style = MaterialTheme.typography.headlineSmall, color = MaterialTheme.colorScheme.error)
+    val bills = list.filter { it.tx.direction == Direction.TRANSFER }.sumOf { it.tx.amount }
+    Surface(shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.primaryContainer, modifier = Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(20.dp)) {
+            Text("Spent", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onPrimaryContainer)
+            Text(
+                spent.inrRounded(),
+                style = MaterialTheme.typography.displaySmall,
+                color = MaterialTheme.colorScheme.onPrimaryContainer,
+            )
+            Spacer(Modifier.height(16.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Pill(R.drawable.sym_arrow_downward, "Received", received.inrRounded(), extra.moneyIn, Modifier.weight(1f))
+                if (bills > 0) Pill(R.drawable.sym_credit_card, "Card bills", bills.inrRounded(), MaterialTheme.colorScheme.onSurfaceVariant, Modifier.weight(1f))
             }
         }
-        Card(Modifier.weight(1f)) {
-            Column(Modifier.padding(16.dp)) {
-                Text("Received", style = MaterialTheme.typography.labelLarge)
-                Text(received.inr(), style = MaterialTheme.typography.headlineSmall, color = green)
+    }
+}
+
+@Composable
+private fun Pill(@DrawableRes icon: Int, label: String, value: String, iconTint: Color, modifier: Modifier = Modifier) {
+    Surface(shape = MaterialTheme.shapes.medium, color = MaterialTheme.colorScheme.surfaceContainerLowest, modifier = modifier) {
+        Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+            Sym(icon, null, Modifier.size(20.dp), iconTint)
+            Spacer(Modifier.width(8.dp))
+            Column {
+                Text(label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(value, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface)
             }
         }
+    }
+}
+
+/** Spending split by category: one thin bar of the whole, then each part named with its amount and share. */
+@Composable
+private fun WhereItWent(list: List<FinanceItem>) {
+    val parts = remember(list) {
+        list.filter { it.tx.direction == Direction.DEBIT }
+            .groupBy { SpendCategorizer.categorize(it.tx) }
+            .mapValues { (_, v) -> v.sumOf { it.tx.amount } }
+            .toList()
+            .sortedWith(compareBy<Pair<SpendCategory, Double>> { it.first == SpendCategory.OTHER }.thenByDescending { it.second })
+    }
+    val total = parts.sumOf { it.second }
+    if (total <= 0) return
+    Card {
+        Column(Modifier.padding(20.dp)) {
+            Text("Where it went", style = MaterialTheme.typography.titleMedium)
+            Spacer(Modifier.height(16.dp))
+            // The segmented bar: widths proportional to spend, 2dp surface gaps between parts.
+            Row(
+                Modifier.fillMaxWidth().height(12.dp).clip(CircleShape).clearAndSetSemantics { },
+                horizontalArrangement = Arrangement.spacedBy(2.dp),
+            ) {
+                parts.forEach { (c, amount) ->
+                    Box(Modifier.weight((amount / total).toFloat().coerceAtLeast(0.01f)).fillMaxSize().background(c.color()))
+                }
+            }
+            Spacer(Modifier.height(12.dp))
+            parts.forEach { (c, amount) ->
+                val pct = (amount * 100 / total).roundToInt()
+                Row(
+                    Modifier.fillMaxWidth().heightIn(min = 48.dp).semantics(mergeDescendants = true) {
+                        contentDescription = "${c.label}, ${amount.inrRounded()}, $pct percent"
+                    },
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    CategoryIcon(c)
+                    Spacer(Modifier.width(12.dp))
+                    Text(c.label, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
+                    Text(
+                        "$pct%",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Spacer(Modifier.width(12.dp))
+                    Text(amount.inrRounded(), style = MaterialTheme.typography.titleMedium)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun CategoryIcon(c: SpendCategory, size: androidx.compose.ui.unit.Dp = 36.dp) {
+    val color = c.color()
+    Box(
+        Modifier.size(size).clip(CircleShape).background(color.copy(alpha = 0.18f)),
+        contentAlignment = Alignment.Center,
+    ) {
+        Sym(c.icon(), null, Modifier.size(size * 0.55f), color)
     }
 }
 
@@ -166,16 +311,31 @@ private fun Balances(list: List<FinanceItem>) {
     val latest = list.filter { it.tx.balance != null }
         .distinctBy { (it.tx.bank ?: "") + (it.tx.account ?: "") }
     if (latest.isEmpty()) return
-    Card(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp)) {
-        Column(Modifier.padding(16.dp)) {
-            Text("Balances", style = MaterialTheme.typography.labelLarge)
+    Card {
+        Column(Modifier.padding(vertical = 12.dp)) {
+            Text(
+                "Balances", style = MaterialTheme.typography.titleMedium,
+                modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp),
+            )
             latest.forEach {
-                Row(Modifier.fillMaxWidth().padding(top = 6.dp)) {
-                    Text(
-                        listOfNotNull(it.tx.bank, it.tx.account?.let { a -> "••$a" }).joinToString(" "),
-                        modifier = Modifier.weight(1f),
-                    )
-                    Text(it.tx.balance!!.inr(), fontWeight = FontWeight.SemiBold)
+                Row(
+                    Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(horizontal = 20.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Box(
+                        Modifier.size(36.dp).clip(CircleShape).background(MaterialTheme.colorScheme.secondaryContainer),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Sym(R.drawable.sym_account_balance, null, Modifier.size(20.dp), MaterialTheme.colorScheme.onSecondaryContainer)
+                    }
+                    Spacer(Modifier.width(12.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text(it.tx.bank?.let(SenderNames::friendly) ?: "Account", style = MaterialTheme.typography.bodyLarge)
+                        it.tx.account?.let { a ->
+                            Text("Account ••$a", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    }
+                    Text(it.tx.balance!!.inr(), style = MaterialTheme.typography.titleMedium)
                 }
             }
         }
@@ -184,18 +344,38 @@ private fun Balances(list: List<FinanceItem>) {
 
 @Composable
 private fun TransactionRow(item: FinanceItem, onClick: () -> Unit) {
+    val context = LocalContext.current
+    val extra = LocalSandeshColors.current
     val tx = item.tx
     val debit = tx.direction == Direction.DEBIT
     val transfer = tx.direction == Direction.TRANSFER
+    val category = SpendCategorizer.categorize(tx)
     Row(
-        Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 16.dp, vertical = 12.dp),
+        Modifier.fillMaxWidth().clickable(onClick = onClick).heightIn(min = 72.dp).padding(horizontal = 16.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
+        when {
+            debit -> CategoryIcon(category, 44.dp)
+            else -> Box(
+                Modifier.size(44.dp).clip(CircleShape)
+                    .background((if (transfer) MaterialTheme.colorScheme.onSurfaceVariant else extra.moneyIn).copy(alpha = 0.15f)),
+                contentAlignment = Alignment.Center,
+            ) {
+                Sym(
+                    if (transfer) R.drawable.sym_swap_horiz else R.drawable.sym_arrow_downward, null, Modifier.size(24.dp),
+                    if (transfer) MaterialTheme.colorScheme.onSurfaceVariant else extra.moneyIn,
+                )
+            }
+        }
+        Spacer(Modifier.width(16.dp))
         Column(Modifier.weight(1f)) {
             Text(
                 when {
                     transfer -> "Card bill payment"
-                    else -> tx.counterparty ?: if (debit) "Payment" else "Money received"
+                    tx.counterparty != null -> SpendCategorizer.displayName(tx.counterparty!!)
+                    tx.mode == Mode.ATM -> "Cash withdrawal"
+                    debit -> "Payment"
+                    else -> "Money received"
                 },
                 style = MaterialTheme.typography.titleMedium,
                 maxLines = 1,
@@ -203,21 +383,26 @@ private fun TransactionRow(item: FinanceItem, onClick: () -> Unit) {
             )
             Text(
                 listOfNotNull(
-                    DateFormat.format("d MMM, h:mm a", item.date).toString(),
-                    tx.bank,
-                    if (transfer) "Transfer" else modeLabel(tx.mode),
+                    tx.bank?.let(SenderNames::friendly),
+                    modeLabel(tx.mode)?.takeIf { m -> !transfer && tx.bank?.let(SenderNames::friendly)?.contains(m) != true },
+                    DateFormat.getTimeFormat(context).format(java.util.Date(item.date)),
                 ).joinToString(" · "),
                 style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
             )
         }
+        Spacer(Modifier.width(8.dp))
         Text(
             // Bill payments are your own money moving, so no sign and no colour.
             (when { transfer -> ""; debit -> "− "; else -> "+ " }) + tx.amount.inr(),
             style = MaterialTheme.typography.titleMedium,
+            fontWeight = FontWeight.SemiBold,
             color = when {
                 transfer -> MaterialTheme.colorScheme.onSurfaceVariant
-                debit -> MaterialTheme.colorScheme.error
-                else -> green
+                debit -> MaterialTheme.colorScheme.onSurface
+                else -> extra.moneyIn
             },
         )
     }

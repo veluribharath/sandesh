@@ -75,7 +75,19 @@ class ScreenshotTest {
         ConversationScreen("+919876543210", SampleData.messages, "", {}, { _, _, _ -> }, {}, {})
     }
 
+    @Test fun conversationBank() = shot("conversation-bank") {
+        ConversationScreen("AD-HDFCBK-S", SampleData.bankMessages, "", {}, { _, _, _ -> }, {}, {})
+    }
+
+    @Test fun newMessage() = shot("new-message") {
+        NewMessageScreen("", {}, { _, _, _, _ -> })
+    }
+
     @Test fun finance() = shot("finance") {
         FinanceContent("December 2026", false, SampleData.finance, {}, {}, { _, _ -> }) { HomeNavigationBar(Screen.Finance) {} }
+    }
+
+    @Test fun financeEmpty() = shot("finance-empty") {
+        FinanceContent("November 2026", true, emptyList(), {}, {}, { _, _ -> }) { HomeNavigationBar(Screen.Finance) {} }
     }
 }

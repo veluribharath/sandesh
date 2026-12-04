@@ -58,6 +58,11 @@ object SampleData {
         msg(6, "Sure, we will be ready. Amma is making payasam.", 1 * MIN, false, Telephony.Sms.STATUS_NONE),
     )
 
+    val bankMessages = listOf(
+        Message(20, 20, "AD-HDFCBK-S", "123456 is your OTP for txn of Rs 2,450 at SWIGGY. Valid for 5 mins. Do not share with anyone.", now - 3 * MIN, Telephony.Sms.MESSAGE_TYPE_INBOX, -1, true),
+        Message(21, 20, "AD-HDFCBK-S", "Rs.2,450.00 debited from A/c XX1234 to VPA swiggy@icici on 04-12-26. Not you? Call 18002586161. Avl Bal Rs 18,320.55", now - 2 * MIN, Telephony.Sms.MESSAGE_TYPE_INBOX, -1, true),
+    )
+
     private fun fin(amount: Double, dir: Direction, who: String?, bank: String, mode: Mode, ago: Long, bal: Double? = null, acct: String? = null) =
         FinanceItem(Transaction(amount, dir, acct, who, bal, mode, bank), now - ago, 10, "AX-$bank-S")
 
@@ -70,5 +75,7 @@ object SampleData {
         fin(12000.0, Direction.TRANSFER, null, "HDFCBK", Mode.NETBANKING, 3 * DAY),
         fin(2000.0, Direction.DEBIT, null, "SBIN", Mode.ATM, 4 * DAY),
         fin(899.0, Direction.DEBIT, "APOLLO PHARMACY", "AXISBK", Mode.CARD, 5 * DAY),
+        fin(299.0, Direction.DEBIT, "jio@sbi", "SBIUPI", Mode.UPI, 6 * DAY),
+        fin(1500.0, Direction.DEBIT, "ramesh@okhdfcbank", "HDFCBK", Mode.UPI, 6 * DAY),
     )
 }
