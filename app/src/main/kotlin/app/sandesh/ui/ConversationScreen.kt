@@ -74,7 +74,6 @@ import androidx.compose.ui.text.withLink
 import androidx.compose.ui.unit.dp
 import app.sandesh.R
 import app.sandesh.core.Category
-import app.sandesh.core.Classifier
 import app.sandesh.core.FinanceParser
 import app.sandesh.core.OtpExtractor
 import app.sandesh.core.Sender
@@ -119,7 +118,7 @@ fun ConversationScreen(
     val canReply = isGroup || sender !is Sender.Business
     val name = recipients.joinToString(", ") { Contacts.displayName(context, it) }
     val category = remember(address, messages.lastOrNull()?.key) {
-        Classifier.classify(address, messages.lastOrNull()?.body.orEmpty())
+        app.sandesh.data.SavedOverrides.get(context).classify(address, messages.lastOrNull()?.body.orEmpty())
     }
     val rows = remember(messages) { chatRows(messages) }
 
@@ -315,6 +314,7 @@ fun SelectionBar(
     onDelete: () -> Unit,
     onCopy: (() -> Unit)? = null,
     onMarkRead: (() -> Unit)? = null,
+    onMove: (() -> Unit)? = null,
 ) {
     TopAppBar(
         title = { Text("$count selected") },
@@ -322,6 +322,7 @@ fun SelectionBar(
         actions = {
             if (onMarkRead != null) IconButton(onClick = onMarkRead) { Sym(R.drawable.sym_mark_chat_read, "Mark as read") }
             if (onCopy != null) IconButton(onClick = onCopy) { Sym(R.drawable.sym_content_copy, "Copy text") }
+            if (onMove != null) IconButton(onClick = onMove) { Sym(R.drawable.sym_drive_file_move, "Move to category") }
             IconButton(onClick = onDelete) { Sym(R.drawable.sym_delete, "Delete") }
         },
         colors = androidx.compose.material3.TopAppBarDefaults.topAppBarColors(

@@ -36,6 +36,10 @@ import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarDuration
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -81,6 +85,9 @@ fun ConversationListScreen(
     onDeleteThreads: (Set<Long>) -> Unit = {},
     onMarkRead: (Set<Long>) -> Unit = {},
     initialSelection: Set<Long> = emptySet(),
+    onMoveToCategory: (List<Conversation>, Category?) -> Unit = { _, _ -> },
+    onUndoMove: () -> Unit = {},
+    initialPicker: Boolean = false,
 ) {
     val context = LocalContext.current
     var searching by rememberSaveable { mutableStateOf(false) }
@@ -91,6 +98,8 @@ fun ConversationListScreen(
     // Long-press a chat to select it; tap others to add them. Back clears the selection.
     var selected by remember { mutableStateOf(initialSelection) }
     var confirmDelete by remember { mutableStateOf(false) }
+    var picking by remember { mutableStateOf(initialPicker) }
+    val snackbar = remember { SnackbarHostState() }
     val selecting = selected.isNotEmpty()
     androidx.activity.compose.BackHandler(enabled = selecting) { selected = emptySet() }
     val toggle: (Conversation) -> Unit = { c -> selected = if (c.threadId in selected) selected - c.threadId else selected + c.threadId }
@@ -118,6 +127,7 @@ fun ConversationListScreen(
                 onClose = { selected = emptySet() },
                 onDelete = { confirmDelete = true },
                 onMarkRead = { onMarkRead(selected); selected = emptySet() },
+                onMove = { picking = true },
             ) else Column(Modifier.statusBarsPadding()) {
                 SearchPill(
                     searching = searching,
@@ -136,6 +146,7 @@ fun ConversationListScreen(
             }
         },
         bottomBar = bottomBar,
+        snackbarHost = { SnackbarHost(snackbar) },
         floatingActionButton = {
             if (!searching && !selecting) ExtendedFloatingActionButton(
                 onClick = onCompose,
@@ -159,6 +170,26 @@ fun ConversationListScreen(
             },
             dismissButton = { androidx.compose.material3.TextButton(onClick = { confirmDelete = false }) { Text("Cancel") } },
         )
+        if (picking) {
+            val chats = conversations.orEmpty().filter { it.threadId in selected }
+            MoveToCategoryDialog(
+                chats = chats,
+                onDismiss = { picking = false },
+                onPick = { to ->
+                    picking = false
+                    selected = emptySet()
+                    if (chats.isEmpty()) return@MoveToCategoryDialog
+                    onMoveToCategory(chats, to)
+                    val what = if (chats.size == 1) "Chat" else "${chats.size} chats"
+                    val message = if (to == null) "$what back to automatic sorting" else "$what moved to ${to.label}"
+                    scope.launch {
+                        snackbar.currentSnackbarData?.dismiss()
+                        val result = snackbar.showSnackbar(message, actionLabel = "Undo", duration = SnackbarDuration.Long)
+                        if (result == SnackbarResult.ActionPerformed) onUndoMove()
+                    }
+                },
+            )
+        }
         Box(Modifier.fillMaxSize().padding(padding)) {
             when {
                 conversations == null -> CircularProgressIndicator(Modifier.align(Alignment.Center))
@@ -445,4 +476,67 @@ private fun EmptyForCategory(c: Category) = when (c) {
     Category.TRANSACTIONS -> EmptyState(R.drawable.sym_account_balance, "No bank messages", "Bank, UPI and card alerts are sorted here automatically.")
     Category.OTP -> EmptyState(R.drawable.sym_password, "No OTPs right now", "New codes appear here and in the notification, with a Copy button.")
     Category.PROMOTIONS -> EmptyState(R.drawable.sym_sell, "No offers", "Promotional messages are kept here, out of your way, and arrive silently.")
+}
+
+/**
+ * Picks the right tab for the selected chats when the automatic sorting got it wrong.
+ * The choice is remembered per sender, so their new messages land there too.
+ */
+@Composable
+internal fun MoveToCategoryDialog(
+    chats: List<Conversation>,
+    onDismiss: () -> Unit,
+    onPick: (Category?) -> Unit,
+) {
+    val colors = MaterialTheme.colorScheme
+    val current = chats.map { it.category }.toSet()
+    val anyOverridden = chats.any { it.overridden }
+    androidx.compose.material3.AlertDialog(
+        onDismissRequest = onDismiss,
+        icon = { Sym(R.drawable.sym_drive_file_move, null) },
+        title = { Text(if (chats.size == 1) "Move this chat to" else "Move ${chats.size} chats to") },
+        text = {
+            Column {
+                Text(
+                    "New messages from ${if (chats.size == 1) "this sender" else "these senders"} will go there too.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = colors.onSurfaceVariant,
+                    modifier = Modifier.padding(bottom = 12.dp),
+                )
+                Category.entries.forEach { c ->
+                    val isCurrent = current == setOf(c)
+                    PickerRow(c.icon(), c.label, if (isCurrent) "Here now" else null, isCurrent) { onPick(c) }
+                }
+                if (anyOverridden) {
+                    androidx.compose.material3.HorizontalDivider(Modifier.padding(vertical = 8.dp))
+                    PickerRow(R.drawable.sym_auto_mode, "Automatic", "Let Sandesh sort ${if (chats.size == 1) "it" else "them"} again", false) { onPick(null) }
+                }
+            }
+        },
+        confirmButton = {},
+        dismissButton = { androidx.compose.material3.TextButton(onClick = onDismiss) { Text("Cancel") } },
+    )
+}
+
+@Composable
+private fun PickerRow(icon: Int, label: String, detail: String?, selected: Boolean, onClick: () -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .heightIn(min = 56.dp)
+            .clip(MaterialTheme.shapes.medium)
+            .background(if (selected) colors.secondaryContainer else androidx.compose.ui.graphics.Color.Transparent)
+            .clickable(enabled = !selected, role = Role.Button, onClick = onClick)
+            .padding(horizontal = 12.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Sym(icon, null, tint = if (selected) colors.onSecondaryContainer else colors.onSurfaceVariant)
+        Spacer(Modifier.width(16.dp))
+        Column(Modifier.weight(1f)) {
+            Text(label, style = MaterialTheme.typography.titleMedium, color = if (selected) colors.onSecondaryContainer else colors.onSurface)
+            if (detail != null) Text(detail, style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
+        }
+        if (selected) Sym(R.drawable.sym_check, null, tint = colors.onSecondaryContainer)
+    }
 }

@@ -21,6 +21,13 @@ object Classifier {
 
     fun classify(sms: Sms): Category = classify(sms.address, sms.body)
 
+    /** Like [classify], but the user's [override] for this sender wins over the rules. */
+    fun classify(address: String, body: String, override: CategoryOverride?): Category {
+        if (override == null) return classify(address, body)
+        if (override.keepOtps && OtpExtractor.looksLikeOtp(body)) return Category.OTP
+        return override.category
+    }
+
     fun classify(address: String, body: String): Category {
         if (OtpExtractor.looksLikeOtp(body)) return Category.OTP
 
