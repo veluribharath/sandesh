@@ -133,6 +133,9 @@ class FinanceParserTest {
         assertCardSpend("AD-HDFCBK-S", "Rs.1,499.00 spent on HDFC Bank Credit Card ending 4321 at AMAZON on 2026-12-03:14:22:11. Avl Lmt: Rs 98,501", 1499.0)
         assertEquals(Direction.CREDIT, parse("VM-SBIINB-S", "Your A/c X5678 is credited with INR 45,000.00 on 01-12-26 by NEFT from ACME PVT LTD.")?.direction)
         assertEquals(Direction.DEBIT, parse("AD-HDFCBK-S", "Rs.499.00 debited from A/c XX1234 to VPA swiggy@icici. UPI Ref 433211.")?.direction)
+        // A purchase reported as a "successful payment" is still a spend.
+        assertCardSpend("AD-HDFCBK-S", "Payment of Rs 500.00 successful at AMAZON using your HDFC Bank Debit Card XX4321 on 04-12-26.", 500.0)
+        assertCardSpend("JM-ICICIT-T", "Payment of INR 750.00 processed at SWIGGY using your ICICI Bank Credit Card XX1122.", 750.0)
     }
 
     @Test fun ignoresOtpsRemindersAndOffers() {

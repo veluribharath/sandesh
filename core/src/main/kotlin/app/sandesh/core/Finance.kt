@@ -44,11 +44,25 @@ object FinanceParser {
     // "debited towards your Credit Card", the card issuer says "payment received".
     // Counting either side would double-count the card spends, so both are transfers.
     private val cardBillPayment = Regex(
-        """\b(towards\s+(?:your\s+)?(?:[a-z]+\s+){0,3}(?:credit\s*card|cc|card)|(?:credit\s*card|cc|card)\s*(?:bill|dues|outstanding)|(?:credit\s*card|cc)\s*(?:bill\s*)?(?:payment|pymt|pmt)|payment\s+(?:of\s+)?(?:rs\.?|inr|₹)?\s*[\d,.]+\s+(?:has\s+been\s+|is\s+|was\s+)?(?:received|credited|processed|successful)|received\s+(?:a\s+|your\s+)?payment|thank you for (?:the |your )?payment|cred\.club|to\s+cred\b)""",
+        """\b(towards\s+(?:your\s+)?(?:[a-z]+\s+){0,3}(?:credit\s*card|cc|card)|(?:credit\s*card|cc|card)\s*(?:bill|dues|outstanding)|(?:credit\s*card|cc)\s*(?:bill\s*)?(?:payment|pymt|pmt)|cred\.club|to\s+cred\b)""",
         RegexOption.IGNORE_CASE,
     )
-    private val cardContext = Regex("""\b(credit\s*card|card|cc|cred(?:\.club)?)\b""", RegexOption.IGNORE_CASE)
+    // "Payment received" says nothing about bills on its own ("payment successful at AMAZON
+    // using your Debit Card" is a purchase), so it needs a credit card and no sign of a spend.
+    private val paymentReceived = Regex(
+        """\b(payment\s+(?:of\s+)?(?:rs\.?|inr|₹)?\s*[\d,.]+\s+(?:has\s+been\s+|is\s+|was\s+)?(?:received|credited|processed|successful)|received\s+(?:a\s+|your\s+)?payment|thank you for (?:the |your )?payment)""",
+        RegexOption.IGNORE_CASE,
+    )
+    private val creditCardContext = Regex("""\b(credit\s*card|cc|amex|american\s+express)\b""", RegexOption.IGNORE_CASE)
+    private val spendSigns = Regex("""\b(spent|using|used|purchase|debit\s*card|at)\b""", RegexOption.IGNORE_CASE)
     private val refundWords = Regex("""\b(refund|refunded|reversal|reversed|cashback)\b""", RegexOption.IGNORE_CASE)
+
+    private fun isCardBillPayment(body: String): Boolean {
+        if (refundWords.containsMatchIn(body)) return false
+        if (cardBillPayment.containsMatchIn(body)) return true
+        return paymentReceived.containsMatchIn(body) && creditCardContext.containsMatchIn(body) &&
+            !spendSigns.containsMatchIn(body)
+    }
     private val notATransaction = Regex(
         // "has requested Rs 300" / "collect request" are UPI asks, not money moved. A bare
         // "request" is fine: alerts often say "if you did not request this transaction".
@@ -88,11 +102,7 @@ object FinanceParser {
             // "debited from your a/c ... and credited to X" is a debit: the first verb wins.
             debit.range.first < credit.range.first -> Direction.DEBIT
             else -> Direction.CREDIT
-        }.let { d ->
-            val isBillPayment = cardBillPayment.containsMatchIn(body) && cardContext.containsMatchIn(body) &&
-                !refundWords.containsMatchIn(body)
-            if (isBillPayment) Direction.TRANSFER else d
-        }
+        }.let { d -> if (isCardBillPayment(body)) Direction.TRANSFER else d }
 
         val lower = body.lowercase()
         val mode = when {
