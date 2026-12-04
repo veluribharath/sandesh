@@ -85,11 +85,10 @@ class MainActivity : ComponentActivity() {
                 }
                 // Re-check when coming back: the user may have switched SMS apps in Settings.
                 LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
-                    val wasDefault = isDefault
                     isDefault = DefaultSmsApp.isDefault(this@MainActivity)
-                    // Back as the default app (e.g. from Settings): the list may have been
-                    // emptied while we had no access, so read it again.
-                    if (isDefault && !wasDefault) viewModel.reload()
+                    // The role may have gone away and come back while we were paused, emptying
+                    // the list while we had no access, so read it again on every return.
+                    if (isDefault) viewModel.reload()
                 }
 
                 if (!isDefault) {
