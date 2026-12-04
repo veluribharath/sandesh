@@ -25,6 +25,7 @@ import app.sandesh.data.MessageStore
 import app.sandesh.notify.Notifications
 import app.sandesh.ui.ConversationListScreen
 import app.sandesh.ui.ConversationScreen
+import app.sandesh.ui.FinanceScreen
 import app.sandesh.ui.InboxViewModel
 import app.sandesh.ui.NewMessageScreen
 import app.sandesh.ui.SandeshTheme
@@ -38,6 +39,7 @@ sealed interface Screen {
     data object Inbox : Screen
     data class Thread(val threadId: Long, val address: String, val draft: String = "") : Screen
     data class New(val draft: String = "") : Screen
+    data object Finance : Screen
 }
 
 class MainActivity : ComponentActivity() {
@@ -96,6 +98,11 @@ class MainActivity : ComponentActivity() {
                         onSearch = viewModel::search,
                         onOpen = { screen = Screen.Thread(it.threadId, it.address) },
                         onCompose = { screen = Screen.New() },
+                        onFinance = { screen = Screen.Finance },
+                    )
+                    Screen.Finance -> FinanceScreen(
+                        onBack = { screen = Screen.Inbox },
+                        onOpenThread = { id, address -> screen = Screen.Thread(id, address) },
                     )
                     is Screen.Thread -> {
                         LaunchedEffect(s.threadId) { viewModel.open(s.threadId) }

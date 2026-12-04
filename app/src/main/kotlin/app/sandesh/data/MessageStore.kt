@@ -6,6 +6,8 @@ import android.net.Uri
 import android.provider.Telephony
 import app.sandesh.core.Category
 import app.sandesh.core.Classifier
+import app.sandesh.core.FinanceParser
+import app.sandesh.core.Transaction
 
 /** One SMS or MMS in a conversation. */
 data class Message(
@@ -24,6 +26,9 @@ data class Message(
     /** SMS and MMS ids overlap, so lists key on this instead. */
     val key get() = (if (isMms) "m" else "s") + id
 }
+
+/** A transaction plus where it came from, for the Finance screen. */
+data class FinanceItem(val tx: Transaction, val date: Long, val threadId: Long, val address: String)
 
 /** One row in the conversation list. */
 data class Conversation(
@@ -97,6 +102,21 @@ class MessageStore(private val context: Context) {
         query("${Telephony.Sms.THREAD_ID} = ?", arrayOf(threadId.toString()), "${Telephony.Sms.DATE} ASC") { out += it }
         mms.rows("${Telephony.Mms.THREAD_ID} = ?", arrayOf(threadId.toString())).forEach { out += mmsMessage(it, null) }
         return out.sortedBy { it.date }
+    }
+
+    /** Bank / UPI / card transactions received between [from] and [to] (milliseconds). */
+    fun transactions(from: Long, to: Long): List<FinanceItem> {
+        val out = ArrayList<FinanceItem>()
+        query(
+            "${Telephony.Sms.TYPE} = ? AND ${Telephony.Sms.DATE} >= ? AND ${Telephony.Sms.DATE} < ?",
+            arrayOf(Telephony.Sms.MESSAGE_TYPE_INBOX.toString(), from.toString(), to.toString()),
+            "${Telephony.Sms.DATE} DESC",
+        ) { m ->
+            if (Classifier.classify(m.address, m.body) == Category.TRANSACTIONS) {
+                FinanceParser.parse(m.address, m.body)?.let { out += FinanceItem(it, m.date, m.threadId, m.address) }
+            }
+        }
+        return out
     }
 
     /** Threads that contain [text] in any SMS or MMS. */
