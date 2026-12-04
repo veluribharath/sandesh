@@ -159,13 +159,17 @@ private fun Balances(list: List<FinanceItem>) {
 private fun TransactionRow(item: FinanceItem, onClick: () -> Unit) {
     val tx = item.tx
     val debit = tx.direction == Direction.DEBIT
+    val transfer = tx.direction == Direction.TRANSFER
     Row(
         Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 16.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(Modifier.weight(1f)) {
             Text(
-                tx.counterparty ?: if (debit) "Payment" else "Money received",
+                when {
+                    transfer -> "Card bill payment"
+                    else -> tx.counterparty ?: if (debit) "Payment" else "Money received"
+                },
                 style = MaterialTheme.typography.titleMedium,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
@@ -174,15 +178,20 @@ private fun TransactionRow(item: FinanceItem, onClick: () -> Unit) {
                 listOfNotNull(
                     DateFormat.format("d MMM, h:mm a", item.date).toString(),
                     tx.bank,
-                    modeLabel(tx.mode),
+                    if (transfer) "Transfer" else modeLabel(tx.mode),
                 ).joinToString(" · "),
                 style = MaterialTheme.typography.bodySmall,
             )
         }
         Text(
-            (if (debit) "− " else "+ ") + tx.amount.inr(),
+            // Bill payments are your own money moving, so no sign and no colour.
+            (when { transfer -> ""; debit -> "− "; else -> "+ " }) + tx.amount.inr(),
             style = MaterialTheme.typography.titleMedium,
-            color = if (debit) MaterialTheme.colorScheme.error else green,
+            color = when {
+                transfer -> MaterialTheme.colorScheme.onSurfaceVariant
+                debit -> MaterialTheme.colorScheme.error
+                else -> green
+            },
         )
     }
 }

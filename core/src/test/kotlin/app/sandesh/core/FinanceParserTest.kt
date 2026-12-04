@@ -102,11 +102,40 @@ class FinanceParserTest {
         assertCardSpend("AD-HDFCBK-S", "Your HDFC Bank Credit Card XX4321 was used for Rs 2,000 at RELIANCE DIGITAL on 03-12-26. Avl Credit Limit Rs 96,501", 2000.0)
     }
 
-    @Test fun creditCardPaymentsAndRefundsAreCredits() {
-        assertCardCredit("AD-HDFCBK-S", "Payment of Rs 15,000.00 received towards your HDFC Bank Credit Card ending 4321 on 04-12-26.", 15000.0)
+    @Test fun creditCardRefundsAreCredits() {
         assertCardCredit("JM-ICICIT-T", "Refund of INR 499.00 from AMAZON has been credited to your ICICI Bank Credit Card XX1122.", 499.0)
         assertCardCredit("AX-AXISBK-T", "Reversal of Rs 999 on your Axis Bank Credit Card XX7788 at NETFLIX has been processed.", 999.0)
-        assertCardCredit("VM-SBICRD-T", "Thank you for the payment of Rs 8,000.00 towards your SBI Credit Card ending 5566.", 8000.0)
+    }
+
+    // Paying the card bill moves money between your own accounts: neither spent nor received.
+    private fun assertTransfer(from: String, body: String, amount: Double) {
+        val t = assertNotNull(parse(from, body), body)
+        assertEquals(Direction.TRANSFER, t.direction, body)
+        assertEquals(amount, t.amount, body)
+    }
+
+    @Test fun creditCardBillPaymentsAreTransfers() {
+        // The card issuer's side
+        assertTransfer("AD-HDFCBK-S", "Payment of Rs 13,054.00 received towards your HDFC Bank Credit Card ending 4321 on 04-12-26.", 13054.0)
+        assertTransfer("VM-SBICRD-T", "Thank you for the payment of Rs 8,000.00 towards your SBI Credit Card ending 5566.", 8000.0)
+        assertTransfer("JM-ICICIT-T", "Dear Customer, Payment of INR 13,054.00 has been credited to your ICICI Bank Credit Card XX1122 on 04-Dec-26.", 13054.0)
+        assertTransfer("AX-AXISBK-T", "We have received payment of Rs 13054 for your Axis Bank Credit Card XX7788. Available limit INR 45,000", 13054.0)
+        assertTransfer("BP-KOTAKB-T", "Your Kotak Credit Card x9988 has been credited with Rs 13,054.00 towards card payment on 04-Dec-2026.", 13054.0)
+        assertTransfer("AD-AMEXIN-T", "We have received your payment of INR 13,054.00 for your AMEX card ** 11005. Thank you.", 13054.0)
+        // The bank account's side
+        assertTransfer("AD-HDFCBK-S", "Rs.13,054.00 debited from A/c XX1234 on 04-12-26 towards HDFC Bank Credit Card XX4321. Avl Bal Rs 20,000.00", 13054.0)
+        assertTransfer("VM-SBIINB-S", "Your A/c X5678 is debited with INR 13,054.00 on 04-12-26 for CREDIT CARD BILLPAY. Avl Bal INR 39,256.00", 13054.0)
+        assertTransfer("AX-KOTAKB-S", "Sent Rs.13,054.00 from Kotak Bank AC X3344 to cred.club@axisb on 04-12-26. UPI Ref 1234.", 13054.0)
+        assertTransfer("JM-ICICIB-S", "ICICI Bank Acct XX001 debited for Rs 13,054.00 on 04-Dec-26; CC Payment for card XX1122 credited.", 13054.0)
+    }
+
+    @Test fun ordinarySpendsAndCreditsAreNotTransfers() {
+        assertCardSpend("AD-HDFCBK-S", "Rs.1,499.00 spent on HDFC Bank Credit Card ending 4321 at AMAZON on 2026-12-03:14:22:11. Avl Lmt: Rs 98,501", 1499.0)
+        assertEquals(Direction.CREDIT, parse("VM-SBIINB-S", "Your A/c X5678 is credited with INR 45,000.00 on 01-12-26 by NEFT from ACME PVT LTD.")?.direction)
+        assertEquals(Direction.DEBIT, parse("AD-HDFCBK-S", "Rs.499.00 debited from A/c XX1234 to VPA swiggy@icici. UPI Ref 433211.")?.direction)
+        // A purchase reported as a "successful payment" is still a spend.
+        assertCardSpend("AD-HDFCBK-S", "Payment of Rs 500.00 successful at AMAZON using your HDFC Bank Debit Card XX4321 on 04-12-26.", 500.0)
+        assertCardSpend("JM-ICICIT-T", "Payment of INR 750.00 processed at SWIGGY using your ICICI Bank Credit Card XX1122.", 750.0)
     }
 
     @Test fun ignoresOtpsRemindersAndOffers() {
