@@ -44,7 +44,7 @@ object Notifications {
         }
     }
 
-    fun showIncoming(context: Context, address: String, body: String, threadId: Long) {
+    fun showIncoming(context: Context, address: String, body: String, threadId: Long, group: Boolean = false) {
         if (Build.VERSION.SDK_INT >= 33 &&
             ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS)
             != PackageManager.PERMISSION_GRANTED
@@ -77,7 +77,8 @@ object Notifications {
             builder.addAction(0, "Copy $otp", copyIntent(context, otp, id))
             builder.setTimeoutAfter(10 * 60 * 1000L) // OTPs expire; tidy up after 10 minutes
         }
-        if (category == Category.PERSONAL) {
+        // Quick reply only for one-to-one chats; group replies are sent from the app.
+        if (category == Category.PERSONAL && !group) {
             val reply = RemoteInput.Builder(KEY_REPLY).setLabel("Reply").build()
             builder.addAction(
                 NotificationCompat.Action.Builder(0, "Reply", actionIntent(context, NotificationActionReceiver.ACTION_REPLY, threadId, address, mutable = true))
@@ -89,6 +90,23 @@ object Notifications {
         builder.addAction(0, "Mark as read", actionIntent(context, NotificationActionReceiver.ACTION_MARK_READ, threadId, address, mutable = false))
 
         NotificationManagerCompat.from(context).notify(id, builder.build())
+    }
+
+    /** An MMS notification arrived but the download failed (often: mobile data is off). */
+    fun showMmsFailed(context: Context, from: String?) {
+        if (Build.VERSION.SDK_INT >= 33 &&
+            ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS)
+            != PackageManager.PERMISSION_GRANTED
+        ) return
+        createChannels(context)
+        val name = from?.let { Contacts.displayName(context, it) } ?: "someone"
+        val n = NotificationCompat.Builder(context, channels.getValue(Category.PERSONAL).first)
+            .setSmallIcon(android.R.drawable.stat_notify_error)
+            .setContentTitle("Couldn't download MMS from $name")
+            .setContentText("Turn on mobile data. The sender can also resend it.")
+            .setAutoCancel(true)
+            .build()
+        NotificationManagerCompat.from(context).notify(("mms" + from).hashCode(), n)
     }
 
     private fun copyIntent(context: Context, code: String, notificationId: Int) = PendingIntent.getBroadcast(

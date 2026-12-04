@@ -5,7 +5,6 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
-import android.telephony.SmsManager
 import android.telephony.SubscriptionManager
 import app.sandesh.data.MessageStore
 
@@ -21,7 +20,7 @@ object SmsSender {
         val sub = subId ?: SubscriptionManager.getDefaultSmsSubscriptionId().takeIf { it >= 0 }
         val uri = store.insertOutgoing(address, text, sub) ?: return
 
-        val manager = smsManager(context, sub)
+        val manager = Radio.smsManager(context, sub)
         val parts = manager.divideMessage(text) // long texts go out as several SMS
         val sent = ArrayList<PendingIntent>()
         val delivered = ArrayList<PendingIntent?>()
@@ -45,14 +44,4 @@ object SmsSender {
             // Mutable: the radio adds the result (e.g. delivery report PDU) to this intent.
             PendingIntent.FLAG_UPDATE_CURRENT or (if (Build.VERSION.SDK_INT >= 31) PendingIntent.FLAG_MUTABLE else 0),
         )
-
-    @Suppress("DEPRECATION")
-    private fun smsManager(context: Context, subId: Int?): SmsManager = when {
-        Build.VERSION.SDK_INT >= 31 -> {
-            val base = context.getSystemService(SmsManager::class.java)
-            if (subId != null) base.createForSubscriptionId(subId) else base
-        }
-        subId != null -> SmsManager.getSmsManagerForSubscriptionId(subId)
-        else -> SmsManager.getDefault()
-    }
 }

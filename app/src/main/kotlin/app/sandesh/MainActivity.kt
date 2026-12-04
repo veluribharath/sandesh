@@ -104,15 +104,15 @@ class MainActivity : ComponentActivity() {
                             messages = messages,
                             initialText = s.draft,
                             onBack = { viewModel.close(); screen = Screen.Inbox },
-                            onSend = { text, sub -> viewModel.send(s.address, text, sub) },
+                            onSend = { text, sub, image -> viewModel.send(s.address, text, sub, image) },
                             onDelete = { viewModel.delete(s.threadId); viewModel.close(); screen = Screen.Inbox },
                         )
                     }
                     is Screen.New -> NewMessageScreen(
                         initialText = s.draft,
                         onBack = { screen = Screen.Inbox },
-                        onSend = { address, text, sub ->
-                            viewModel.send(address, text, sub)
+                        onSend = { address, text, sub, image ->
+                            viewModel.send(address, text, sub, image)
                             scope.launch { screen = Screen.Thread(viewModel.threadIdFor(address), address) }
                         },
                     )

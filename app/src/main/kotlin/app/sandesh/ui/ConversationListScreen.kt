@@ -141,7 +141,7 @@ private fun ConversationRow(conv: Conversation, onClick: () -> Unit) {
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
-                Contacts.displayName(context, conv.address),
+                conv.recipients.joinToString(", ") { Contacts.displayName(context, it) },
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = if (unread) FontWeight.Bold else FontWeight.Normal,
                 modifier = Modifier.weight(1f),
