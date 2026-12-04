@@ -78,6 +78,37 @@ class FinanceParserTest {
         assertEquals(Direction.CREDIT, t.direction)
     }
 
+    // Credit card alerts: "Credit Card" in the text must not turn a spend into a credit.
+    private fun assertCardSpend(from: String, body: String, amount: Double) {
+        val t = assertNotNull(parse(from, body), body)
+        assertEquals(Direction.DEBIT, t.direction, body)
+        assertEquals(amount, t.amount, body)
+    }
+
+    private fun assertCardCredit(from: String, body: String, amount: Double) {
+        val t = assertNotNull(parse(from, body), body)
+        assertEquals(Direction.CREDIT, t.direction, body)
+        assertEquals(amount, t.amount, body)
+    }
+
+    @Test fun creditCardSpendsAreDebits() {
+        assertCardSpend("AD-HDFCBK-S", "Rs.1,499.00 spent on HDFC Bank Credit Card ending 4321 at AMAZON on 2026-12-03:14:22:11. Avl Lmt: Rs 98,501", 1499.0)
+        assertCardSpend("AD-HDFCBK-S", "Txn Rs.850.00 On HDFC Bank Card 4321 At SWIGGY by UPI 433812345678 On 03-12", 850.0)
+        assertCardSpend("JM-ICICIT-T", "INR 2,340.00 spent using ICICI Bank Card XX1122 on 03-Dec-26 on IND*AMAZON. Avl Limit: INR 1,20,000.00", 2340.0)
+        assertCardSpend("VM-SBICRD-T", "Rs.1,200.00 spent on your SBI Credit Card ending 5566 at BIGBASKET on 03/12/26. Trxn. Not you? SMS BLOCK 5566 to 5676791", 1200.0)
+        assertCardSpend("AX-AXISBK-T", "Transaction alert: INR 999 charged on Axis Bank Credit Card no. XX7788 at NETFLIX on 03-12-26. Avl Limit INR 45,000", 999.0)
+        assertCardSpend("AD-AMEXIN-T", "Alert: You've spent INR 3,450.00 on your AMEX card ** 11005 at TAJ HOTELS on 3 December 2026 at 08:15 PM IST.", 3450.0)
+        assertCardSpend("BP-KOTAKB-T", "Thank you for using your Kotak Credit Card x9988 for Rs 640.00 at ZOMATO on 03-Dec-2026.", 640.0)
+        assertCardSpend("AD-HDFCBK-S", "Your HDFC Bank Credit Card XX4321 was used for Rs 2,000 at RELIANCE DIGITAL on 03-12-26. Avl Credit Limit Rs 96,501", 2000.0)
+    }
+
+    @Test fun creditCardPaymentsAndRefundsAreCredits() {
+        assertCardCredit("AD-HDFCBK-S", "Payment of Rs 15,000.00 received towards your HDFC Bank Credit Card ending 4321 on 04-12-26.", 15000.0)
+        assertCardCredit("JM-ICICIT-T", "Refund of INR 499.00 from AMAZON has been credited to your ICICI Bank Credit Card XX1122.", 499.0)
+        assertCardCredit("AX-AXISBK-T", "Reversal of Rs 999 on your Axis Bank Credit Card XX7788 at NETFLIX has been processed.", 999.0)
+        assertCardCredit("VM-SBICRD-T", "Thank you for the payment of Rs 8,000.00 towards your SBI Credit Card ending 5566.", 8000.0)
+    }
+
     @Test fun ignoresOtpsRemindersAndOffers() {
         assertNull(parse("AD-HDFCBK-S", "OTP 123456 for txn of Rs 999 at FLIPKART. Do not share."))
         assertNull(parse("AD-HDFCBK-S", "Your credit card bill of Rs 5,400 is due on 10-12-26."))
