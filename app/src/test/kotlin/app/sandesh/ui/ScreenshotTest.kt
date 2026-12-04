@@ -83,6 +83,8 @@ class ScreenshotTest {
         NewMessageScreen("", {}, { _, _, _, _ -> })
     }
 
+    @Test fun setup() = shot("setup") { SetupScreen {} }
+
     @Test fun finance() = shot("finance") {
         FinanceContent("December 2026", false, SampleData.finance, {}, {}, { _, _ -> }) { HomeNavigationBar(Screen.Finance) {} }
     }
