@@ -24,8 +24,21 @@ object FinanceParser {
     private val amount = Regex("""(?:rs\.?|inr|₹)\s*$NUM""", RegexOption.IGNORE_CASE)
     // SBI-style alerts often drop the currency: "A/C X9012 debited by 349.00 on 04Dec26".
     private val verbAmount = Regex("""\b(?:debited|credited)\s+(?:by|for|with)\s+$NUM""", RegexOption.IGNORE_CASE)
-    private val debitWords = Regex("""\b(debited|spent|paid|withdrawn|sent|deducted|purchase|txn of|debit)\b""", RegexOption.IGNORE_CASE)
-    private val creditWords = Regex("""\b(credited|received|deposited|refunded|refund|credit)\b""", RegexOption.IGNORE_CASE)
+    private val debitWords = Regex(
+        """\b(debited|spent|paid|withdrawn|sent|deducted|purchase|txn|trxn|transaction of|charged|used|using|debit)\b""",
+        RegexOption.IGNORE_CASE,
+    )
+    private val creditWords = Regex(
+        """\b(credited|received|deposited|refunded|refund|reversed|reversal|cashback|thank you for (?:the |your )?payment|credit)\b""",
+        RegexOption.IGNORE_CASE,
+    )
+    // Names that contain "credit"/"debit" but say nothing about the direction of money:
+    // "spent on your HDFC Bank Credit Card" is a spend, not a credit. Blanked out
+    // (same length, so positions stay put) before looking for debit/credit verbs.
+    private val cardWords = Regex(
+        """\b(credit\s*card|debit\s*card|cr\.?\s*card|credit\s*limit|avl\.?\s*credit|available\s+credit|credit\s*lmt)\b""",
+        RegexOption.IGNORE_CASE,
+    )
     private val notATransaction = Regex(
         // "has requested Rs 300" / "collect request" are UPI asks, not money moved. A bare
         // "request" is fine: alerts often say "if you did not request this transaction".
@@ -55,8 +68,9 @@ object FinanceParser {
         val txnAmount = amount.findAll(body).firstOrNull { m -> balances.none { b -> m.range.first in b.range } }
             ?: verbAmount.find(body)
             ?: return null
-        val debit = debitWords.find(body)
-        val credit = creditWords.find(body)
+        val verbs = cardWords.replace(body) { " ".repeat(it.value.length) }
+        val debit = debitWords.find(verbs)
+        val credit = creditWords.find(verbs)
         val direction = when {
             debit == null && credit == null -> return null
             credit == null -> Direction.DEBIT
