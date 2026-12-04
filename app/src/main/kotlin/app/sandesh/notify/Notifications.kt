@@ -83,14 +83,15 @@ object Notifications {
             .setAutoCancel(true)
             .setSilent(mode == app.sandesh.settings.NotifyMode.SILENT)
 
-        if (prefs.hideOnLockScreen) {
-            // On the lock screen show only that a message came, not who or what.
+        // On the lock screen show only that a message came, not who or what. OTPs are always
+        // hidden there: anyone holding a locked phone could otherwise read a bank code.
+        if (prefs.hideOnLockScreen || otp != null) {
             builder.setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
             builder.setPublicVersion(
                 NotificationCompat.Builder(context, channels.getValue(category).first)
                     .setSmallIcon(app.sandesh.R.drawable.ic_stat_sandesh)
-                    .setContentTitle("New message")
-                    .setContentText("Unlock to read")
+                    .setContentTitle(if (otp != null) "OTP received" else "New message")
+                    .setContentText(if (otp != null) "Unlock to see the code" else "Unlock to read")
                     .build()
             )
         }
