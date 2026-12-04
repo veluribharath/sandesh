@@ -8,8 +8,17 @@ import android.provider.Telephony
 
 /** Asking Android to make Sandesh the default SMS app. */
 object DefaultSmsApp {
+    /**
+     * On Android 10+ the SMS role is the source of truth. getDefaultSmsPackage() can
+     * return null there even when we hold the role (seen on Android 16), which left
+     * the app stuck on the setup screen.
+     */
     fun isDefault(context: Context): Boolean =
-        Telephony.Sms.getDefaultSmsPackage(context) == context.packageName
+        if (Build.VERSION.SDK_INT >= 29) {
+            context.getSystemService(RoleManager::class.java)?.isRoleHeld(RoleManager.ROLE_SMS) == true
+        } else {
+            Telephony.Sms.getDefaultSmsPackage(context) == context.packageName
+        }
 
     /** The system "Set Sandesh as your default SMS app?" dialog. */
     fun requestIntent(context: Context): Intent =
