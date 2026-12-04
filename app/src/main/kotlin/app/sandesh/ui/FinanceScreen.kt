@@ -39,6 +39,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.sandesh.core.Direction
+import app.sandesh.core.Mode
 import app.sandesh.data.FinanceItem
 import app.sandesh.data.MessageStore
 import kotlinx.coroutines.Dispatchers
@@ -173,7 +174,7 @@ private fun TransactionRow(item: FinanceItem, onClick: () -> Unit) {
                 listOfNotNull(
                     DateFormat.format("d MMM, h:mm a", item.date).toString(),
                     tx.bank,
-                    tx.mode.name.lowercase().replaceFirstChar { it.uppercase() }.takeIf { tx.mode.name != "OTHER" },
+                    modeLabel(tx.mode),
                 ).joinToString(" · "),
                 style = MaterialTheme.typography.bodySmall,
             )
@@ -184,4 +185,12 @@ private fun TransactionRow(item: FinanceItem, onClick: () -> Unit) {
             color = if (debit) MaterialTheme.colorScheme.error else green,
         )
     }
+}
+
+private fun modeLabel(mode: Mode): String? = when (mode) {
+    Mode.UPI -> "UPI"
+    Mode.CARD -> "Card"
+    Mode.ATM -> "ATM"
+    Mode.NETBANKING -> "Net banking"
+    Mode.OTHER -> null
 }

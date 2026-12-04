@@ -56,6 +56,28 @@ class FinanceParserTest {
         assertEquals(Direction.DEBIT, t.direction)
     }
 
+    @Test fun sbiDebitWithoutCurrencyMarker() {
+        val t = assertNotNull(parse("AX-SBIUPI-S", "Dear UPI user A/C X9012 debited by 349.00 on date 04Dec26 trf to ZOMATO Refno 433812345678 -SBI"))
+        assertEquals(349.0, t.amount)
+        assertEquals(Direction.DEBIT, t.direction)
+        assertEquals("9012", t.account)
+        assertEquals("ZOMATO", t.counterparty)
+        assertEquals(Mode.UPI, t.mode)
+        assertEquals("SBIUPI", t.bank)
+    }
+
+    @Test fun verbAmountWinsWhenOnlyBalanceHasCurrency() {
+        val t = assertNotNull(parse("AX-SBIUPI-S", "Dear UPI user A/C X9012 debited by 349.00 on date 04Dec26 trf to ZOMATO Refno 433812345678. Avl Bal Rs 5,000.00 -SBI"))
+        assertEquals(349.0, t.amount)
+        assertEquals(5000.0, t.balance)
+    }
+
+    @Test fun sbiCreditWithoutCurrencyMarker() {
+        val t = assertNotNull(parse("AX-SBIUPI-S", "Dear SBI UPI User, ur A/cX9012 credited by Rs500 on 04Dec26 by (Ref no 433899990000)"))
+        assertEquals(500.0, t.amount)
+        assertEquals(Direction.CREDIT, t.direction)
+    }
+
     @Test fun ignoresOtpsRemindersAndOffers() {
         assertNull(parse("AD-HDFCBK-S", "OTP 123456 for txn of Rs 999 at FLIPKART. Do not share."))
         assertNull(parse("AD-HDFCBK-S", "Your credit card bill of Rs 5,400 is due on 10-12-26."))

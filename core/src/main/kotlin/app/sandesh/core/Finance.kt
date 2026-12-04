@@ -22,6 +22,8 @@ enum class Mode { UPI, CARD, ATM, NETBANKING, OTHER }
 object FinanceParser {
     private const val NUM = """(\d[\d,]*(?:\.\d{1,2})?)"""
     private val amount = Regex("""(?:rs\.?|inr|₹)\s*$NUM""", RegexOption.IGNORE_CASE)
+    // SBI-style alerts often drop the currency: "A/C X9012 debited by 349.00 on 04Dec26".
+    private val verbAmount = Regex("""\b(?:debited|credited)\s+(?:by|for|with)\s+$NUM""", RegexOption.IGNORE_CASE)
     private val debitWords = Regex("""\b(debited|spent|paid|withdrawn|sent|deducted|purchase|txn of|debit)\b""", RegexOption.IGNORE_CASE)
     private val creditWords = Regex("""\b(credited|received|deposited|refunded|refund|credit)\b""", RegexOption.IGNORE_CASE)
     private val notATransaction = Regex(
@@ -40,14 +42,19 @@ object FinanceParser {
     )
     private val vpa = Regex("""\b([a-z0-9._-]{2,}@[a-z]{2,})\b""", RegexOption.IGNORE_CASE)
     private val counterpartyAfter = Regex(
-        """\b(?:at|to|towards|from|by|trf to|transfer to|paid to|info:?)\s+(?:vpa\s+|merchant\s+)?([A-Za-z][A-Za-z0-9&.' _-]{1,38}?)(?=\s+(?:on|ref|via|upi|avl|bal|for|from|thru|using|dated|at|is|has|was)\b|[.,;(]|\s*$)""",
+        """\b(?:at|to|towards|from|by|trf to|transfer to|paid to|info:?)\s+(?:vpa\s+|merchant\s+)?([A-Za-z][A-Za-z0-9&.' _-]{1,38}?)(?=\s+(?:on|ref|refno|ref\.?\s*no|via|upi|avl|bal|for|from|thru|using|dated|at|is|has|was)\b|[.,;(]|\s*$)""",
         RegexOption.IGNORE_CASE,
     )
     private val ignoreCounterparty = Regex("""^(a/c|acct|account|card|your|you|xx|rs|inr|bank|beneficiary)\b""", RegexOption.IGNORE_CASE)
 
     fun parse(address: String, body: String): Transaction? {
         if (notATransaction.containsMatchIn(body)) return null
-        val amt = amount.find(body) ?: return null
+        // The transaction amount: a Rs/INR figure that isn't the balance, else "debited by 349.00".
+        // (Checking the balance first matters when only the balance carries a currency sign.)
+        val balances = balance.findAll(body).toList()
+        val txnAmount = amount.findAll(body).firstOrNull { m -> balances.none { b -> m.range.first in b.range } }
+            ?: verbAmount.find(body)
+            ?: return null
         val debit = debitWords.find(body)
         val credit = creditWords.find(body)
         val direction = when {
@@ -68,11 +75,7 @@ object FinanceParser {
             else -> Mode.OTHER
         }
 
-        val bal = balance.findAll(body).map { it.groupValues[1] }.lastOrNull()?.let(::toNumber)
-        // Don't mistake the balance figure for the transaction amount.
-        val txnAmount = amount.findAll(body)
-            .firstOrNull { m -> balance.findAll(body).none { b -> m.range.first in b.range } }
-            ?: amt
+        val bal = balances.lastOrNull()?.groupValues?.get(1)?.let(::toNumber)
 
         return Transaction(
             amount = toNumber(txnAmount.groupValues[1]) ?: return null,
