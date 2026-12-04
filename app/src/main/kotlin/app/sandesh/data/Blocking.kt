@@ -12,12 +12,14 @@ import android.telecom.TelecomManager
  * Only the default SMS app (or dialer) may change this list.
  */
 object Blocking {
-    fun block(context: Context, address: String) {
+    /** Returns false if Android refused (e.g. blocking isn't allowed for this user or work profile). */
+    fun block(context: Context, address: String): Boolean = runCatching {
+        if (!BlockedNumberContract.canCurrentUserBlockNumbers(context)) return false
         context.contentResolver.insert(
             BlockedNumberContract.BlockedNumbers.CONTENT_URI,
             ContentValues().apply { put(BlockedNumberContract.BlockedNumbers.COLUMN_ORIGINAL_NUMBER, address) },
-        )
-    }
+        ) != null
+    }.getOrDefault(false)
 
     fun isBlocked(context: Context, address: String): Boolean =
         runCatching { BlockedNumberContract.isBlocked(context, address) }.getOrDefault(false)
