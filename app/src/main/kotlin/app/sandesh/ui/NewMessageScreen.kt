@@ -39,7 +39,7 @@ fun NewMessageScreen(
 ) {
     val context = LocalContext.current
     val sims = remember { activeSims(context) }
-    var sim by remember { mutableStateOf(sims.firstOrNull()) }
+    var sim by remember { mutableStateOf(sims.firstOrNull { it.subId == app.sandesh.settings.Prefs.get(context).defaultSim } ?: sims.firstOrNull()) }
     var to by rememberSaveable { mutableStateOf("") }
     var text by rememberSaveable { mutableStateOf(initialText) }
     var image by remember { mutableStateOf<android.net.Uri?>(null) }

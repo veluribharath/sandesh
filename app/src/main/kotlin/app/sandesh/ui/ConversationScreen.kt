@@ -77,7 +77,7 @@ fun ConversationScreen(
 ) {
     val context = LocalContext.current
     val sims = remember { activeSims(context) }
-    var sim by remember { mutableStateOf(sims.firstOrNull()) }
+    var sim by remember { mutableStateOf(sims.firstOrNull { it.subId == app.sandesh.settings.Prefs.get(context).defaultSim } ?: sims.firstOrNull()) }
     var text by rememberSaveable { mutableStateOf(initialText) }
     var confirmDelete by remember { mutableStateOf(false) }
     var confirmBlock by remember { mutableStateOf(false) }

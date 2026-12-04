@@ -48,8 +48,6 @@ import java.text.NumberFormat
 import java.util.Calendar
 import java.util.Locale
 
-private val rupees: NumberFormat = NumberFormat.getCurrencyInstance(Locale("en", "IN")).apply { maximumFractionDigits = 2 }
-private fun Double.inr() = rupees.format(this)
 private val green = Color(0xFF2E7D32)
 
 /**
@@ -58,7 +56,11 @@ private val green = Color(0xFF2E7D32)
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun FinanceScreen(onBack: () -> Unit, onOpenThread: (threadId: Long, address: String) -> Unit) {
+fun FinanceScreen(
+    onOpenThread: (threadId: Long, address: String) -> Unit,
+    showBalances: Boolean = true,
+    bottomBar: @Composable () -> Unit = {},
+) {
     val context = LocalContext.current
     var monthOffset by rememberSaveable { mutableIntStateOf(0) } // 0 = this month, -1 = last month...
 
@@ -74,23 +76,48 @@ fun FinanceScreen(onBack: () -> Unit, onOpenThread: (threadId: Long, address: St
         }
     }
 
+    FinanceContent(
+        month = DateFormat.format("MMMM yyyy", start).toString(),
+        canGoNext = monthOffset < 0,
+        items = items,
+        onPrevious = { monthOffset-- },
+        onNext = { monthOffset++ },
+        onOpenThread = onOpenThread,
+        showBalances = showBalances,
+        bottomBar = bottomBar,
+    )
+}
+
+/** The Finance screen itself, without loading: what screenshot tests render. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun FinanceContent(
+    month: String,
+    canGoNext: Boolean,
+    items: List<FinanceItem>?,
+    onPrevious: () -> Unit,
+    onNext: () -> Unit,
+    onOpenThread: (threadId: Long, address: String) -> Unit,
+    showBalances: Boolean = true,
+    bottomBar: @Composable () -> Unit = {},
+) {
     Scaffold(
         topBar = {
             TopAppBar(
                 title = { Text("Finance") },
-                navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") } },
             )
         },
+        bottomBar = bottomBar,
     ) { padding ->
         Column(Modifier.fillMaxSize().padding(padding)) {
             Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                IconButton(onClick = { monthOffset-- }) { Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, "Previous month") }
+                IconButton(onClick = onPrevious) { Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, "Previous month") }
                 Text(
-                    DateFormat.format("MMMM yyyy", start).toString(),
+                    month,
                     style = MaterialTheme.typography.titleLarge,
                     modifier = Modifier.weight(1f),
                 )
-                IconButton(onClick = { monthOffset++ }, enabled = monthOffset < 0) {
+                IconButton(onClick = onNext, enabled = canGoNext) {
                     Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, "Next month")
                 }
             }
@@ -102,7 +129,7 @@ fun FinanceScreen(onBack: () -> Unit, onOpenThread: (threadId: Long, address: St
                 }
                 else -> LazyColumn {
                     item { Summary(list) }
-                    item { Balances(list) }
+                    if (showBalances) item { Balances(list) }
                     items(list, key = { it.date.toString() + it.threadId + it.tx.amount }) { item ->
                         TransactionRow(item) { onOpenThread(item.threadId, item.address) }
                         HorizontalDivider()
