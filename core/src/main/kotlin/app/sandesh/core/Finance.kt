@@ -49,7 +49,12 @@ object FinanceParser {
 
     fun parse(address: String, body: String): Transaction? {
         if (notATransaction.containsMatchIn(body)) return null
-        val amt = amount.find(body) ?: verbAmount.find(body) ?: return null
+        // The transaction amount: a Rs/INR figure that isn't the balance, else "debited by 349.00".
+        // (Checking the balance first matters when only the balance carries a currency sign.)
+        val balances = balance.findAll(body).toList()
+        val txnAmount = amount.findAll(body).firstOrNull { m -> balances.none { b -> m.range.first in b.range } }
+            ?: verbAmount.find(body)
+            ?: return null
         val debit = debitWords.find(body)
         val credit = creditWords.find(body)
         val direction = when {
@@ -70,11 +75,7 @@ object FinanceParser {
             else -> Mode.OTHER
         }
 
-        val bal = balance.findAll(body).map { it.groupValues[1] }.lastOrNull()?.let(::toNumber)
-        // Don't mistake the balance figure for the transaction amount.
-        val txnAmount = amount.findAll(body)
-            .firstOrNull { m -> balance.findAll(body).none { b -> m.range.first in b.range } }
-            ?: amt
+        val bal = balances.lastOrNull()?.groupValues?.get(1)?.let(::toNumber)
 
         return Transaction(
             amount = toNumber(txnAmount.groupValues[1]) ?: return null,

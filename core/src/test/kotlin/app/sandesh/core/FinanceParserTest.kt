@@ -66,6 +66,12 @@ class FinanceParserTest {
         assertEquals("SBIUPI", t.bank)
     }
 
+    @Test fun verbAmountWinsWhenOnlyBalanceHasCurrency() {
+        val t = assertNotNull(parse("AX-SBIUPI-S", "Dear UPI user A/C X9012 debited by 349.00 on date 04Dec26 trf to ZOMATO Refno 433812345678. Avl Bal Rs 5,000.00 -SBI"))
+        assertEquals(349.0, t.amount)
+        assertEquals(5000.0, t.balance)
+    }
+
     @Test fun sbiCreditWithoutCurrencyMarker() {
         val t = assertNotNull(parse("AX-SBIUPI-S", "Dear SBI UPI User, ur A/cX9012 credited by Rs500 on 04Dec26 by (Ref no 433899990000)"))
         assertEquals(500.0, t.amount)
