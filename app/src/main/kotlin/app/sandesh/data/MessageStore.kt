@@ -199,6 +199,29 @@ class MessageStore(private val context: Context) {
         return out
     }
 
+    /** Messages (SMS and MMS) containing [text], newest first. */
+    fun searchMessages(text: String, limit: Int = 300): List<Message> {
+        val out = ArrayList<Message>()
+        query("${Telephony.Sms.BODY} LIKE ?", arrayOf("%$text%"), "${Telephony.Sms.DATE} DESC", limit) { out += it }
+        val ids = mms.searchText(text)
+        if (ids.isNotEmpty()) {
+            mms.rows("${Telephony.Mms._ID} IN (${ids.joinToString(",")})", null, limit = 100).forEach { out += mmsMessage(it, null) }
+        }
+        return out.sortedByDescending { it.date }.take(limit)
+    }
+
+    /** The starred messages that still exist, newest first. Keys look like "s123@date" (see [starKey]). */
+    fun starredMessages(keys: Set<String>): List<Message> {
+        if (keys.isEmpty()) return emptyList()
+        val ids = keys.map { it.substringBefore('@') }
+        val sms = ids.filter { it.startsWith("s") }.mapNotNull { it.drop(1).toLongOrNull() }
+        val mmsIds = ids.filter { it.startsWith("m") }.mapNotNull { it.drop(1).toLongOrNull() }
+        val out = ArrayList<Message>()
+        if (sms.isNotEmpty()) query("${Telephony.Sms._ID} IN (${sms.joinToString(",")})", null, "${Telephony.Sms.DATE} DESC") { out += it }
+        if (mmsIds.isNotEmpty()) mms.rows("${Telephony.Mms._ID} IN (${mmsIds.joinToString(",")})", null).forEach { out += mmsMessage(it, null) }
+        return out.filter { it.starKey in keys }.sortedByDescending { it.date }
+    }
+
     /** Builds a [Message] from an MMS row. [bodyOverride] skips loading the parts. */
     private fun mmsMessage(row: MmsStore.Row, bodyOverride: String?): Message {
         val (text, attachments) = if (bodyOverride != null) bodyOverride to emptyList() else mms.content(row.id)

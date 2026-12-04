@@ -45,7 +45,7 @@ import kotlinx.coroutines.withContext
 /** Which screen is showing. Kept tiny on purpose: three screens don't need a navigation library. */
 sealed interface Screen {
     data object Inbox : Screen
-    data class Thread(val threadId: Long, val address: String, val draft: String = "") : Screen
+    data class Thread(val threadId: Long, val address: String, val draft: String = "", val focusKey: String? = null) : Screen
     data class New(val draft: String = "") : Screen
     data object Finance : Screen
     data object Settings : Screen
@@ -107,6 +107,9 @@ class MainActivity : FragmentActivity() {
                 val conversations by viewModel.conversations.collectAsState()
                 val messages by viewModel.messages.collectAsState()
                 val searchHits by viewModel.searchHits.collectAsState()
+                val found by viewModel.found.collectAsState()
+                val starred by viewModel.starred.collectAsState()
+                val stars = remember { app.sandesh.data.Starred.get(this@MainActivity) }
 
                 BackHandler(enabled = screen != Screen.Inbox) { screen = Screen.Inbox }
                 val prefs = Prefs.get(this@MainActivity)
@@ -127,6 +130,12 @@ class MainActivity : FragmentActivity() {
                         onMoveToCategory = viewModel::moveToCategory,
                         onUndoMove = viewModel::undoMove,
                         onOpenSpam = { screen = Screen.Spam },
+                        found = found,
+                        starred = starred,
+                        onOpenMessage = { m ->
+                            val chat = conversations.orEmpty().firstOrNull { it.threadId == m.threadId }
+                            screen = Screen.Thread(m.threadId, chat?.address ?: m.address, focusKey = m.key)
+                        },
                     )
                     Screen.Spam -> SpamScreen(
                         chats = conversations.orEmpty().filter { it.isSpam },
@@ -159,6 +168,9 @@ class MainActivity : FragmentActivity() {
                             onDelete = { viewModel.delete(s.threadId); viewModel.close(); screen = Screen.Inbox },
                             onDeleteMessages = viewModel::deleteMessages,
                             onBlock = { viewModel.block(s.address, s.threadId); viewModel.close(); screen = Screen.Inbox },
+                            starred = stars.keys,
+                            onStar = viewModel::toggleStar,
+                            focusKey = s.focusKey,
                             onReportSpam = { viewModel.reportSpam(listOf(s.address)); viewModel.close(); screen = Screen.Inbox },
                         )
                     }

@@ -71,6 +71,7 @@ import app.sandesh.core.FinanceParser
 import app.sandesh.core.OtpExtractor
 import app.sandesh.data.Contacts
 import app.sandesh.data.Conversation
+import app.sandesh.data.Message
 import kotlinx.coroutines.launch
 
 @Composable
@@ -89,10 +90,14 @@ fun ConversationListScreen(
     onUndoMove: () -> Unit = {},
     initialPicker: Boolean = false,
     onOpenSpam: () -> Unit = {},
+    found: List<Message> = emptyList(),
+    starred: List<Message> = emptyList(),
+    onOpenMessage: (Message) -> Unit = {},
+    initialQuery: String? = null,
 ) {
     val context = LocalContext.current
-    var searching by rememberSaveable { mutableStateOf(false) }
-    var query by rememberSaveable { mutableStateOf("") }
+    var searching by rememberSaveable { mutableStateOf(initialQuery != null) }
+    var query by rememberSaveable { mutableStateOf(initialQuery.orEmpty()) }
     val pager = rememberPagerState(initialPage = initialTab.ordinal) { Category.entries.size }
     val scope = rememberCoroutineScope()
     val tab = Category.entries[pager.currentPage]
@@ -113,10 +118,11 @@ fun ConversationListScreen(
         inbox.filter { it.unread > 0 }.groupingBy { it.category }.eachCount()
     }
     val byTab = remember(inbox) { inbox.groupBy { it.category } }
-    val searchResults = remember(conversations, query, searchHits) {
+    // Search finds chats by name or number, and every single message that has the words.
+    val chatsByName = remember(conversations, query) {
         if (query.isBlank()) emptyList()
         else conversations.orEmpty().filter {
-            searchHits.orEmpty().contains(it.threadId) ||
+            it.address.contains(query, ignoreCase = true) ||
                 it.recipients.any { r -> Contacts.displayName(context, r).contains(query, ignoreCase = true) }
         }
     }
@@ -199,11 +205,7 @@ fun ConversationListScreen(
         Box(Modifier.fillMaxSize().padding(padding)) {
             when {
                 conversations == null -> CircularProgressIndicator(Modifier.align(Alignment.Center))
-                searching -> when {
-                    query.isBlank() -> EmptyState(R.drawable.sym_search, "Search your messages", "Type a name, a number or any word from a message.")
-                    searchResults.isEmpty() -> EmptyState(R.drawable.sym_search, "No matches", "Nothing found for “$query”.")
-                    else -> ConversationList(searchResults, rememberLazyListState(), showCategory = true, selected, open, toggle)
-                }
+                searching -> SearchResults(query, chatsByName, found, starred, conversations, selected, open, toggle, onOpenMessage)
                 else -> HorizontalPager(
                     pager,
                     modifier = Modifier.fillMaxSize(),
@@ -568,3 +570,117 @@ private fun PickerRow(icon: Int, label: String, detail: String?, selected: Boole
         if (selected) Sym(R.drawable.sym_check, null, tint = colors.onSecondaryContainer)
     }
 }
+
+/**
+ * What search shows: Starred messages before anything is typed, then chats whose name matches
+ * and every message containing the words, newest first, with the words highlighted.
+ */
+@Composable
+private fun SearchResults(
+    query: String,
+    chats: List<Conversation>,
+    found: List<Message>,
+    starred: List<Message>,
+    conversations: List<Conversation>,
+    selected: Set<Long>,
+    onOpen: (Conversation) -> Unit,
+    onLongPress: (Conversation) -> Unit,
+    onOpenMessage: (Message) -> Unit,
+) {
+    val byThread = remember(conversations) { conversations.associateBy { it.threadId } }
+    if (query.isBlank() && starred.isEmpty()) {
+        EmptyState(
+            R.drawable.sym_search, "Search your messages",
+            "Type a name, a number or any word from a message.\n\nTo keep a message handy, long-press it in a chat and tap the star. Starred messages show up here.",
+        )
+        return
+    }
+    if (query.isNotBlank() && chats.isEmpty() && found.isEmpty()) {
+        EmptyState(R.drawable.sym_search, "No matches", "Nothing found for \u201c$query\u201d.")
+        return
+    }
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 96.dp)) {
+        if (query.isBlank()) {
+            item { SectionHeader(R.drawable.sym_star_fill, "Starred") }
+            items(starred, key = { "star" + it.key }) { m -> MessageHit(m, byThread[m.threadId], "", starred = true) { onOpenMessage(m) } }
+            return@LazyColumn
+        }
+        if (chats.isNotEmpty()) {
+            item { SectionHeader(R.drawable.sym_person, "Chats") }
+            items(chats, key = { "c" + it.threadId }) { c ->
+                ConversationRow(c, true, c.threadId in selected, onClick = { onOpen(c) }, onLongClick = { onLongPress(c) })
+            }
+        }
+        if (found.isNotEmpty()) {
+            item { SectionHeader(R.drawable.sym_chat, if (found.size == 1) "1 message" else "${found.size} messages") }
+            items(found, key = { "m" + it.key }) { m ->
+                MessageHit(m, byThread[m.threadId], query, starred = starred.any { s -> s.key == m.key }) { onOpenMessage(m) }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SectionHeader(icon: Int, title: String) {
+    Row(Modifier.padding(start = 20.dp, end = 16.dp, top = 16.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        Sym(icon, null, Modifier.size(18.dp), MaterialTheme.colorScheme.primary)
+        Spacer(Modifier.width(8.dp))
+        Text(title, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
+    }
+}
+
+/** One message found by search (or starred): who, when, and the words around the match. */
+@Composable
+private fun MessageHit(m: Message, chat: Conversation?, query: String, starred: Boolean, onClick: () -> Unit) {
+    val context = LocalContext.current
+    val colors = MaterialTheme.colorScheme
+    val address = chat?.address ?: m.address
+    val name = when {
+        !m.isIncoming -> "You \u2192 " + (chat?.recipients ?: listOf(m.address)).joinToString(", ") { Contacts.displayName(context, it) }
+        else -> Contacts.displayName(context, m.address.ifBlank { address })
+    }
+    Row(
+        Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 16.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.Top,
+    ) {
+        Avatar(address, Contacts.displayName(context, address), chat?.category ?: Category.PERSONAL, size = 44.dp, group = chat?.isGroup == true)
+        Spacer(Modifier.width(16.dp))
+        Column(Modifier.weight(1f)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(name, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                if (starred) {
+                    Sym(R.drawable.sym_star_fill, "Starred", Modifier.size(16.dp), colors.tertiary)
+                    Spacer(Modifier.width(6.dp))
+                }
+                Text(dayLabel(m.date), style = MaterialTheme.typography.labelMedium, color = colors.onSurfaceVariant)
+            }
+            Text(
+                highlight(excerpt(m.body, query), query, colors.tertiaryContainer, colors.onTertiaryContainer),
+                style = MaterialTheme.typography.bodyMedium,
+                color = colors.onSurfaceVariant,
+                maxLines = 3,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+    }
+}
+
+/** Starts a long message a little before the match, so the match is visible in three lines. */
+internal fun excerpt(body: String, query: String): String {
+    val flat = body.replace('\n', ' ')
+    val at = if (query.isBlank()) -1 else flat.indexOf(query, ignoreCase = true)
+    if (at < 60) return flat
+    val start = flat.lastIndexOf(' ', at - 40).takeIf { it > 0 } ?: (at - 40)
+    return "\u2026" + flat.substring(start).trimStart()
+}
+
+private fun highlight(text: String, query: String, bg: androidx.compose.ui.graphics.Color, fg: androidx.compose.ui.graphics.Color) =
+    androidx.compose.ui.text.buildAnnotatedString {
+        append(text)
+        if (query.isBlank()) return@buildAnnotatedString
+        var i = text.indexOf(query, ignoreCase = true)
+        while (i >= 0) {
+            addStyle(androidx.compose.ui.text.SpanStyle(background = bg, color = fg, fontWeight = FontWeight.Bold), i, i + query.length)
+            i = text.indexOf(query, i + query.length, ignoreCase = true)
+        }
+    }

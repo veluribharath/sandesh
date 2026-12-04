@@ -12,6 +12,8 @@ import app.sandesh.data.Conversation
 import app.sandesh.data.Message
 import app.sandesh.data.MessageStore
 import app.sandesh.data.splitRecipients
+import app.sandesh.data.starKey
+import app.sandesh.data.Starred
 import app.sandesh.sms.MmsSender
 import app.sandesh.sms.SmsSender
 import kotlinx.coroutines.Dispatchers
@@ -38,6 +40,14 @@ class InboxViewModel(app: Application) : AndroidViewModel(app) {
     val searchHits: StateFlow<Set<Long>?> = _searchHits
     private var searchJob: Job? = null
 
+    /** Messages matching the current search, newest first. */
+    private val _found = MutableStateFlow<List<Message>>(emptyList())
+    val found: StateFlow<List<Message>> = _found
+
+    private val stars = Starred.get(app)
+    private val _starred = MutableStateFlow<List<Message>>(emptyList())
+    val starred: StateFlow<List<Message>> = _starred
+
     private var openThread: Long? = null
     private var reloadJob: Job? = null
 
@@ -57,6 +67,7 @@ class InboxViewModel(app: Application) : AndroidViewModel(app) {
         reloadJob = viewModelScope.launch(Dispatchers.IO) {
             try {
                 _conversations.value = store.conversations()
+                loadStarred()
                 openThread?.let { _messages.value = store.messages(it) }
             } catch (e: SecurityException) {
                 // Not the default SMS app (yet, or any more): nothing to show.
@@ -70,16 +81,33 @@ class InboxViewModel(app: Application) : AndroidViewModel(app) {
         searchJob?.cancel()
         if (query.isBlank()) {
             _searchHits.value = null
+            _found.value = emptyList()
             return
         }
         searchJob = viewModelScope.launch(Dispatchers.IO) {
             kotlinx.coroutines.delay(250) // wait until typing pauses
-            _searchHits.value = try {
-                store.searchThreads(query)
+            val hits = try {
+                store.searchMessages(query)
             } catch (e: SecurityException) {
-                emptySet()
+                emptyList()
             }
+            _found.value = hits
+            _searchHits.value = hits.map { it.threadId }.toSet()
         }
+    }
+
+    /** Stars the messages, or takes the stars off if they all have one. */
+    fun toggleStar(messages: Collection<Message>) {
+        stars.toggle(messages)
+        viewModelScope.launch(Dispatchers.IO) { loadStarred() }
+    }
+
+    private fun loadStarred() {
+        val keys = stars.keys
+        val list = runCatching { store.starredMessages(keys) }.getOrElse { return }
+        _starred.value = list
+        // Only after a good read, so a failed query never wipes the stars.
+        stars.retain(list.map { it.starKey }.toSet() + (stars.keys - keys))
     }
 
     fun open(threadId: Long) {

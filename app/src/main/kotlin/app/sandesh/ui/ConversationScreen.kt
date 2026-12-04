@@ -81,6 +81,7 @@ import app.sandesh.core.SenderParser
 import app.sandesh.data.Contacts
 import app.sandesh.data.Message
 import app.sandesh.data.splitRecipients
+import app.sandesh.data.starKey
 import java.util.Calendar
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -96,6 +97,10 @@ fun ConversationScreen(
     onDeleteMessages: (List<Message>) -> Unit = {},
     initialSelection: Set<String> = emptySet(),
     onReportSpam: () -> Unit = {},
+    starred: Set<String> = emptySet(),
+    onStar: (List<Message>) -> Unit = {},
+    /** A message to scroll to and highlight, e.g. one picked from search or Starred. */
+    focusKey: String? = null,
 ) {
     val context = LocalContext.current
     val sims = remember { activeSims(context) }
@@ -123,8 +128,15 @@ fun ConversationScreen(
     }
     val rows = remember(messages) { chatRows(messages) }
 
+    var focused by remember(focusKey) { mutableStateOf(focusKey) }
     LaunchedEffect(rows.size) {
-        if (rows.isNotEmpty()) listState.scrollToItem(rows.lastIndex)
+        if (rows.isEmpty()) return@LaunchedEffect
+        val target = focused?.let { k -> rows.indexOfFirst { it.key == k } }?.takeIf { it >= 0 }
+        listState.scrollToItem(target?.let { maxOf(0, it - 1) } ?: rows.lastIndex)
+        if (target != null) {
+            kotlinx.coroutines.delay(2500)
+            focused = null
+        }
     }
 
     Scaffold(
@@ -139,6 +151,11 @@ fun ConversationScreen(
                     selected = emptySet()
                 },
                 onDelete = { confirmDeleteSelected = true },
+                onStar = {
+                    onStar(messages.filter { it.key in selected })
+                    selected = emptySet()
+                },
+                allStarred = messages.filter { it.key in selected }.all { it.starKey in starred },
             ) else TopAppBar(
                 title = {
                     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -218,7 +235,8 @@ fun ConversationScreen(
                     is ChatRow.Bubble -> Bubble(
                         row,
                         showSender = isGroup,
-                        selected = row.key in selected,
+                        selected = row.key in selected || row.key == focused,
+                        starred = row.m.starKey in starred,
                         onClick = { if (selecting) selected = selected.toggle(row.key) },
                         onLongClick = { selected = selected.toggle(row.key) },
                     )
@@ -321,12 +339,17 @@ fun SelectionBar(
     onCopy: (() -> Unit)? = null,
     onMarkRead: (() -> Unit)? = null,
     onMove: (() -> Unit)? = null,
+    onStar: (() -> Unit)? = null,
+    allStarred: Boolean = false,
 ) {
     TopAppBar(
         title = { Text("$count selected") },
         navigationIcon = { IconButton(onClick = onClose) { Sym(R.drawable.sym_close, "Clear selection") } },
         actions = {
             if (onMarkRead != null) IconButton(onClick = onMarkRead) { Sym(R.drawable.sym_mark_chat_read, "Mark as read") }
+            if (onStar != null) IconButton(onClick = onStar) {
+                if (allStarred) Sym(R.drawable.sym_star_fill, "Remove star") else Sym(R.drawable.sym_star, "Star")
+            }
             if (onCopy != null) IconButton(onClick = onCopy) { Sym(R.drawable.sym_content_copy, "Copy text") }
             if (onMove != null) IconButton(onClick = onMove) { Sym(R.drawable.sym_drive_file_move, "Move to category") }
             IconButton(onClick = onDelete) { Sym(R.drawable.sym_delete, "Delete") }
@@ -342,7 +365,7 @@ fun SelectionBar(
 
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
-private fun Bubble(row: ChatRow.Bubble, showSender: Boolean, selected: Boolean, onClick: () -> Unit, onLongClick: () -> Unit) {
+private fun Bubble(row: ChatRow.Bubble, showSender: Boolean, selected: Boolean, starred: Boolean = false, onClick: () -> Unit, onLongClick: () -> Unit) {
     val m = row.m
     val context = LocalContext.current
     val mine = !m.isIncoming
@@ -404,11 +427,15 @@ private fun Bubble(row: ChatRow.Bubble, showSender: Boolean, selected: Boolean, 
                 }
             }
         }
-        if (row.last || failed) {
+        if (row.last || failed || starred) {
             Row(
                 Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
+                if (starred) {
+                    Sym(R.drawable.sym_star_fill, "Starred", Modifier.size(16.dp), colors.tertiary)
+                    Spacer(Modifier.width(4.dp))
+                }
                 Text(
                     android.text.format.DateFormat.getTimeFormat(context).format(java.util.Date(m.date)),
                     style = MaterialTheme.typography.labelSmall,
