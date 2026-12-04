@@ -25,6 +25,7 @@ import app.sandesh.data.MessageStore
 import app.sandesh.notify.Notifications
 import app.sandesh.ui.ConversationListScreen
 import app.sandesh.ui.ConversationScreen
+import app.sandesh.ui.FinanceScreen
 import app.sandesh.ui.InboxViewModel
 import app.sandesh.ui.NewMessageScreen
 import app.sandesh.ui.SandeshTheme
@@ -38,6 +39,7 @@ sealed interface Screen {
     data object Inbox : Screen
     data class Thread(val threadId: Long, val address: String, val draft: String = "") : Screen
     data class New(val draft: String = "") : Screen
+    data object Finance : Screen
 }
 
 class MainActivity : ComponentActivity() {
@@ -96,6 +98,11 @@ class MainActivity : ComponentActivity() {
                         onSearch = viewModel::search,
                         onOpen = { screen = Screen.Thread(it.threadId, it.address) },
                         onCompose = { screen = Screen.New() },
+                        onFinance = { screen = Screen.Finance },
+                    )
+                    Screen.Finance -> FinanceScreen(
+                        onBack = { screen = Screen.Inbox },
+                        onOpenThread = { id, address -> screen = Screen.Thread(id, address) },
                     )
                     is Screen.Thread -> {
                         LaunchedEffect(s.threadId) { viewModel.open(s.threadId) }
@@ -104,15 +111,16 @@ class MainActivity : ComponentActivity() {
                             messages = messages,
                             initialText = s.draft,
                             onBack = { viewModel.close(); screen = Screen.Inbox },
-                            onSend = { text, sub -> viewModel.send(s.address, text, sub) },
+                            onSend = { text, sub, image -> viewModel.send(s.address, text, sub, image) },
                             onDelete = { viewModel.delete(s.threadId); viewModel.close(); screen = Screen.Inbox },
+                            onBlock = { viewModel.block(s.address, s.threadId); viewModel.close(); screen = Screen.Inbox },
                         )
                     }
                     is Screen.New -> NewMessageScreen(
                         initialText = s.draft,
                         onBack = { screen = Screen.Inbox },
-                        onSend = { address, text, sub ->
-                            viewModel.send(address, text, sub)
+                        onSend = { address, text, sub, image ->
+                            viewModel.send(address, text, sub, image)
                             scope.launch { screen = Screen.Thread(viewModel.threadIdFor(address), address) }
                         },
                     )

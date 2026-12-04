@@ -2,6 +2,7 @@ package app.sandesh.ui
 
 import android.app.Application
 import android.database.ContentObserver
+import android.net.Uri
 import android.os.Handler
 import android.os.Looper
 import android.provider.Telephony
@@ -10,6 +11,8 @@ import androidx.lifecycle.viewModelScope
 import app.sandesh.data.Conversation
 import app.sandesh.data.Message
 import app.sandesh.data.MessageStore
+import app.sandesh.data.splitRecipients
+import app.sandesh.sms.MmsSender
 import app.sandesh.sms.SmsSender
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -43,6 +46,8 @@ class InboxViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     init {
+        // Covers both SMS and MMS changes.
+        app.contentResolver.registerContentObserver(Telephony.MmsSms.CONTENT_URI, true, observer)
         app.contentResolver.registerContentObserver(Telephony.Sms.CONTENT_URI, true, observer)
         reload()
     }
@@ -70,7 +75,7 @@ class InboxViewModel(app: Application) : AndroidViewModel(app) {
         searchJob = viewModelScope.launch(Dispatchers.IO) {
             kotlinx.coroutines.delay(250) // wait until typing pauses
             _searchHits.value = try {
-                store.search(query, limit = 1000).map { it.threadId }.toSet()
+                store.searchThreads(query)
             } catch (e: SecurityException) {
                 emptySet()
             }
@@ -90,8 +95,26 @@ class InboxViewModel(app: Application) : AndroidViewModel(app) {
         openThread = null
     }
 
-    fun send(address: String, text: String, subId: Int?) {
-        viewModelScope.launch(Dispatchers.IO) { SmsSender.send(getApplication(), address, text, subId) }
+    /** Plain texts to one person go as SMS; photos and group messages go as MMS. */
+    fun send(address: String, text: String, subId: Int?, image: Uri? = null) {
+        val recipients = splitRecipients(address)
+        viewModelScope.launch(Dispatchers.IO) {
+            if (image != null || recipients.size > 1) MmsSender.send(getApplication(), recipients, text, image, subId)
+            else recipients.firstOrNull()?.let { SmsSender.send(getApplication(), it, text, subId) }
+        }
+    }
+
+    /** Block the sender (Android then drops their SMS and calls) and remove the conversation. */
+    fun block(address: String, threadId: Long) {
+        viewModelScope.launch(Dispatchers.IO) {
+            if (app.sandesh.data.Blocking.block(getApplication(), address)) {
+                store.deleteThread(threadId) // only once the block has really taken effect
+            } else {
+                kotlinx.coroutines.withContext(Dispatchers.Main) {
+                    android.widget.Toast.makeText(getApplication(), "Couldn't block this sender on this phone", android.widget.Toast.LENGTH_LONG).show()
+                }
+            }
+        }
     }
 
     fun delete(threadId: Long) {

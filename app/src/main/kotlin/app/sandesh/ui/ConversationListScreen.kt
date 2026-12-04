@@ -13,7 +13,11 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import app.sandesh.data.Blocking
 import androidx.compose.material3.Badge
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -26,6 +30,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.ScrollableTabRow
 import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TextField
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
@@ -53,11 +58,13 @@ fun ConversationListScreen(
     onSearch: (String) -> Unit,
     onOpen: (Conversation) -> Unit,
     onCompose: () -> Unit,
+    onFinance: () -> Unit,
 ) {
     val context = LocalContext.current
     var tab by rememberSaveable { mutableStateOf(Category.PERSONAL) }
     var searching by rememberSaveable { mutableStateOf(false) }
     var query by rememberSaveable { mutableStateOf("") }
+    var menu by remember { mutableStateOf(false) }
 
     val counts = remember(conversations) {
         conversations.orEmpty().filter { it.unread > 0 }.groupingBy { it.category }.eachCount()
@@ -87,6 +94,19 @@ fun ConversationListScreen(
                     actions = {
                         IconButton(onClick = { searching = !searching; query = ""; onSearch("") }) {
                             Icon(if (searching) Icons.Default.Close else Icons.Default.Search, "Search")
+                        }
+                        TextButton(onClick = onFinance) { Text("₹ Finance") }
+                        Box {
+                            IconButton(onClick = { menu = true }) { Icon(Icons.Default.MoreVert, "More") }
+                            DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                                DropdownMenuItem(
+                                    text = { Text("Blocked numbers") },
+                                    onClick = {
+                                        menu = false
+                                        Blocking.manageIntent(context)?.let { runCatching { context.startActivity(it) } }
+                                    },
+                                )
+                            }
                         }
                     },
                 )
@@ -141,7 +161,7 @@ private fun ConversationRow(conv: Conversation, onClick: () -> Unit) {
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
-                Contacts.displayName(context, conv.address),
+                conv.recipients.joinToString(", ") { Contacts.displayName(context, it) },
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = if (unread) FontWeight.Bold else FontWeight.Normal,
                 modifier = Modifier.weight(1f),

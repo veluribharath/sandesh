@@ -1,6 +1,6 @@
 # Sandesh
 
-A private SMS app for Android that replaces Google Messages. Sandesh sorts your SMS into **Personal**, **Transactions**, **OTPs** and **Promotions**, shows OTPs in the notification bar with a **Copy** button, and (coming next) builds a finance view from bank and UPI messages.
+A private SMS app for Android that replaces Google Messages. Sandesh sorts your SMS into **Personal**, **Transactions**, **OTPs** and **Promotions**, shows OTPs in the notification bar with a **Copy** button, and builds a monthly finance view (spent, received, balances) from bank and UPI messages.
 
 **Privacy:** everything happens on the phone. The app has no internet permission, so it cannot send your messages anywhere. CI fails the build if that ever changes.
 
@@ -9,7 +9,7 @@ A private SMS app for Android that replaces Google Messages. Sandesh sorts your 
 - Sandesh is a full **default SMS app**: it receives and saves every SMS, sends SMS (with sent/delivered ticks and dual-SIM choice), handles "send SMS" links from other apps and quick replies to calls.
 - Messages live in Android's shared SMS database, so switching back to Google Messages loses nothing.
 - RCS chat features (typing dots, read receipts) are only available to Google Messages; chats fall back to SMS.
-- MMS (photos, group texts) is not supported yet. It will use Android's built-in MMS service, so still no internet permission.
+- MMS (photos, group texts) goes through Android's built-in MMS service over mobile data, so Sandesh still has no internet permission. Mobile data must be on to send or receive MMS, as with any SMS app. Photos are shrunk to fit carrier size limits.
 - Sorting uses Indian DLT sender headers (`AX-HDFCBK-S`) and their TRAI suffixes: `-P` promotional, `-S` service, `-T` transactional, `-G` government, plus simple word rules for older headers.
 - For now Sandesh is installed directly from the APK. Default SMS apps are allowed on the Play Store, so a listing is possible later.
 
@@ -17,7 +17,7 @@ A private SMS app for Android that replaces Google Messages. Sandesh sorts your 
 
 | Folder | What's in it |
 | --- | --- |
-| `core/` | Plain Kotlin: sender parsing, OTP extraction, classification. Unit-tested, no Android needed. |
+| `core/` | Plain Kotlin: sender parsing, OTP extraction, classification, bank/UPI transaction parsing, and the MMS binary format (`core/mms`). Unit-tested, no Android needed. |
 | `app/` | The Android app: `sms/` send and receive, `data/` SMS database and contacts, `notify/` notifications, `ui/` Compose screens. |
 
 ## Build

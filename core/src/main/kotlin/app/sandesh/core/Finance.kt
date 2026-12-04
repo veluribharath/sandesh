@@ -1,0 +1,96 @@
+package app.sandesh.core
+
+/** Money in or out of an account, read from one bank / UPI / card SMS. */
+data class Transaction(
+    val amount: Double,
+    val direction: Direction,
+    val account: String?,      // last digits, e.g. "1234"
+    val counterparty: String?, // merchant, person or UPI id
+    val balance: Double?,      // available balance after this transaction, if the SMS says
+    val mode: Mode,
+    val bank: String?,         // sender name, e.g. "HDFCBK"
+)
+
+enum class Direction { DEBIT, CREDIT }
+enum class Mode { UPI, CARD, ATM, NETBANKING, OTHER }
+
+/**
+ * Reads bank and UPI SMS like
+ *   "Rs.499.00 debited from A/c XX1234 on 03-12-26 to VPA swiggy@icici. UPI Ref 4321. Avl Bal Rs 12,000"
+ * Runs entirely on the phone with plain text rules; unknown formats are simply skipped.
+ */
+object FinanceParser {
+    private const val NUM = """(\d[\d,]*(?:\.\d{1,2})?)"""
+    private val amount = Regex("""(?:rs\.?|inr|₹)\s*$NUM""", RegexOption.IGNORE_CASE)
+    private val debitWords = Regex("""\b(debited|spent|paid|withdrawn|sent|deducted|purchase|txn of|debit)\b""", RegexOption.IGNORE_CASE)
+    private val creditWords = Regex("""\b(credited|received|deposited|refunded|refund|credit)\b""", RegexOption.IGNORE_CASE)
+    private val notATransaction = Regex(
+        // "has requested Rs 300" / "collect request" are UPI asks, not money moved. A bare
+        // "request" is fine: alerts often say "if you did not request this transaction".
+        """\b(otp|will be debited|will be credited|is due|due on|due date|has requested|is requesting|requested (?:rs|inr|₹)|collect request|payment request|money request|pre-?approved|loan offer|eligible|apply|minimum amount|bill generated|statement)\b""",
+        RegexOption.IGNORE_CASE,
+    )
+    private val account = Regex(
+        """(?:a/c|acct|account|card|ac)\s*(?:no\.?|number)?\s*(?:ending\s*(?:with|in)?)?\s*[:.]?\s*[x*.]*\s*(\d{3,6})\b""",
+        RegexOption.IGNORE_CASE,
+    )
+    private val balance = Regex(
+        """(?:avl\.?\s*bal(?:ance)?|available\s+bal(?:ance)?|avbl\s*bal|a/c\s+bal(?:ance)?|\bbal(?:ance)?)\s*(?:is|:|-)?\s*(?:rs\.?|inr|₹)?\s*$NUM""",
+        RegexOption.IGNORE_CASE,
+    )
+    private val vpa = Regex("""\b([a-z0-9._-]{2,}@[a-z]{2,})\b""", RegexOption.IGNORE_CASE)
+    private val counterpartyAfter = Regex(
+        """\b(?:at|to|towards|from|by|trf to|transfer to|paid to|info:?)\s+(?:vpa\s+|merchant\s+)?([A-Za-z][A-Za-z0-9&.' _-]{1,38}?)(?=\s+(?:on|ref|via|upi|avl|bal|for|from|thru|using|dated|at|is|has|was)\b|[.,;(]|\s*$)""",
+        RegexOption.IGNORE_CASE,
+    )
+    private val ignoreCounterparty = Regex("""^(a/c|acct|account|card|your|you|xx|rs|inr|bank|beneficiary)\b""", RegexOption.IGNORE_CASE)
+
+    fun parse(address: String, body: String): Transaction? {
+        if (notATransaction.containsMatchIn(body)) return null
+        val amt = amount.find(body) ?: return null
+        val debit = debitWords.find(body)
+        val credit = creditWords.find(body)
+        val direction = when {
+            debit == null && credit == null -> return null
+            credit == null -> Direction.DEBIT
+            debit == null -> Direction.CREDIT
+            // "debited from your a/c ... and credited to X" is a debit: the first verb wins.
+            debit.range.first < credit.range.first -> Direction.DEBIT
+            else -> Direction.CREDIT
+        }
+
+        val lower = body.lowercase()
+        val mode = when {
+            "upi" in lower || vpa.containsMatchIn(body) -> Mode.UPI
+            "atm" in lower || "withdrawn" in lower -> Mode.ATM
+            "card" in lower -> Mode.CARD
+            Regex("""\b(neft|imps|rtgs|net ?banking)\b""").containsMatchIn(lower) -> Mode.NETBANKING
+            else -> Mode.OTHER
+        }
+
+        val bal = balance.findAll(body).map { it.groupValues[1] }.lastOrNull()?.let(::toNumber)
+        // Don't mistake the balance figure for the transaction amount.
+        val txnAmount = amount.findAll(body)
+            .firstOrNull { m -> balance.findAll(body).none { b -> m.range.first in b.range } }
+            ?: amt
+
+        return Transaction(
+            amount = toNumber(txnAmount.groupValues[1]) ?: return null,
+            direction = direction,
+            account = account.find(body)?.groupValues?.get(1),
+            counterparty = counterparty(body),
+            balance = bal,
+            mode = mode,
+            bank = (SenderParser.parse(address) as? Sender.Business)?.entity,
+        )
+    }
+
+    private fun counterparty(body: String): String? {
+        vpa.find(body)?.let { return it.groupValues[1].lowercase() }
+        return counterpartyAfter.findAll(body)
+            .map { it.groupValues[1].trim() }
+            .firstOrNull { it.length >= 2 && !ignoreCounterparty.containsMatchIn(it) && it.any(Char::isLetter) }
+    }
+
+    private fun toNumber(s: String): Double? = s.replace(",", "").toDoubleOrNull()
+}

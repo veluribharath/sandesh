@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Temporary MMS files handed to Android's MMS service for sending / downloading. -->
+<paths>
+    <cache-path name="mms" path="mms/" />
+</paths>
