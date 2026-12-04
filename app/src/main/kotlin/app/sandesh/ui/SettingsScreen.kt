@@ -56,6 +56,7 @@ import app.sandesh.settings.TextSize
 import app.sandesh.settings.ThemeMode
 import app.sandesh.settings.NotifyMode
 import app.sandesh.settings.OtpCleanup
+import app.sandesh.settings.BillReminder
 import androidx.compose.material3.TextButton
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -161,6 +162,20 @@ fun SettingsScreen(
             }
             item {
                 Section("Finance") {
+                    Column(Modifier.padding(16.dp)) {
+                        Label(R.drawable.sym_notifications, "Card bill reminders")
+                        Text(
+                            "A reminder this many days before a credit card bill is due, and again on the day. Stops once a payment arrives.",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(start = 56.dp, top = 2.dp),
+                        )
+                        Spacer(Modifier.size(12.dp))
+                        Segments(BillReminder.entries, prefs.billReminder, { it.label }) {
+                            prefs.updateBillReminder(it)
+                            app.sandesh.notify.BillReminders.schedule(context)
+                        }
+                    }
                     val gate = rememberBalanceGate()
                     SwitchRow(
                         R.drawable.sym_lock, "Ask before showing balances",

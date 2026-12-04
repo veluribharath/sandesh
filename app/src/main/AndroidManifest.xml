@@ -16,6 +16,8 @@
     <uses-permission android:name="android.permission.READ_CONTACTS" />
     <uses-permission android:name="android.permission.READ_PHONE_STATE" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <!-- Bill reminders: re-arm the daily on-phone check after a restart. -->
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
 
     <!-- Privacy promise: this app never gets internet access, even if a library asks for it. -->
     <uses-permission android:name="android.permission.INTERNET" tools:node="remove" />
@@ -101,6 +103,13 @@
         <receiver android:name=".otp.CopyOtpReceiver" android:exported="false" />
         <receiver android:name=".sms.MmsDownloadedReceiver" android:exported="false" />
         <receiver android:name=".sms.MmsSentReceiver" android:exported="false" />
+        <!-- Daily bill reminder check; also re-armed after a restart or update. -->
+        <receiver android:name=".notify.BillReminderReceiver" android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+            </intent-filter>
+        </receiver>
 
         <!-- Shares temporary MMS files with Android's MMS service (in the phone process). -->
         <provider

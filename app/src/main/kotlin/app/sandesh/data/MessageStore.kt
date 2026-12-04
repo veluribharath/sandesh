@@ -157,6 +157,31 @@ class MessageStore(private val context: Context) {
         return out
     }
 
+    /** Credit card bills from statement SMS since [from], each marked paid if a card payment came later. */
+    fun bills(from: Long): List<app.sandesh.core.Bill> {
+        val statements = ArrayList<app.sandesh.core.Bills.Statement>()
+        val payments = ArrayList<app.sandesh.core.Bills.Payment>()
+        val zone = java.time.ZoneId.systemDefault()
+        query(
+            "${Telephony.Sms.TYPE} = ? AND ${Telephony.Sms.DATE} >= ?",
+            arrayOf(Telephony.Sms.MESSAGE_TYPE_INBOX.toString(), from.toString()),
+            "${Telephony.Sms.DATE} DESC",
+        ) { m ->
+            if (overrides.classify(m.address, m.body) == Category.TRANSACTIONS) {
+                app.sandesh.core.AccountParser.parse(m.address, m.body)?.let { u ->
+                    if (u.dueDate != null && u.totalDue != null) {
+                        val day = java.time.Instant.ofEpochMilli(m.date).atZone(zone).toLocalDate()
+                        statements += app.sandesh.core.Bills.Statement(u, m.date, day)
+                    }
+                }
+                FinanceParser.parse(m.address, m.body)?.let { tx ->
+                    if (tx.direction == app.sandesh.core.Direction.TRANSFER) payments += app.sandesh.core.Bills.Payment(tx, m.date)
+                }
+            }
+        }
+        return app.sandesh.core.Bills.from(statements, payments)
+    }
+
     /** Threads that contain [text] in any SMS or MMS. */
     fun searchThreads(text: String, limit: Int = 1000): Set<Long> {
         val out = HashSet<Long>()

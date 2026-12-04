@@ -157,6 +157,14 @@ class InboxViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch(Dispatchers.IO) { app.sandesh.data.OtpCleanupTask.run(getApplication()) }
     }
 
+    /** Re-arms the daily bill check and posts any reminder that is due today. */
+    fun checkBills() {
+        viewModelScope.launch(Dispatchers.IO) {
+            app.sandesh.notify.BillReminders.schedule(getApplication())
+            app.sandesh.notify.BillReminders.check(getApplication())
+        }
+    }
+
     fun delete(threadId: Long) {
         viewModelScope.launch(Dispatchers.IO) { store.deleteThread(threadId) }
     }

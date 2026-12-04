@@ -66,6 +66,7 @@ class MainActivity : FragmentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         Notifications.createChannels(this)
+        app.sandesh.notify.BillReminders.createChannel(this)
         isDefault = DefaultSmsApp.isDefault(this)
         handleIntent(intent)
 
@@ -92,7 +93,7 @@ class MainActivity : FragmentActivity() {
                     isDefault = DefaultSmsApp.isDefault(this@MainActivity)
                     // The role may have gone away and come back while we were paused, emptying
                     // the list while we had no access, so read it again on every return.
-                    if (isDefault) { viewModel.reload(); viewModel.cleanUpOldOtps() }
+                    if (isDefault) { viewModel.reload(); viewModel.cleanUpOldOtps(); viewModel.checkBills() }
                 }
 
                 if (!isDefault) {
@@ -171,6 +172,7 @@ class MainActivity : FragmentActivity() {
         val threadFromNotification = intent.getLongExtra(EXTRA_THREAD_ID, -1)
         when {
             threadFromNotification >= 0 -> openThread(threadFromNotification, null, "")
+            intent.getStringExtra(EXTRA_OPEN) == OPEN_BILLS -> screen = Screen.Finance
             intent.action == Intent.ACTION_SENDTO || intent.action == Intent.ACTION_VIEW -> {
                 val address = intent.data?.schemeSpecificPart?.substringBefore('?')?.split(',', ';')?.firstOrNull()?.trim()
                 val draft = intent.getStringExtra("sms_body") ?: intent.getStringExtra(Intent.EXTRA_TEXT).orEmpty()
@@ -196,5 +198,7 @@ class MainActivity : FragmentActivity() {
 
     companion object {
         const val EXTRA_THREAD_ID = "thread_id"
+        const val EXTRA_OPEN = "open"
+        const val OPEN_BILLS = "bills"
     }
 }

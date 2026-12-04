@@ -46,7 +46,11 @@ object AccountParser {
     )
     private val limit = Regex("""(?:avl\.?\s*(?:credit\s*)?l(?:i)?mi?t|available\s+(?:credit\s+)?limit)\s*(?:is|:|-|of)?\s*(?:$CUR)?$NUM""", RegexOption.IGNORE_CASE)
     private val due = Regex("""(?:total\s+(?:amount\s+)?due|total\s+outstanding|outstanding(?:\s+amount)?|amt\s+due)\s*(?:is|:|-|of)?\s*(?:$CUR)?$NUM""", RegexOption.IGNORE_CASE)
-    private val dueDate = Regex("""\bdue\s+(?:date|on|by)\s*(?:is|:|-)?\s*(\d{1,2}[-/ ](?:\d{1,2}|[A-Za-z]{3,9})[-/ ,]*\d{2,4})""", RegexOption.IGNORE_CASE)
+    // "Due date 15-12-26", "due by 15 Dec 2026", "Pay by 15/12/2026", "payable by 15th Dec".
+    private val dueDate = Regex(
+        """\b(?:due\s+(?:date|on|by)|pay(?:ment)?\s+(?:due\s+)?(?:by|before)|payable\s+(?:by|before|on\s+or\s+before))\s*(?:is|:|-)?\s*(\d{1,2}(?:st|nd|rd|th)?[-/ ](?:\d{1,2}|[A-Za-z]{3,9})(?:[-/ ,]*\d{2,4})?)""",
+        RegexOption.IGNORE_CASE,
+    )
 
     /** Returns null when the SMS doesn't name an account we can recognise. */
     fun parse(address: String, body: String): AccountUpdate? {
