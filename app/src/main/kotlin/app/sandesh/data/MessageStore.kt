@@ -102,8 +102,8 @@ class MessageStore(private val context: Context) {
                 // unless the user moved this sender to a tab of their choice.
                 category = overrides.classify(address, m.body),
                 overridden = overrides.forAddress(address) != null,
-                // Only what the sender wrote counts: a chat where the newest message is ours isn't spam.
-                spamReason = if (m.isIncoming) spam.verdict(address, m.body)?.reason else null,
+                // Detection reads only what the sender wrote; a sender the user reported stays in Spam either way.
+                spamReason = spam.verdict(address, m.body, incoming = m.isIncoming)?.reason,
             )
         }
     }
@@ -181,7 +181,7 @@ class MessageStore(private val context: Context) {
                     }
                 }
                 FinanceParser.parse(m.address, m.body)?.let { tx ->
-                    if (tx.direction == app.sandesh.core.Direction.TRANSFER) payments += app.sandesh.core.Bills.Payment(tx, m.date)
+                    if (tx.direction == app.sandesh.core.Direction.TRANSFER) payments += app.sandesh.core.Bills.Payment(tx, m.date, m.body)
                 }
             }
         }

@@ -15,10 +15,12 @@ class SpamFilter private constructor(private val context: Context, private val s
     @Volatile private var notSpam: Set<String> = sp.getStringSet(NOT_SPAM, emptySet()).orEmpty().toSet()
     @Volatile private var reported: Set<String> = sp.getStringSet(REPORTED, emptySet()).orEmpty().toSet()
 
-    fun verdict(address: String, body: String): SpamVerdict? {
+    /** [incoming] false (the newest message is the user's own) still honours a report, but skips detection. */
+    fun verdict(address: String, body: String, incoming: Boolean = true): SpamVerdict? {
         val key = normalize(address)
         if (key in notSpam) return null
         if (key in reported) return SpamVerdict("You reported this sender as spam")
+        if (!incoming) return null
         if (!Prefs.get(context).hideSpam) return null
         if (address.contains(',')) return null // group chats
         if (Contacts.isSaved(context, address)) return null

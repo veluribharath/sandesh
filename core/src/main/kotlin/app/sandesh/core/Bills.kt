@@ -21,14 +21,14 @@ object Bills {
     /** A statement SMS, as the account parser read it. */
     data class Statement(val update: AccountUpdate, val receivedAt: Long, val receivedOn: LocalDate)
     /** A card bill payment (a TRANSFER) and when it arrived. */
-    data class Payment(val tx: Transaction, val receivedAt: Long)
+    data class Payment(val tx: Transaction, val receivedAt: Long, val body: String = "")
 
     /**
      * The newest bill of each card that has an amount due and a pay-by date, marked paid when a
      * payment for that card (same issuer, and same last digits where both are known) came after it.
      */
-    fun from(statements: List<Statement>, payments: List<Payment>): List<Bill> =
-        statements
+    fun from(statements: List<Statement>, payments: List<Payment>): List<Bill> {
+        return statements
             .filter { it.update.kind == AccountKind.CARD && (it.update.totalDue ?: 0.0) > 0.0 && it.update.dueDate != null }
             .sortedByDescending { it.receivedAt }
             .distinctBy { it.update.key }
@@ -36,13 +36,22 @@ object Bills {
                 val due = SmsDates.parse(s.update.dueDate!!, s.receivedOn) ?: return@mapNotNull null
                 val family = AccountUpdate.issuerFamily(s.update.issuer)
                 val paid = payments.filter { p ->
-                    p.receivedAt > s.receivedAt && p.tx.direction == Direction.TRANSFER &&
-                        (p.tx.account?.takeLast(4)?.let { it == s.update.last4 }
-                            ?: (p.tx.bank?.let { AccountUpdate.issuerFamily(it) == family } ?: false))
+                    val digits = p.tx.account?.takeLast(4)
+                    p.receivedAt > s.receivedAt && p.tx.direction == Direction.TRANSFER && when {
+                        digits != null && digits == s.update.last4 -> true
+                        // Same issuer: the parsed digits may be the bank account the money came from
+                        // ("A/c XX5678 towards your Credit Card XX1234"), so look for the card's digits anywhere.
+                        p.tx.bank?.let { AccountUpdate.issuerFamily(it) == family } == true -> {
+                            val card = s.update.last4
+                            card == null || digits == null || Regex("""(?<!\d)$card(?!\d)""").containsMatchIn(p.body)
+                        }
+                        else -> false
+                    }
                 }.minOfOrNull { it.receivedAt }
                 Bill(s.update.key, family.ifEmpty { s.update.issuer }, s.update.last4, s.update.totalDue!!, due, s.receivedAt, paid)
             }
             .sortedBy { it.dueDate }
+    }
 
     /** Which reminder, if any, is due today for [bill]: [daysBefore] ahead, then on the day itself. */
     fun reminderToday(bill: Bill, today: LocalDate, daysBefore: Int): Reminder? {
