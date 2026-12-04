@@ -1,5 +1,6 @@
 package app.sandesh.ui
 
+import app.sandesh.security.rememberBalanceGate
 import android.content.Context
 import android.content.Intent
 import android.os.Build
@@ -160,11 +161,12 @@ fun SettingsScreen(
             }
             item {
                 Section("Finance") {
+                    val gate = rememberBalanceGate()
                     SwitchRow(
-                        R.drawable.sym_account_balance_wallet, "Show balances when Finance opens",
-                        "Off keeps amounts hidden until you tap Show balances",
-                        prefs.showBalances, prefs::updateShowBalances,
-                    )
+                        R.drawable.sym_lock, "Ask before showing balances",
+                        "Fingerprint, face or phone PIN. Balances hide again when you leave Sandesh or after 5 minutes.",
+                        prefs.balanceLock,
+                    ) { on -> if (on) prefs.updateBalanceLock(true) else gate { prefs.updateBalanceLock(false) } }
                 }
             }
             item { PrivacyCard() }

@@ -30,6 +30,8 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import kotlinx.coroutines.delay
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.produceState
@@ -56,6 +58,8 @@ import app.sandesh.core.SpendCategory
 import app.sandesh.data.FinanceItem
 import app.sandesh.data.MessageStore
 import app.sandesh.data.AccountMessage
+import app.sandesh.security.BalanceLock
+import app.sandesh.security.rememberBalanceGate
 import app.sandesh.data.AccountSummary
 import app.sandesh.data.summarizeAccounts
 import androidx.compose.material3.SegmentedButton
@@ -76,7 +80,7 @@ enum class FinanceView(val label: String) { SPENDING("Spending"), ACCOUNTS("Acco
 @Composable
 fun FinanceScreen(
     onOpenThread: (threadId: Long, address: String) -> Unit,
-    showBalances: Boolean = false,
+    askBeforeShowing: Boolean = true,
     bottomBar: @Composable () -> Unit = {},
 ) {
     val context = LocalContext.current
@@ -93,6 +97,11 @@ fun FinanceScreen(
             runCatching { MessageStore(context).transactions(start.timeInMillis, end.timeInMillis) }.getOrDefault(emptyList())
         }
     }
+    val gate = rememberBalanceGate()
+    // Hide balances again once the unlock runs out.
+    LaunchedEffect(BalanceLock.unlocked) {
+        if (BalanceLock.unlocked) { delay(BalanceLock.remaining()); BalanceLock.lock() }
+    }
     val yearAgo = remember { System.currentTimeMillis() - 365L * 86_400_000L }
     val accounts by produceState<List<AccountSummary>?>(null) {
         value = withContext(Dispatchers.IO) {
@@ -107,7 +116,14 @@ fun FinanceScreen(
         onPrevious = { monthOffset-- },
         onNext = { monthOffset++ },
         onOpenThread = onOpenThread,
-        showBalances = showBalances,
+        showBalances = BalanceLock.unlocked,
+        onShowBalances = { show ->
+            when {
+                !show -> BalanceLock.lock()
+                askBeforeShowing -> gate { BalanceLock.unlock() }
+                else -> BalanceLock.unlock()
+            }
+        },
         bottomBar = bottomBar,
         accounts = accounts,
         accountMessages = { account ->
@@ -155,6 +171,7 @@ fun FinanceContent(
     onNext: () -> Unit,
     onOpenThread: (threadId: Long, address: String) -> Unit,
     showBalances: Boolean = false,
+    onShowBalances: (Boolean) -> Unit = {},
     bottomBar: @Composable () -> Unit = {},
     accounts: List<AccountSummary>? = emptyList(),
     /** The account's SMS, newest first; null while loading. */
@@ -164,13 +181,13 @@ fun FinanceContent(
 ) {
     var view by rememberSaveable { mutableStateOf(initialView) }
     var openKey by rememberSaveable { mutableStateOf(initialAccount) }
-    // Balances stay hidden until asked for, so the screen can be shown to others.
-    var reveal by rememberSaveable { mutableStateOf(showBalances) }
+    // Balances stay hidden until unlocked, so the screen can be shown to others.
+    val reveal = showBalances
 
     val open = accounts?.firstOrNull { it.key == openKey }
     if (open != null) {
         androidx.activity.compose.BackHandler { openKey = null }
-        AccountDetail(open, accountMessages(open), reveal, { reveal = !reveal }, { openKey = null }, onOpenThread)
+        AccountDetail(open, accountMessages(open), reveal, { onShowBalances(!reveal) }, { openKey = null }, onOpenThread)
         return
     }
 
@@ -193,7 +210,7 @@ fun FinanceContent(
             }
             when (view) {
                 FinanceView.SPENDING -> Spending(month, canGoNext, items, onPrevious, onNext, onOpenThread)
-                FinanceView.ACCOUNTS -> AccountsList(accounts, reveal, { reveal = it }) { openKey = it.key }
+                FinanceView.ACCOUNTS -> AccountsList(accounts, reveal, onShowBalances) { openKey = it.key }
             }
         }
     }

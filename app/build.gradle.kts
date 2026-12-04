@@ -13,8 +13,8 @@ android {
         applicationId = "app.sandesh"
         minSdk = 26 // Android 8.0+
         targetSdk = 35
-        versionCode = 7
-        versionName = "0.5.1"
+        versionCode = 8
+        versionName = "0.6.0"
     }
 
     // One fixed debug key for every build (local and CI), so a new APK installs as an
@@ -61,6 +61,7 @@ dependencies {
     implementation(project(":core"))
 
     implementation("androidx.core:core-ktx:1.15.0")
+    implementation("androidx.biometric:biometric:1.1.0") // fingerprint / PIN before showing balances
     implementation("androidx.exifinterface:exifinterface:1.3.7") // photo rotation for MMS
     implementation("androidx.activity:activity-compose:1.9.3")
     implementation("androidx.lifecycle:lifecycle-runtime-compose:2.8.7")

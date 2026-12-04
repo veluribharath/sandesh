@@ -1,10 +1,11 @@
 package app.sandesh
 
+import androidx.fragment.app.FragmentActivity
+import app.sandesh.security.BalanceLock
 import android.Manifest
 import android.content.Intent
 import android.os.Build
 import android.os.Bundle
-import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
@@ -49,7 +50,8 @@ sealed interface Screen {
     data object Settings : Screen
 }
 
-class MainActivity : ComponentActivity() {
+// FragmentActivity (a ComponentActivity) so the fingerprint / PIN prompt can attach to it.
+class MainActivity : FragmentActivity() {
     private val viewModel: InboxViewModel by viewModels()
     private var screen by mutableStateOf<Screen>(Screen.Inbox)
     private var isDefault by mutableStateOf(false)
@@ -84,6 +86,8 @@ class MainActivity : ComponentActivity() {
                     }
                 }
                 // Re-check when coming back: the user may have switched SMS apps in Settings.
+                // Balances hide again whenever Sandesh leaves the screen.
+                LifecycleEventEffect(Lifecycle.Event.ON_STOP) { BalanceLock.lock() }
                 LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
                     isDefault = DefaultSmsApp.isDefault(this@MainActivity)
                     // The role may have gone away and come back while we were paused, emptying
@@ -120,7 +124,7 @@ class MainActivity : ComponentActivity() {
                     )
                     Screen.Finance -> FinanceScreen(
                         onOpenThread = { id, address -> screen = Screen.Thread(id, address) },
-                        showBalances = prefs.showBalances,
+                        askBeforeShowing = prefs.balanceLock,
                         bottomBar = nav,
                     )
                     Screen.Settings -> SettingsScreen(

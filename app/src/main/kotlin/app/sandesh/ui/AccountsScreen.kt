@@ -156,11 +156,14 @@ private fun RevealCard(reveal: Boolean, onReveal: (Boolean) -> Unit) {
                 .padding(16.dp),
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
+                Sym(if (reveal) R.drawable.sym_lock_open else R.drawable.sym_lock, null, Modifier.size(24.dp))
+                Spacer(Modifier.width(12.dp))
                 Text("Show balances", style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
                 Switch(checked = reveal, onCheckedChange = null)
             }
             Text(
-                "Balances come from your bank's SMS, so they may differ from your bank's records. " +
+                (if (reveal) "Hidden again when you leave Sandesh or after 5 minutes. " else "Unlock with your fingerprint, face or phone PIN. ") +
+                    "Balances come from your bank's SMS, so they may differ from your bank's records. " +
                     "A dot marks accounts updated in the last 2 days.",
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSecondaryContainer,
