@@ -409,7 +409,8 @@ private fun AccountMessageRow(
             }
         }
         Text(
-            if (expanded || reveal) m.message.body else maskBalances(m.message.body),
+            // Balance figures stay masked until unlocked, even in a message opened in full.
+            if (reveal) m.message.body else maskBalances(m.message.body),
             style = if (expanded) MaterialTheme.typography.bodyLarge else MaterialTheme.typography.bodyMedium,
             color = if (expanded) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
             maxLines = if (expanded) Int.MAX_VALUE else 2,
@@ -418,7 +419,7 @@ private fun AccountMessageRow(
         )
         if (expanded) {
             Row(Modifier.padding(start = 52.dp, top = 4.dp)) {
-                CopyButton(m.message.body, label = "SMS")
+                CopyButton(if (reveal) m.message.body else maskBalances(m.message.body), label = "SMS")
                 Spacer(Modifier.width(8.dp))
                 androidx.compose.material3.TextButton(onClick = onOpenThread) { Text("Open conversation") }
             }
