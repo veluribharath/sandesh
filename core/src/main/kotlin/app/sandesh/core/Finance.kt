@@ -11,7 +11,8 @@ data class Transaction(
     val bank: String?,         // sender name, e.g. "HDFCBK"
 )
 
-enum class Direction { DEBIT, CREDIT }
+/** TRANSFER: money moved between your own accounts, such as paying a credit card bill. */
+enum class Direction { DEBIT, CREDIT, TRANSFER }
 enum class Mode { UPI, CARD, ATM, NETBANKING, OTHER }
 
 /**
@@ -39,6 +40,15 @@ object FinanceParser {
         """\b(credit\s*card|debit\s*card|cr\.?\s*card|credit\s*limit|avl\.?\s*credit|available\s+credit|credit\s*lmt)\b""",
         RegexOption.IGNORE_CASE,
     )
+    // Paying a credit card bill moves money between your own accounts: the bank says
+    // "debited towards your Credit Card", the card issuer says "payment received".
+    // Counting either side would double-count the card spends, so both are transfers.
+    private val cardBillPayment = Regex(
+        """\b(towards\s+(?:your\s+)?(?:[a-z]+\s+){0,3}(?:credit\s*card|cc|card)|(?:credit\s*card|cc|card)\s*(?:bill|dues|outstanding)|(?:credit\s*card|cc)\s*(?:bill\s*)?(?:payment|pymt|pmt)|payment\s+(?:of\s+)?(?:rs\.?|inr|₹)?\s*[\d,.]+\s+(?:has\s+been\s+|is\s+|was\s+)?(?:received|credited|processed|successful)|received\s+(?:a\s+|your\s+)?payment|thank you for (?:the |your )?payment|cred\.club|to\s+cred\b)""",
+        RegexOption.IGNORE_CASE,
+    )
+    private val cardContext = Regex("""\b(credit\s*card|card|cc|cred(?:\.club)?)\b""", RegexOption.IGNORE_CASE)
+    private val refundWords = Regex("""\b(refund|refunded|reversal|reversed|cashback)\b""", RegexOption.IGNORE_CASE)
     private val notATransaction = Regex(
         // "has requested Rs 300" / "collect request" are UPI asks, not money moved. A bare
         // "request" is fine: alerts often say "if you did not request this transaction".
@@ -78,6 +88,10 @@ object FinanceParser {
             // "debited from your a/c ... and credited to X" is a debit: the first verb wins.
             debit.range.first < credit.range.first -> Direction.DEBIT
             else -> Direction.CREDIT
+        }.let { d ->
+            val isBillPayment = cardBillPayment.containsMatchIn(body) && cardContext.containsMatchIn(body) &&
+                !refundWords.containsMatchIn(body)
+            if (isBillPayment) Direction.TRANSFER else d
         }
 
         val lower = body.lowercase()
