@@ -1,0 +1,107 @@
+package app.sandesh.ui
+
+import android.app.Application
+import android.database.ContentObserver
+import android.os.Handler
+import android.os.Looper
+import android.provider.Telephony
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.viewModelScope
+import app.sandesh.data.Conversation
+import app.sandesh.data.Message
+import app.sandesh.data.MessageStore
+import app.sandesh.sms.SmsSender
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.launch
+
+/**
+ * Holds what the screens show and reloads it whenever the SMS database changes
+ * (new message arrives, a send finishes, another app deletes something...).
+ */
+class InboxViewModel(app: Application) : AndroidViewModel(app) {
+    private val store = MessageStore(app)
+
+    private val _conversations = MutableStateFlow<List<Conversation>?>(null)
+    val conversations: StateFlow<List<Conversation>?> = _conversations
+
+    private val _messages = MutableStateFlow<List<Message>>(emptyList())
+    val messages: StateFlow<List<Message>> = _messages
+
+    /** Threads with a message matching the current search, or null when not searching. */
+    private val _searchHits = MutableStateFlow<Set<Long>?>(null)
+    val searchHits: StateFlow<Set<Long>?> = _searchHits
+    private var searchJob: Job? = null
+
+    private var openThread: Long? = null
+    private var reloadJob: Job? = null
+
+    private val observer = object : ContentObserver(Handler(Looper.getMainLooper())) {
+        override fun onChange(selfChange: Boolean) = reload()
+    }
+
+    init {
+        app.contentResolver.registerContentObserver(Telephony.Sms.CONTENT_URI, true, observer)
+        reload()
+    }
+
+    fun reload() {
+        reloadJob?.cancel()
+        reloadJob = viewModelScope.launch(Dispatchers.IO) {
+            try {
+                _conversations.value = store.conversations()
+                openThread?.let { _messages.value = store.messages(it) }
+            } catch (e: SecurityException) {
+                // Not the default SMS app (yet, or any more): nothing to show.
+                _conversations.value = emptyList()
+            }
+        }
+    }
+
+    /** Searches every message body, not just each conversation's latest one. */
+    fun search(query: String) {
+        searchJob?.cancel()
+        if (query.isBlank()) {
+            _searchHits.value = null
+            return
+        }
+        searchJob = viewModelScope.launch(Dispatchers.IO) {
+            kotlinx.coroutines.delay(250) // wait until typing pauses
+            _searchHits.value = try {
+                store.search(query, limit = 1000).map { it.threadId }.toSet()
+            } catch (e: SecurityException) {
+                emptySet()
+            }
+        }
+    }
+
+    fun open(threadId: Long) {
+        openThread = threadId
+        _messages.value = emptyList()
+        viewModelScope.launch(Dispatchers.IO) {
+            store.markThreadRead(threadId)
+            _messages.value = store.messages(threadId)
+        }
+    }
+
+    fun close() {
+        openThread = null
+    }
+
+    fun send(address: String, text: String, subId: Int?) {
+        viewModelScope.launch(Dispatchers.IO) { SmsSender.send(getApplication(), address, text, subId) }
+    }
+
+    fun delete(threadId: Long) {
+        viewModelScope.launch(Dispatchers.IO) { store.deleteThread(threadId) }
+    }
+
+    /** Thread id for a new conversation with [address] (created if needed). */
+    suspend fun threadIdFor(address: String): Long = kotlinx.coroutines.withContext(Dispatchers.IO) { store.threadIdFor(address) }
+
+    override fun onCleared() {
+        getApplication<Application>().contentResolver.unregisterContentObserver(observer)
+    }
+}
