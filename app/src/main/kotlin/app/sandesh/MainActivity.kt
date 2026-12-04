@@ -84,7 +84,13 @@ class MainActivity : ComponentActivity() {
                     }
                 }
                 // Re-check when coming back: the user may have switched SMS apps in Settings.
-                LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { isDefault = DefaultSmsApp.isDefault(this@MainActivity) }
+                LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
+                    val wasDefault = isDefault
+                    isDefault = DefaultSmsApp.isDefault(this@MainActivity)
+                    // Back as the default app (e.g. from Settings): the list may have been
+                    // emptied while we had no access, so read it again.
+                    if (isDefault && !wasDefault) viewModel.reload()
+                }
 
                 if (!isDefault) {
                     SetupScreen(onMakeDefault = { askDefault.launch(DefaultSmsApp.requestIntent(this)) })
