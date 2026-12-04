@@ -35,7 +35,8 @@ class Prefs private constructor(private val sp: SharedPreferences?) {
         private set
     var otpCopyInNotification by mutableStateOf(sp?.getBoolean(OTP_COPY, true) ?: true)
         private set
-    var showBalances by mutableStateOf(sp?.getBoolean(BALANCES, false) ?: false)
+    /** Ask for fingerprint, face or PIN before Finance shows balances. */
+    var balanceLock by mutableStateOf(sp?.getBoolean(BALANCE_LOCK, true) ?: true)
         private set
     /** Subscription id of the SIM to send from by default, or -1 for "ask / first SIM". */
     var defaultSim by mutableStateOf(sp?.getInt(SIM, -1) ?: -1)
@@ -60,7 +61,7 @@ class Prefs private constructor(private val sp: SharedPreferences?) {
     fun updateTextSize(v: TextSize) { textSize = v; sp?.edit()?.putString(TEXT_SIZE, v.name)?.apply() }
     fun updateDynamicColor(v: Boolean) { dynamicColor = v; sp?.edit()?.putBoolean(DYNAMIC, v)?.apply() }
     fun updateOtpCopyInNotification(v: Boolean) { otpCopyInNotification = v; sp?.edit()?.putBoolean(OTP_COPY, v)?.apply() }
-    fun updateShowBalances(v: Boolean) { showBalances = v; sp?.edit()?.putBoolean(BALANCES, v)?.apply() }
+    fun updateBalanceLock(v: Boolean) { balanceLock = v; sp?.edit()?.putBoolean(BALANCE_LOCK, v)?.apply() }
     fun updateDefaultSim(v: Int) { defaultSim = v; sp?.edit()?.putInt(SIM, v)?.apply() }
 
     companion object {
@@ -68,7 +69,7 @@ class Prefs private constructor(private val sp: SharedPreferences?) {
         private const val TEXT_SIZE = "text_size"
         private const val DYNAMIC = "dynamic_color"
         private const val OTP_COPY = "otp_copy_in_notification"
-        private const val BALANCES = "show_balances"
+        private const val BALANCE_LOCK = "balance_lock"
         private const val SIM = "default_sim"
         private const val LOCK = "hide_on_lock_screen"
         private const val OTP_CLEANUP = "otp_cleanup"

@@ -1,0 +1,82 @@
+package app.sandesh.security
+
+import android.app.KeyguardManager
+import android.content.Context
+import android.content.ContextWrapper
+import android.os.Build
+import androidx.biometric.BiometricManager
+import androidx.biometric.BiometricManager.Authenticators.BIOMETRIC_STRONG
+import androidx.biometric.BiometricManager.Authenticators.BIOMETRIC_WEAK
+import androidx.biometric.BiometricManager.Authenticators.DEVICE_CREDENTIAL
+import androidx.biometric.BiometricPrompt
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.LocalContext
+import androidx.core.content.ContextCompat
+import androidx.fragment.app.FragmentActivity
+
+/**
+ * Whether Finance may show balances right now. Unlocking lasts [TIMEOUT_MS], and Sandesh locks
+ * again as soon as it leaves the screen (MainActivity calls [lock] on stop). In memory only.
+ */
+object BalanceLock {
+    const val TIMEOUT_MS = 5 * 60_000L
+
+    var unlocked by mutableStateOf(false)
+        private set
+    private var unlockedAt = 0L
+
+    fun unlock(now: Long = System.currentTimeMillis()) { unlockedAt = now; unlocked = true }
+    fun lock() { unlocked = false }
+
+    /** Time left before the unlock runs out, in milliseconds. */
+    fun remaining(now: Long = System.currentTimeMillis()): Long =
+        if (unlocked) (unlockedAt + TIMEOUT_MS - now).coerceAtLeast(0) else 0
+}
+
+/**
+ * Returns a function that asks for the phone's fingerprint, face or screen-lock PIN, then calls
+ * its argument. On a phone with no screen lock there is nothing to ask for, so it goes straight on.
+ */
+@Composable
+fun rememberBalanceGate(): (onUnlocked: () -> Unit) -> Unit {
+    val context = LocalContext.current
+    return remember(context) { { onUnlocked -> authenticate(context, onUnlocked) } }
+}
+
+// BIOMETRIC_STRONG with a PIN fallback needs Android 11; before that, any enrolled biometric plus PIN.
+private val authenticators =
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) BIOMETRIC_STRONG or DEVICE_CREDENTIAL else BIOMETRIC_WEAK or DEVICE_CREDENTIAL
+
+private fun authenticate(context: Context, onUnlocked: () -> Unit) {
+    val keyguard = context.getSystemService(KeyguardManager::class.java)
+    val activity = context.findActivity()
+    if (keyguard?.isDeviceSecure != true || activity == null) {
+        // No screen lock (or no screen to prompt on): the phone itself is unprotected.
+        onUnlocked(); return
+    }
+    if (BiometricManager.from(context).canAuthenticate(authenticators) == BiometricManager.BIOMETRIC_ERROR_HW_UNAVAILABLE) return
+    val prompt = BiometricPrompt(
+        activity,
+        ContextCompat.getMainExecutor(context),
+        object : BiometricPrompt.AuthenticationCallback() {
+            override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult) = onUnlocked()
+        },
+    )
+    prompt.authenticate(
+        BiometricPrompt.PromptInfo.Builder()
+            .setTitle("Show balances")
+            .setSubtitle("Use your fingerprint, face or phone PIN")
+            .setAllowedAuthenticators(authenticators)
+            .build(),
+    )
+}
+
+private tailrec fun Context.findActivity(): FragmentActivity? = when (this) {
+    is FragmentActivity -> this
+    is ContextWrapper -> baseContext.findActivity()
+    else -> null
+}
