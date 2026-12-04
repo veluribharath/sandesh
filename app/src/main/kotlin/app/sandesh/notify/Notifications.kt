@@ -14,7 +14,6 @@ import androidx.core.app.RemoteInput
 import androidx.core.content.ContextCompat
 import app.sandesh.MainActivity
 import app.sandesh.core.Category
-import app.sandesh.core.Classifier
 import app.sandesh.core.OtpExtractor
 import app.sandesh.data.Contacts
 import app.sandesh.otp.CopyOtpReceiver
@@ -53,7 +52,8 @@ object Notifications {
         ) return
         createChannels(context)
 
-        val category = Classifier.classify(address, body)
+        // The tab the user moved this sender to wins, so its channel (and sound) follows.
+        val category = app.sandesh.data.SavedOverrides.get(context).classify(address, body)
         val prefs = app.sandesh.settings.Prefs.get(context)
         val mode = prefs.notifyMode(category)
         if (mode == app.sandesh.settings.NotifyMode.OFF) return

@@ -115,6 +115,8 @@ class MainActivity : ComponentActivity() {
                         bottomBar = nav,
                         onDeleteThreads = viewModel::deleteThreads,
                         onMarkRead = viewModel::markRead,
+                        onMoveToCategory = viewModel::moveToCategory,
+                        onUndoMove = viewModel::undoMove,
                     )
                     Screen.Finance -> FinanceScreen(
                         onOpenThread = { id, address -> screen = Screen.Thread(id, address) },

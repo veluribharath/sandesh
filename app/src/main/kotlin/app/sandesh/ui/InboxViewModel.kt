@@ -132,6 +132,27 @@ class InboxViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch(Dispatchers.IO) { ids.forEach { store.markThreadRead(it) } }
     }
 
+    /** What the last "Move to category" changed, so the snackbar can undo it. */
+    private var lastMove: Map<String, app.sandesh.core.CategoryOverride?>? = null
+
+    /** Puts these chats' senders in [to] from now on, or back to automatic sorting when null. */
+    fun moveToCategory(chats: Collection<Conversation>, to: app.sandesh.core.Category?) {
+        val moves = chats.map { it.address to it.category }
+        viewModelScope.launch(Dispatchers.IO) {
+            lastMove = app.sandesh.data.SavedOverrides.move(getApplication(), moves, to)
+            reload()
+        }
+    }
+
+    fun undoMove() {
+        val before = lastMove ?: return
+        lastMove = null
+        viewModelScope.launch(Dispatchers.IO) {
+            app.sandesh.data.SavedOverrides.restore(getApplication(), before)
+            reload()
+        }
+    }
+
     fun cleanUpOldOtps() {
         viewModelScope.launch(Dispatchers.IO) { app.sandesh.data.OtpCleanupTask.run(getApplication()) }
     }

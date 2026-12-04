@@ -5,7 +5,7 @@ import android.content.Context
 import android.net.Uri
 import android.provider.Telephony
 import app.sandesh.core.Category
-import app.sandesh.core.Classifier
+import app.sandesh.core.OtpExtractor
 import app.sandesh.core.FinanceParser
 import app.sandesh.core.Transaction
 
@@ -39,6 +39,8 @@ data class Conversation(
     val date: Long,
     val unread: Int,
     val category: Category,
+    /** True when the user picked this chat's tab with "Move to category". */
+    val overridden: Boolean = false,
 ) {
     val recipients get() = address.split(", ").filter { it.isNotBlank() }
     val isGroup get() = recipients.size > 1
@@ -66,6 +68,7 @@ class MessageStore(private val context: Context) {
     )
 
     private val mms = MmsStore(context)
+    private val overrides = SavedOverrides.get(context)
 
     /** Newest message of each conversation (SMS or MMS), sorted newest first. */
     fun conversations(scanLimit: Int = 8000): List<Conversation> {
@@ -91,8 +94,10 @@ class MessageStore(private val context: Context) {
                 snippet = m.body.ifBlank { if (m.attachments.isNotEmpty()) "📷 Photo" else "" },
                 date = m.date,
                 unread = unread[m.threadId] ?: 0,
-                // A conversation's tab follows its sender and newest message.
-                category = Classifier.classify(address, m.body),
+                // A conversation's tab follows its sender and newest message,
+                // unless the user moved this sender to a tab of their choice.
+                category = overrides.classify(address, m.body),
+                overridden = overrides.forAddress(address) != null,
             )
         }
     }
@@ -112,7 +117,7 @@ class MessageStore(private val context: Context) {
             arrayOf(Telephony.Sms.MESSAGE_TYPE_INBOX.toString(), from.toString(), to.toString()),
             "${Telephony.Sms.DATE} DESC",
         ) { m ->
-            if (Classifier.classify(m.address, m.body) == Category.TRANSACTIONS) {
+            if (overrides.classify(m.address, m.body) == Category.TRANSACTIONS) {
                 FinanceParser.parse(m.address, m.body)?.let { out += FinanceItem(it, m.date, m.threadId, m.address) }
             }
         }
@@ -128,7 +133,7 @@ class MessageStore(private val context: Context) {
             "${Telephony.Sms.DATE} DESC",
             limit,
         ) { m ->
-            if (Classifier.classify(m.address, m.body) == Category.TRANSACTIONS) {
+            if (overrides.classify(m.address, m.body) == Category.TRANSACTIONS) {
                 app.sandesh.core.AccountParser.parse(m.address, m.body)?.let { out += AccountEvent(it, m.date) }
             }
         }
@@ -240,7 +245,10 @@ class MessageStore(private val context: Context) {
             "${Telephony.Sms.TYPE} = ? AND ${Telephony.Sms.DATE} < ?",
             arrayOf(Telephony.Sms.MESSAGE_TYPE_INBOX.toString(), before.toString()),
             "${Telephony.Sms.DATE} DESC",
-        ) { m -> if (Classifier.classify(m.address, m.body) == Category.OTP) old += m }
+        ) { m ->
+            // Only real codes: a sender the user moved into OTPs never loses other messages.
+            if (overrides.classify(m.address, m.body) == Category.OTP && OtpExtractor.looksLikeOtp(m.body)) old += m
+        }
         deleteMessages(old)
         return old.size
     }
