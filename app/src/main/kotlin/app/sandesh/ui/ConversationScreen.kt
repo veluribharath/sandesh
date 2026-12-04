@@ -32,6 +32,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.DropdownMenu
@@ -72,12 +73,14 @@ fun ConversationScreen(
     onBack: () -> Unit,
     onSend: (text: String, subId: Int?, image: Uri?) -> Unit,
     onDelete: () -> Unit,
+    onBlock: () -> Unit,
 ) {
     val context = LocalContext.current
     val sims = remember { activeSims(context) }
     var sim by remember { mutableStateOf(sims.firstOrNull()) }
     var text by rememberSaveable { mutableStateOf(initialText) }
     var confirmDelete by remember { mutableStateOf(false) }
+    var confirmBlock by remember { mutableStateOf(false) }
     var image by remember { mutableStateOf<Uri?>(null) }
     val recipients = splitRecipients(address)
     val isGroup = recipients.size > 1
@@ -103,6 +106,7 @@ fun ConversationScreen(
                     IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") }
                 },
                 actions = {
+                    if (!isGroup) IconButton(onClick = { confirmBlock = true }) { Icon(Icons.Default.Warning, "Block sender") }
                     IconButton(onClick = { confirmDelete = true }) { Icon(Icons.Default.Delete, "Delete conversation") }
                 },
             )
@@ -132,6 +136,14 @@ fun ConversationScreen(
             items(messages, key = { it.key }) { Bubble(it, showSender = isGroup) }
         }
     }
+
+    if (confirmBlock) AlertDialog(
+        onDismissRequest = { confirmBlock = false },
+        title = { Text("Block ${Contacts.displayName(context, address)}?") },
+        text = { Text("You won't get their messages or calls, and this conversation will be deleted. You can unblock from the menu on the main screen.") },
+        confirmButton = { TextButton(onClick = { confirmBlock = false; onBlock() }) { Text("Block") } },
+        dismissButton = { TextButton(onClick = { confirmBlock = false }) { Text("Cancel") } },
+    )
 
     if (confirmDelete) AlertDialog(
         onDismissRequest = { confirmDelete = false },

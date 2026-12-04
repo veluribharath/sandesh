@@ -13,7 +13,11 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import app.sandesh.data.Blocking
 import androidx.compose.material3.Badge
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -58,6 +62,7 @@ fun ConversationListScreen(
     var tab by rememberSaveable { mutableStateOf(Category.PERSONAL) }
     var searching by rememberSaveable { mutableStateOf(false) }
     var query by rememberSaveable { mutableStateOf("") }
+    var menu by remember { mutableStateOf(false) }
 
     val counts = remember(conversations) {
         conversations.orEmpty().filter { it.unread > 0 }.groupingBy { it.category }.eachCount()
@@ -87,6 +92,18 @@ fun ConversationListScreen(
                     actions = {
                         IconButton(onClick = { searching = !searching; query = ""; onSearch("") }) {
                             Icon(if (searching) Icons.Default.Close else Icons.Default.Search, "Search")
+                        }
+                        Box {
+                            IconButton(onClick = { menu = true }) { Icon(Icons.Default.MoreVert, "More") }
+                            DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                                DropdownMenuItem(
+                                    text = { Text("Blocked numbers") },
+                                    onClick = {
+                                        menu = false
+                                        Blocking.manageIntent(context)?.let { runCatching { context.startActivity(it) } }
+                                    },
+                                )
+                            }
                         }
                     },
                 )

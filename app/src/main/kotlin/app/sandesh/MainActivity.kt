@@ -106,6 +106,7 @@ class MainActivity : ComponentActivity() {
                             onBack = { viewModel.close(); screen = Screen.Inbox },
                             onSend = { text, sub, image -> viewModel.send(s.address, text, sub, image) },
                             onDelete = { viewModel.delete(s.threadId); viewModel.close(); screen = Screen.Inbox },
+                            onBlock = { viewModel.block(s.address, s.threadId); viewModel.close(); screen = Screen.Inbox },
                         )
                     }
                     is Screen.New -> NewMessageScreen(

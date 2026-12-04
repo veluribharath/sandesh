@@ -4,6 +4,7 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.provider.Telephony
+import app.sandesh.data.Blocking
 import app.sandesh.data.MessageStore
 import app.sandesh.notify.Notifications
 
@@ -27,6 +28,9 @@ class SmsDeliverReceiver : BroadcastReceiver() {
         val pending = goAsync() // database write + notification off the main thread
         Thread {
             try {
+                // Android normally drops blocked senders itself; this catches the rest
+                // (e.g. some business sender names).
+                if (Blocking.isBlocked(context, address)) return@Thread
                 val store = MessageStore(context)
                 store.insertIncoming(address, body, sentAt, subId)
                 Notifications.showIncoming(context, address, body, store.threadIdFor(address))
