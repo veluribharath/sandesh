@@ -49,4 +49,20 @@ class AccountMessagesTest {
             maskBalances("Available Bal in HDFC Bank A/c XX1234 as on 01-12-26 is INR 21,070.55."),
         )
     }
+
+    @Test fun cardBillPaymentStaysWithBank() {
+        val body = "Rs.12,000.00 debited from A/c XX1234 on 01-12-26 towards HDFC Bank Credit Card XX7781 payment. Avl Bal Rs 33,070.55"
+        assertTrue(owns(hdfc1234, "AX-HDFCBK-S", body))
+    }
+
+    @Test fun cardBillPaymentAlsoShowsOnCard() {
+        val body = "Rs.12,000.00 debited from A/c XX1234 on 01-12-26 towards HDFC Bank Credit Card XX7781 payment. Avl Bal Rs 33,070.55"
+        assertTrue(owns(summary(AccountKind.CARD, "HDFCBK", "7781"), "AX-HDFCBK-S", body))
+    }
+
+    @Test fun cardSmsDoesNotPassForBankWithSameDigits() {
+        val body = "Spent INR 5,999 on HDFC Bank Credit Card XX1234 at AMAZON on 03-12-26. Avl Limit INR 84,001"
+        assertFalse(owns(hdfc1234, "AX-HDFCBK-S", body))
+        assertTrue(owns(summary(AccountKind.CARD, "HDFCBK", "1234"), "AX-HDFCBK-S", body))
+    }
 }
