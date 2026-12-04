@@ -14,6 +14,8 @@ object SmsDates {
     private val dmy = Regex(
         """(?<![\d])(\d{1,2})(?:st|nd|rd|th)?[-/ .]?\s*(\d{1,2}|[A-Za-z]{3,9})\.?(?:[-/ ,.']*\s*(\d{4}|\d{2}))?(?![\d])""",
     )
+    // "Dec 08", "December 8, 2026" (Flipkart and some airlines put the month first).
+    private val mdy = Regex("""(?<![A-Za-z])([A-Za-z]{3,9})\.?\s+(\d{1,2})(?:st|nd|rd|th)?(?:,?\s+(\d{4}))?(?![\d])""")
     private val ymd = Regex("""(?<![\d])(\d{4})-(\d{2})-(\d{2})(?![\d])""")
 
     /** The first date found in [text], or null. */
@@ -44,7 +46,23 @@ object SmsDates {
             }
             if (date != null) return date
         }
+        for (m in mdy.findAll(text)) {
+            val month = months.indexOf(m.groupValues[1].take(3).lowercase()).takeIf { it >= 0 }?.plus(1) ?: continue
+            if (m.groupValues[1].length > 3 && !fullMonth(m.groupValues[1])) continue
+            val day = m.groupValues[2].toInt()
+            val date = m.groupValues[3].takeIf { it.isNotEmpty() }?.let { runCatching { LocalDate.of(it.toInt(), month, day) }.getOrNull() }
+                ?: yearless(month, day, near)
+            if (date != null) return date
+        }
         return null
+    }
+
+    private val monthNames = listOf("january", "february", "march", "april", "may", "june", "july", "august", "september", "october", "november", "december")
+    private fun fullMonth(word: String) = monthNames.any { it.startsWith(word.lowercase()) }
+
+    private fun yearless(month: Int, day: Int, near: LocalDate): LocalDate? {
+        val thisYear = runCatching { LocalDate.of(near.year, month, day) }.getOrNull() ?: return null
+        return if (thisYear.isBefore(near.minusDays(45))) runCatching { LocalDate.of(near.year + 1, month, day) }.getOrNull() else thisYear
     }
 
     /** "today", "tomorrow" or a weekday ("Friday") relative to [near]; null for anything else. */

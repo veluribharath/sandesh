@@ -188,6 +188,23 @@ class MessageStore(private val context: Context) {
         return app.sandesh.core.Bills.from(statements, payments)
     }
 
+    /** Train and flight bookings and parcels from SMS since [from], folded per booking. */
+    fun trips(from: Long, today: java.time.LocalDate): List<app.sandesh.core.UpcomingTrip> {
+        val seen = ArrayList<app.sandesh.core.Upcoming.Sighting>()
+        val zone = java.time.ZoneId.systemDefault()
+        query(
+            "${Telephony.Sms.TYPE} = ? AND ${Telephony.Sms.DATE} >= ?",
+            arrayOf(Telephony.Sms.MESSAGE_TYPE_INBOX.toString(), from.toString()),
+            "${Telephony.Sms.DATE} DESC",
+            5000,
+        ) { m ->
+            if (overrides.classify(m.address, m.body) == Category.PROMOTIONS) return@query
+            val day = java.time.Instant.ofEpochMilli(m.date).atZone(zone).toLocalDate()
+            app.sandesh.core.TripParser.parse(m.address, m.body, day)?.let { seen += app.sandesh.core.Upcoming.Sighting(it, m.date, day, m.threadId) }
+        }
+        return app.sandesh.core.Upcoming.collect(seen, today)
+    }
+
     /** Threads that contain [text] in any SMS or MMS. */
     fun searchThreads(text: String, limit: Int = 1000): Set<Long> {
         val out = HashSet<Long>()

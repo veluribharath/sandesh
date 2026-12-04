@@ -7,12 +7,13 @@ import androidx.compose.runtime.Composable
 import app.sandesh.R
 import app.sandesh.Screen
 
-/** Messages, Finance and Settings: big, labelled buttons along the bottom. */
+/** Messages, Upcoming, Finance and Settings: big, labelled buttons along the bottom. */
 @Composable
 fun HomeNavigationBar(current: Screen, onSelect: (Screen) -> Unit) {
     NavigationBar {
         listOf(
             Triple(Screen.Inbox, "Messages", R.drawable.sym_chat to R.drawable.sym_chat_fill),
+            Triple(Screen.Upcoming, "Upcoming", R.drawable.sym_event_upcoming to R.drawable.sym_event_upcoming),
             Triple(Screen.Finance, "Finance", R.drawable.sym_currency_rupee to R.drawable.sym_currency_rupee),
             Triple(Screen.Settings, "Settings", R.drawable.sym_settings to R.drawable.sym_settings_fill),
         ).forEach { (screen, label, icons) ->

@@ -44,6 +44,9 @@ class InboxViewModel(app: Application) : AndroidViewModel(app) {
     private val _found = MutableStateFlow<List<Message>>(emptyList())
     val found: StateFlow<List<Message>> = _found
 
+    private val _upcoming = MutableStateFlow<UpcomingData?>(null)
+    val upcoming: StateFlow<UpcomingData?> = _upcoming
+
     private val stars = Starred.get(app)
     private val _starred = MutableStateFlow<List<Message>>(emptyList())
     val starred: StateFlow<List<Message>> = _starred
@@ -68,6 +71,7 @@ class InboxViewModel(app: Application) : AndroidViewModel(app) {
             try {
                 _conversations.value = store.conversations()
                 loadStarred()
+                if (_upcoming.value != null) readUpcoming()
                 openThread?.let { _messages.value = store.messages(it) }
             } catch (e: SecurityException) {
                 // Not the default SMS app (yet, or any more): nothing to show.
@@ -100,6 +104,17 @@ class InboxViewModel(app: Application) : AndroidViewModel(app) {
     fun toggleStar(messages: Collection<Message>) {
         stars.toggle(messages)
         viewModelScope.launch(Dispatchers.IO) { loadStarred() }
+    }
+
+    /** Card bills, journeys and parcels for the Upcoming screen. */
+    fun loadUpcoming() {
+        viewModelScope.launch(Dispatchers.IO) { readUpcoming() }
+    }
+
+    private fun readUpcoming() {
+        val today = java.time.LocalDate.now()
+        val since = today.minusDays(60).atStartOfDay(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli()
+        _upcoming.value = runCatching { UpcomingData(store.bills(since), store.trips(since, today)) }.getOrElse { UpcomingData(emptyList(), emptyList()) }
     }
 
     private fun loadStarred() {

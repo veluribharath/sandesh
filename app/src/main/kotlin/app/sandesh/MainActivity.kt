@@ -33,6 +33,7 @@ import app.sandesh.ui.SandeshTheme
 import app.sandesh.ui.SetupScreen
 import app.sandesh.ui.SettingsScreen
 import app.sandesh.ui.SpamScreen
+import app.sandesh.ui.UpcomingScreen
 import app.sandesh.ui.HomeNavigationBar
 import app.sandesh.ui.activeSims
 import app.sandesh.settings.Prefs
@@ -48,6 +49,7 @@ sealed interface Screen {
     data class Thread(val threadId: Long, val address: String, val draft: String = "", val focusKey: String? = null) : Screen
     data class New(val draft: String = "") : Screen
     data object Finance : Screen
+    data object Upcoming : Screen
     data object Settings : Screen
     data object Spam : Screen
 }
@@ -109,6 +111,7 @@ class MainActivity : FragmentActivity() {
                 val searchHits by viewModel.searchHits.collectAsState()
                 val found by viewModel.found.collectAsState()
                 val starred by viewModel.starred.collectAsState()
+                val upcoming by viewModel.upcoming.collectAsState()
                 val stars = remember { app.sandesh.data.Starred.get(this@MainActivity) }
 
                 BackHandler(enabled = screen != Screen.Inbox) { screen = Screen.Inbox }
@@ -149,6 +152,16 @@ class MainActivity : FragmentActivity() {
                         askBeforeShowing = prefs.balanceLock,
                         bottomBar = nav,
                     )
+                    Screen.Upcoming -> {
+                        LaunchedEffect(Unit) { viewModel.loadUpcoming() }
+                        UpcomingScreen(
+                            data = upcoming,
+                            showAmounts = !prefs.balanceLock || app.sandesh.security.BalanceLock.unlocked,
+                            onOpenThread = { id -> openThread(id, null, "") },
+                            onOpenBill = { screen = Screen.Finance },
+                            bottomBar = nav,
+                        )
+                    }
                     Screen.Settings -> SettingsScreen(
                         prefs = prefs,
                         isDefaultSmsApp = isDefault,
@@ -198,7 +211,7 @@ class MainActivity : FragmentActivity() {
         val threadFromNotification = intent.getLongExtra(EXTRA_THREAD_ID, -1)
         when {
             threadFromNotification >= 0 -> openThread(threadFromNotification, null, "")
-            intent.getStringExtra(EXTRA_OPEN) == OPEN_BILLS -> screen = Screen.Finance
+            intent.getStringExtra(EXTRA_OPEN) == OPEN_UPCOMING -> screen = Screen.Upcoming
             intent.action == Intent.ACTION_SENDTO || intent.action == Intent.ACTION_VIEW -> {
                 val address = intent.data?.schemeSpecificPart?.substringBefore('?')?.split(',', ';')?.firstOrNull()?.trim()
                 val draft = intent.getStringExtra("sms_body") ?: intent.getStringExtra(Intent.EXTRA_TEXT).orEmpty()
@@ -225,6 +238,6 @@ class MainActivity : FragmentActivity() {
     companion object {
         const val EXTRA_THREAD_ID = "thread_id"
         const val EXTRA_OPEN = "open"
-        const val OPEN_BILLS = "bills"
+        const val OPEN_UPCOMING = "upcoming"
     }
 }
