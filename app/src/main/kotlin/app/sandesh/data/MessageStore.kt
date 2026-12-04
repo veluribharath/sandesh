@@ -120,7 +120,7 @@ class MessageStore(private val context: Context) {
     }
 
     /** Every SMS since [from] that names a bank account, card or wallet, newest first. */
-    fun accountEvents(from: Long, limit: Int = 6000): List<AccountEvent> {
+    fun accountEvents(from: Long, limit: Int = Int.MAX_VALUE): List<AccountEvent> {
         val out = ArrayList<AccountEvent>()
         query(
             "${Telephony.Sms.TYPE} = ? AND ${Telephony.Sms.DATE} >= ?",
@@ -223,6 +223,26 @@ class MessageStore(private val context: Context) {
             "${Telephony.Sms.THREAD_ID} = ? AND ${Telephony.Sms.READ} = 0",
             arrayOf(threadId.toString()),
         )
+    }
+
+    /** Deletes single messages (SMS or MMS) from the phone. */
+    fun deleteMessages(messages: Collection<Message>) {
+        messages.forEach { m ->
+            val base = if (m.isMms) Telephony.Mms.CONTENT_URI else Telephony.Sms.CONTENT_URI
+            runCatching { resolver.delete(android.content.ContentUris.withAppendedId(base, m.id), null, null) }
+        }
+    }
+
+    /** Deletes received OTP messages older than [before] (milliseconds). Returns how many went. */
+    fun deleteOtpsOlderThan(before: Long): Int {
+        val old = ArrayList<Message>()
+        query(
+            "${Telephony.Sms.TYPE} = ? AND ${Telephony.Sms.DATE} < ?",
+            arrayOf(Telephony.Sms.MESSAGE_TYPE_INBOX.toString(), before.toString()),
+            "${Telephony.Sms.DATE} DESC",
+        ) { m -> if (Classifier.classify(m.address, m.body) == Category.OTP) old += m }
+        deleteMessages(old)
+        return old.size
     }
 
     fun deleteThread(threadId: Long) {

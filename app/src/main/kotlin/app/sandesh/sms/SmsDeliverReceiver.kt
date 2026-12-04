@@ -34,6 +34,7 @@ class SmsDeliverReceiver : BroadcastReceiver() {
                 val store = MessageStore(context)
                 store.insertIncoming(address, body, sentAt, subId)
                 Notifications.showIncoming(context, address, body, store.threadIdFor(address))
+                app.sandesh.data.OtpCleanupTask.run(context)
             } finally {
                 pending.finish()
             }

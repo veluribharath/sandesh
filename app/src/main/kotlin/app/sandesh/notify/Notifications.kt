@@ -54,6 +54,9 @@ object Notifications {
         createChannels(context)
 
         val category = Classifier.classify(address, body)
+        val prefs = app.sandesh.settings.Prefs.get(context)
+        val mode = prefs.notifyMode(category)
+        if (mode == app.sandesh.settings.NotifyMode.OFF) return
         val name = Contacts.displayName(context, address)
         val id = idFor(threadId)
         val otp = if (category == Category.OTP) OtpExtractor.extract(body) else null
@@ -74,9 +77,22 @@ object Notifications {
             .setCategory(NotificationCompat.CATEGORY_MESSAGE)
             .setContentIntent(open)
             .setAutoCancel(true)
+            .setSilent(mode == app.sandesh.settings.NotifyMode.SILENT)
+
+        if (prefs.hideOnLockScreen) {
+            // On the lock screen show only that a message came, not who or what.
+            builder.setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
+            builder.setPublicVersion(
+                NotificationCompat.Builder(context, channels.getValue(category).first)
+                    .setSmallIcon(app.sandesh.R.drawable.ic_stat_sandesh)
+                    .setContentTitle("New message")
+                    .setContentText("Unlock to read")
+                    .build()
+            )
+        }
 
         if (otp != null) {
-            if (app.sandesh.settings.Prefs.get(context).otpCopyInNotification) {
+            if (prefs.otpCopyInNotification) {
                 builder.addAction(0, "Copy $otp", copyIntent(context, otp, id))
             }
             builder.setTimeoutAfter(10 * 60 * 1000L) // OTPs expire; tidy up after 10 minutes

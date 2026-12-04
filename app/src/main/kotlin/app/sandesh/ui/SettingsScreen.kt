@@ -53,6 +53,9 @@ import app.sandesh.data.Blocking
 import app.sandesh.settings.Prefs
 import app.sandesh.settings.TextSize
 import app.sandesh.settings.ThemeMode
+import app.sandesh.settings.NotifyMode
+import app.sandesh.settings.OtpCleanup
+import androidx.compose.material3.TextButton
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -96,26 +99,56 @@ fun SettingsScreen(
             }
             item {
                 Section("Notifications") {
+                    Text(
+                        "Choose how each kind of message tells you it has arrived. Advanced opens the phone's own settings for sound and vibration.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 16.dp),
+                    )
+                    Category.entries.forEach { c ->
+                        Column(Modifier.padding(start = 16.dp, end = 8.dp, top = 16.dp)) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                IconBubble(c.icon())
+                                Spacer(Modifier.width(16.dp))
+                                Text(c.label, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+                                TextButton(onClick = { context.startSafely(channelSettings(context, c)) }) {
+                                    Text("Advanced")
+                                    Sym(R.drawable.sym_chevron_right, null, Modifier.size(18.dp))
+                                }
+                            }
+                            Spacer(Modifier.size(8.dp))
+                            Box(Modifier.padding(end = 8.dp)) {
+                                Segments(NotifyMode.entries, prefs.notifyMode(c), { it.label }) { prefs.updateNotifyMode(c, it) }
+                            }
+                        }
+                    }
+                    Spacer(Modifier.size(8.dp))
+                    SwitchRow(
+                        R.drawable.sym_lock, "Hide text on lock screen",
+                        "Show only \u201cNew message\u201d until the phone is unlocked",
+                        prefs.hideOnLockScreen, prefs::updateHideOnLockScreen,
+                    )
                     SwitchRow(
                         R.drawable.sym_content_copy, "Copy button for OTPs",
                         "Show the code and a Copy button in the notification",
                         prefs.otpCopyInNotification, prefs::updateOtpCopyInNotification,
                     )
-                    listOf(
-                        Category.PERSONAL to "Sound and pop-up",
-                        Category.OTP to "Sound and pop-up",
-                        Category.TRANSACTIONS to "Sound",
-                        Category.PROMOTIONS to "Silent",
-                    ).forEach { (c, default) ->
-                        LinkRow(c.icon(), c.label, default) {
-                            context.startSafely(channelSettings(context, c))
-                        }
-                    }
                 }
             }
             item {
                 Section("Messages") {
                     if (sims.size > 1) SimRow(sims, prefs)
+                    Column(Modifier.padding(16.dp)) {
+                        Label(R.drawable.sym_password, "Delete old OTPs")
+                        Text(
+                            "Codes expire in minutes, so old OTP messages can go automatically.",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(start = 56.dp, top = 2.dp),
+                        )
+                        Spacer(Modifier.size(12.dp))
+                        Segments(OtpCleanup.entries, prefs.otpCleanup, { it.label }, prefs::updateOtpCleanup)
+                    }
                     LinkRow(R.drawable.sym_block, "Blocked numbers", "Review or unblock numbers") {
                         Blocking.manageIntent(context)?.let { context.startSafely(it) }
                     }

@@ -2,6 +2,7 @@ package app.sandesh.settings
 
 import android.content.Context
 import android.content.SharedPreferences
+import app.sandesh.core.Category
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -14,6 +15,12 @@ enum class TextSize(val label: String, val scale: Float) {
     LARGE("Large", 1.15f),
     EXTRA_LARGE("Extra large", 1.3f),
 }
+
+/** How a category's new messages announce themselves. */
+enum class NotifyMode(val label: String) { POPUP("Alert"), SILENT("Silent"), OFF("Off") }
+
+/** Delete OTP messages once they're this old; codes expire in minutes anyway. */
+enum class OtpCleanup(val label: String, val days: Int) { NEVER("Never", 0), DAY("After 1 day", 1), WEEK("After 7 days", 7) }
 
 /**
  * The user's choices, kept on this phone only. Each value is Compose state, so
@@ -34,6 +41,21 @@ class Prefs private constructor(private val sp: SharedPreferences?) {
     var defaultSim by mutableStateOf(sp?.getInt(SIM, -1) ?: -1)
         private set
 
+    var hideOnLockScreen by mutableStateOf(sp?.getBoolean(LOCK, false) ?: false)
+        private set
+    var otpCleanup by mutableStateOf(enumOf(sp?.getString(OTP_CLEANUP, null), OtpCleanup.NEVER))
+        private set
+    private val notifyModes = Category.entries.associateWith { c ->
+        // Promotions arrive quietly unless the user asks otherwise.
+        val default = if (c == Category.PROMOTIONS) NotifyMode.SILENT else NotifyMode.POPUP
+        mutableStateOf(enumOf(sp?.getString(NOTIFY + c.name, null), default))
+    }
+
+    fun notifyMode(c: Category): NotifyMode = notifyModes.getValue(c).value
+    fun updateNotifyMode(c: Category, v: NotifyMode) { notifyModes.getValue(c).value = v; sp?.edit()?.putString(NOTIFY + c.name, v.name)?.apply() }
+    fun updateHideOnLockScreen(v: Boolean) { hideOnLockScreen = v; sp?.edit()?.putBoolean(LOCK, v)?.apply() }
+    fun updateOtpCleanup(v: OtpCleanup) { otpCleanup = v; sp?.edit()?.putString(OTP_CLEANUP, v.name)?.apply() }
+
     fun updateThemeMode(v: ThemeMode) { themeMode = v; sp?.edit()?.putString(THEME, v.name)?.apply() }
     fun updateTextSize(v: TextSize) { textSize = v; sp?.edit()?.putString(TEXT_SIZE, v.name)?.apply() }
     fun updateDynamicColor(v: Boolean) { dynamicColor = v; sp?.edit()?.putBoolean(DYNAMIC, v)?.apply() }
@@ -48,6 +70,9 @@ class Prefs private constructor(private val sp: SharedPreferences?) {
         private const val OTP_COPY = "otp_copy_in_notification"
         private const val BALANCES = "show_balances"
         private const val SIM = "default_sim"
+        private const val LOCK = "hide_on_lock_screen"
+        private const val OTP_CLEANUP = "otp_cleanup"
+        private const val NOTIFY = "notify_"
 
         @Volatile private var instance: Prefs? = null
 

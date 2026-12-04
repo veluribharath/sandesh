@@ -7,6 +7,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -77,6 +78,9 @@ fun ConversationListScreen(
     onCompose: () -> Unit,
     bottomBar: @Composable () -> Unit = {},
     initialTab: Category = Category.PERSONAL,
+    onDeleteThreads: (Set<Long>) -> Unit = {},
+    onMarkRead: (Set<Long>) -> Unit = {},
+    initialSelection: Set<Long> = emptySet(),
 ) {
     val context = LocalContext.current
     var searching by rememberSaveable { mutableStateOf(false) }
@@ -84,6 +88,13 @@ fun ConversationListScreen(
     val pager = rememberPagerState(initialPage = initialTab.ordinal) { Category.entries.size }
     val scope = rememberCoroutineScope()
     val tab = Category.entries[pager.currentPage]
+    // Long-press a chat to select it; tap others to add them. Back clears the selection.
+    var selected by remember { mutableStateOf(initialSelection) }
+    var confirmDelete by remember { mutableStateOf(false) }
+    val selecting = selected.isNotEmpty()
+    androidx.activity.compose.BackHandler(enabled = selecting) { selected = emptySet() }
+    val toggle: (Conversation) -> Unit = { c -> selected = if (c.threadId in selected) selected - c.threadId else selected + c.threadId }
+    val open: (Conversation) -> Unit = { c -> if (selecting) toggle(c) else onOpen(c) }
 
     val unreadByTab = remember(conversations) {
         conversations.orEmpty().filter { it.unread > 0 }.groupingBy { it.category }.eachCount()
@@ -102,7 +113,12 @@ fun ConversationListScreen(
 
     Scaffold(
         topBar = {
-            Column(Modifier.statusBarsPadding()) {
+            if (selecting) SelectionBar(
+                count = selected.size,
+                onClose = { selected = emptySet() },
+                onDelete = { confirmDelete = true },
+                onMarkRead = { onMarkRead(selected); selected = emptySet() },
+            ) else Column(Modifier.statusBarsPadding()) {
                 SearchPill(
                     searching = searching,
                     query = query,
@@ -121,7 +137,7 @@ fun ConversationListScreen(
         },
         bottomBar = bottomBar,
         floatingActionButton = {
-            if (!searching) ExtendedFloatingActionButton(
+            if (!searching && !selecting) ExtendedFloatingActionButton(
                 onClick = onCompose,
                 expanded = expandedFab,
                 icon = { Sym(R.drawable.sym_edit, null) },
@@ -131,13 +147,25 @@ fun ConversationListScreen(
             )
         },
     ) { padding ->
+        if (confirmDelete) androidx.compose.material3.AlertDialog(
+            onDismissRequest = { confirmDelete = false },
+            icon = { Sym(R.drawable.sym_delete, null) },
+            title = { Text(if (selected.size == 1) "Delete this conversation?" else "Delete ${selected.size} conversations?") },
+            text = { Text("All their messages will be removed from this phone.") },
+            confirmButton = {
+                androidx.compose.material3.TextButton(onClick = {
+                    confirmDelete = false; onDeleteThreads(selected); selected = emptySet()
+                }) { Text("Delete") }
+            },
+            dismissButton = { androidx.compose.material3.TextButton(onClick = { confirmDelete = false }) { Text("Cancel") } },
+        )
         Box(Modifier.fillMaxSize().padding(padding)) {
             when {
                 conversations == null -> CircularProgressIndicator(Modifier.align(Alignment.Center))
                 searching -> when {
                     query.isBlank() -> EmptyState(R.drawable.sym_search, "Search your messages", "Type a name, a number or any word from a message.")
                     searchResults.isEmpty() -> EmptyState(R.drawable.sym_search, "No matches", "Nothing found for “$query”.")
-                    else -> ConversationList(searchResults, rememberLazyListState(), showCategory = true, onOpen = onOpen)
+                    else -> ConversationList(searchResults, rememberLazyListState(), showCategory = true, selected, open, toggle)
                 }
                 else -> HorizontalPager(
                     pager,
@@ -148,7 +176,7 @@ fun ConversationListScreen(
                     val category = Category.entries[page]
                     val list = byTab[category].orEmpty()
                     if (list.isEmpty()) EmptyForCategory(category)
-                    else ConversationList(list, listStates.getValue(category), showCategory = false, onOpen = onOpen)
+                    else ConversationList(list, listStates.getValue(category), showCategory = false, selected, open, toggle)
                 }
             }
         }
@@ -281,17 +309,30 @@ private fun ConversationList(
     list: List<Conversation>,
     state: androidx.compose.foundation.lazy.LazyListState,
     showCategory: Boolean,
+    selected: Set<Long>,
     onOpen: (Conversation) -> Unit,
+    onLongPress: (Conversation) -> Unit,
 ) {
     LazyColumn(Modifier.fillMaxSize(), state = state, contentPadding = PaddingValues(top = 4.dp, bottom = 96.dp)) {
         items(list, key = { it.threadId }) { conv ->
-            ConversationRow(conv, showCategory, Modifier.animateItem()) { onOpen(conv) }
+            ConversationRow(
+                conv, showCategory, conv.threadId in selected, Modifier.animateItem(),
+                onClick = { onOpen(conv) }, onLongClick = { onLongPress(conv) },
+            )
         }
     }
 }
 
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
-private fun ConversationRow(conv: Conversation, showCategory: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) {
+private fun ConversationRow(
+    conv: Conversation,
+    showCategory: Boolean,
+    selected: Boolean,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit,
+    onLongClick: () -> Unit,
+) {
     val context = LocalContext.current
     val unread = conv.unread > 0
     val name = conv.recipients.joinToString(", ") { Contacts.displayName(context, it) }
@@ -302,11 +343,16 @@ private fun ConversationRow(conv: Conversation, showCategory: Boolean, modifier:
     Row(
         modifier
             .fillMaxWidth()
-            .clickable(onClick = onClick)
+            .background(if (selected) colors.secondaryContainer else androidx.compose.ui.graphics.Color.Transparent)
+            .combinedClickable(onClick = onClick, onLongClick = onLongClick, onLongClickLabel = "Select")
             .padding(horizontal = 16.dp, vertical = 12.dp),
         verticalAlignment = Alignment.Top,
     ) {
-        Avatar(conv.address, name, conv.category, size = 52.dp, group = conv.isGroup)
+        if (selected) Box(
+            Modifier.size(52.dp).clip(CircleShape).background(colors.primary),
+            contentAlignment = Alignment.Center,
+        ) { Sym(R.drawable.sym_check, "Selected", tint = colors.onPrimary) }
+        else Avatar(conv.address, name, conv.category, size = 52.dp, group = conv.isGroup)
         Spacer(Modifier.width(16.dp))
         Column(Modifier.weight(1f)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
