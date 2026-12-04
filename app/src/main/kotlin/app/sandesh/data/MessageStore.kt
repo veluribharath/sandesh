@@ -7,7 +7,7 @@ import android.provider.Telephony
 import app.sandesh.core.Category
 import app.sandesh.core.Classifier
 
-/** One SMS in a conversation. */
+/** One SMS or MMS in a conversation. */
 data class Message(
     val id: Long,
     val threadId: Long,
@@ -17,19 +17,27 @@ data class Message(
     val type: Int,      // Telephony.Sms.MESSAGE_TYPE_INBOX / SENT / OUTBOX / FAILED ...
     val status: Int,    // Telephony.Sms.STATUS_COMPLETE when delivered
     val read: Boolean,
+    val isMms: Boolean = false,
+    val attachments: List<Attachment> = emptyList(),
 ) {
     val isIncoming get() = type == Telephony.Sms.MESSAGE_TYPE_INBOX
+    /** SMS and MMS ids overlap, so lists key on this instead. */
+    val key get() = (if (isMms) "m" else "s") + id
 }
 
 /** One row in the conversation list. */
 data class Conversation(
     val threadId: Long,
+    /** One address, or several joined by ", " for a group conversation. */
     val address: String,
     val snippet: String,
     val date: Long,
     val unread: Int,
     val category: Category,
-)
+) {
+    val recipients get() = address.split(", ").filter { it.isNotBlank() }
+    val isGroup get() = recipients.size > 1
+}
 
 /**
  * Talks to Android's shared SMS database (the "Telephony provider").
@@ -52,23 +60,34 @@ class MessageStore(private val context: Context) {
         Telephony.Sms.READ,
     )
 
-    /** Newest message of each conversation, sorted newest first. */
+    private val mms = MmsStore(context)
+
+    /** Newest message of each conversation (SMS or MMS), sorted newest first. */
     fun conversations(scanLimit: Int = 8000): List<Conversation> {
-        val latest = LinkedHashMap<Long, Message>()
+        val latest = HashMap<Long, Message>()
         val unread = HashMap<Long, Int>()
         query(null, null, "${Telephony.Sms.DATE} DESC", scanLimit) { m ->
             if (m.threadId !in latest) latest[m.threadId] = m
             if (m.isIncoming && !m.read) unread[m.threadId] = (unread[m.threadId] ?: 0) + 1
         }
-        return latest.values.map { m ->
+        // MMS: keep a row only if it's newer than the thread's newest SMS.
+        mms.rows(null, null, limit = 2000).forEach { row ->
+            if (row.box == Telephony.Mms.MESSAGE_BOX_INBOX && !row.read) unread[row.threadId] = (unread[row.threadId] ?: 0) + 1
+            val current = latest[row.threadId]
+            if (current == null || (!current.isMms && row.date > current.date)) latest[row.threadId] = mmsMessage(row, "")
+        }
+        val recipients = threadRecipients(context)
+        return latest.values.sortedByDescending { it.date }.map { m0 ->
+            val m = if (m0.isMms) mmsMessage(mms.rows("${Telephony.Mms._ID} = ${m0.id}", null).first(), null) else m0
+            val address = recipients[m.threadId]?.takeIf { it.isNotEmpty() }?.joinToString(", ") ?: m.address
             Conversation(
                 threadId = m.threadId,
-                address = m.address,
-                snippet = m.body,
+                address = address,
+                snippet = m.body.ifBlank { if (m.attachments.isNotEmpty()) "📷 Photo" else "" },
                 date = m.date,
                 unread = unread[m.threadId] ?: 0,
                 // A conversation's tab follows its sender and newest message.
-                category = Classifier.classify(m.address, m.body),
+                category = Classifier.classify(address, m.body),
             )
         }
     }
@@ -76,13 +95,36 @@ class MessageStore(private val context: Context) {
     fun messages(threadId: Long): List<Message> {
         val out = ArrayList<Message>()
         query("${Telephony.Sms.THREAD_ID} = ?", arrayOf(threadId.toString()), "${Telephony.Sms.DATE} ASC") { out += it }
+        mms.rows("${Telephony.Mms.THREAD_ID} = ?", arrayOf(threadId.toString())).forEach { out += mmsMessage(it, null) }
+        return out.sortedBy { it.date }
+    }
+
+    /** Threads that contain [text] in any SMS or MMS. */
+    fun searchThreads(text: String, limit: Int = 1000): Set<Long> {
+        val out = HashSet<Long>()
+        query("${Telephony.Sms.BODY} LIKE ?", arrayOf("%$text%"), "${Telephony.Sms.DATE} DESC", limit) { out += it.threadId }
+        val ids = mms.searchText(text)
+        if (ids.isNotEmpty()) {
+            mms.rows("${Telephony.Mms._ID} IN (${ids.joinToString(",")})", null).forEach { out += it.threadId }
+        }
         return out
     }
 
-    fun search(text: String, limit: Int = 200): List<Message> {
-        val out = ArrayList<Message>()
-        query("${Telephony.Sms.BODY} LIKE ?", arrayOf("%$text%"), "${Telephony.Sms.DATE} DESC", limit) { out += it }
-        return out
+    /** Builds a [Message] from an MMS row. [bodyOverride] skips loading the parts. */
+    private fun mmsMessage(row: MmsStore.Row, bodyOverride: String?): Message {
+        val (text, attachments) = if (bodyOverride != null) bodyOverride to emptyList() else mms.content(row.id)
+        val type = when (row.box) {
+            Telephony.Mms.MESSAGE_BOX_INBOX -> Telephony.Sms.MESSAGE_TYPE_INBOX
+            Telephony.Mms.MESSAGE_BOX_OUTBOX -> Telephony.Sms.MESSAGE_TYPE_OUTBOX
+            MmsStore.BOX_FAILED -> Telephony.Sms.MESSAGE_TYPE_FAILED
+            else -> Telephony.Sms.MESSAGE_TYPE_SENT
+        }
+        val sender = if (bodyOverride == null && type == Telephony.Sms.MESSAGE_TYPE_INBOX) mms.sender(row.id) else null
+        return Message(
+            id = row.id, threadId = row.threadId, address = sender.orEmpty(), body = text,
+            date = row.date, type = type, status = Telephony.Sms.STATUS_NONE, read = row.read,
+            isMms = true, attachments = attachments,
+        )
     }
 
     /** Save a message that just arrived. Returns its row in the SMS database. */
@@ -135,6 +177,7 @@ class MessageStore(private val context: Context) {
     }
 
     fun markThreadRead(threadId: Long) {
+        mms.markThreadRead(threadId)
         resolver.update(
             Telephony.Sms.CONTENT_URI,
             ContentValues().apply {
@@ -147,10 +190,13 @@ class MessageStore(private val context: Context) {
     }
 
     fun deleteThread(threadId: Long) {
-        resolver.delete(Uri.withAppendedPath(Telephony.Sms.Conversations.CONTENT_URI, threadId.toString()), null, null)
+        // Deletes the thread's SMS and MMS together.
+        resolver.delete(Uri.withAppendedPath(Telephony.Threads.CONTENT_URI, threadId.toString()), null, null)
     }
 
-    fun threadIdFor(address: String): Long = Telephony.Threads.getOrCreateThreadId(context, address)
+    /** Thread for one address, or for a group when [address] lists several ("a, b"). */
+    fun threadIdFor(address: String): Long =
+        Telephony.Threads.getOrCreateThreadId(context, splitRecipients(address).toSet())
 
     private inline fun query(
         selection: String?,
@@ -187,3 +233,7 @@ class MessageStore(private val context: Context) {
         }
     }
 }
+
+/** "98111 11111, +91 98222 22222" -> two recipients. */
+fun splitRecipients(address: String): List<String> =
+    address.split(',', ';').map { it.trim() }.filter { it.isNotEmpty() }

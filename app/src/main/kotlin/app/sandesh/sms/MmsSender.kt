@@ -1,0 +1,85 @@
+package app.sandesh.sms
+
+import android.app.PendingIntent
+import android.content.Context
+import android.content.Intent
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.net.Uri
+import android.os.Build
+import android.provider.Telephony
+import android.telephony.SubscriptionManager
+import app.sandesh.core.mms.Charsets
+import app.sandesh.core.mms.MmsPart
+import app.sandesh.core.mms.PduComposer
+import app.sandesh.data.MmsStore
+import java.io.ByteArrayOutputStream
+import java.util.UUID
+
+/**
+ * Sends an MMS: a photo, and/or a message to several people at once (group).
+ * Steps: build the parts, save to the outbox, encode the binary PDU, and hand it
+ * to Android's MMS service. [MmsSentReceiver] moves it to Sent (or Failed).
+ */
+object MmsSender {
+    /** Most Indian carriers reject MMS above ~300 KB, so photos are shrunk to fit. */
+    private const val MAX_IMAGE_BYTES = 280 * 1024
+
+    fun send(context: Context, recipients: List<String>, text: String, image: Uri?, subId: Int? = null) {
+        if (recipients.isEmpty() || (text.isBlank() && image == null)) return
+        val parts = ArrayList<MmsPart>()
+        if (text.isNotBlank()) parts += MmsPart("text/plain", text.toByteArray(), Charsets.UTF8, "text.txt", "text")
+        image?.let { uri -> shrinkImage(context, uri)?.let { parts += MmsPart("image/jpeg", it, name = "photo.jpg", contentId = "photo") } }
+        if (parts.isEmpty()) return
+
+        val sub = subId ?: SubscriptionManager.getDefaultSmsSubscriptionId().takeIf { it >= 0 }
+        val transactionId = UUID.randomUUID().toString().replace("-", "").take(16)
+        val store = MmsStore(context)
+        val row = store.insert(
+            box = Telephony.Mms.MESSAGE_BOX_OUTBOX,
+            from = null,
+            to = recipients,
+            parts = parts,
+            participants = recipients.toSet(),
+            transactionId = transactionId,
+            subId = sub,
+        ) ?: return
+
+        val file = MmsFiles.newFile(context, "send-$transactionId.pdu")
+        file.writeBytes(PduComposer.sendReq(recipients, parts, transactionId))
+        val sent = PendingIntent.getBroadcast(
+            context, transactionId.hashCode(),
+            Intent(MmsSentReceiver.ACTION, row, context, MmsSentReceiver::class.java)
+                .putExtra(MmsSentReceiver.EXTRA_FILE, file.absolutePath),
+            PendingIntent.FLAG_UPDATE_CURRENT or (if (Build.VERSION.SDK_INT >= 31) PendingIntent.FLAG_MUTABLE else 0),
+        )
+        try {
+            Radio.smsManager(context, sub).sendMultimediaMessage(context, MmsFiles.uriFor(context, file), null, null, sent)
+        } catch (e: Exception) {
+            store.setBox(row, MmsStore.BOX_FAILED)
+            file.delete()
+        }
+    }
+
+    /** Scale down and re-compress until the JPEG fits the carrier limit. */
+    private fun shrinkImage(context: Context, uri: Uri): ByteArray? {
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        context.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, bounds) }
+        if (bounds.outWidth <= 0) return null
+        var sample = 1
+        while (maxOf(bounds.outWidth, bounds.outHeight) / sample > 1600) sample *= 2
+        val bitmap = context.contentResolver.openInputStream(uri)?.use {
+            BitmapFactory.decodeStream(it, null, BitmapFactory.Options().apply { inSampleSize = sample })
+        } ?: return null
+
+        var current: Bitmap = bitmap
+        var quality = 85
+        while (true) {
+            val out = ByteArrayOutputStream()
+            current.compress(Bitmap.CompressFormat.JPEG, quality, out)
+            if (out.size() <= MAX_IMAGE_BYTES || (quality <= 40 && current.width <= 480)) return out.toByteArray()
+            if (quality > 50) quality -= 15
+            else current = Bitmap.createScaledBitmap(current, current.width * 3 / 4, current.height * 3 / 4, true)
+        }
+    }
+}

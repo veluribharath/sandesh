@@ -1,0 +1,163 @@
+package app.sandesh.core.mms
+
+/**
+ * The three MMS messages Sandesh needs:
+ *  - m-notification-ind: "you have an MMS, download it from this URL" (arrives by WAP push)
+ *  - m-retrieve-conf:    the downloaded MMS itself (sender, recipients, parts)
+ *  - m-send-req:         an MMS we send
+ */
+object MessageType {
+    const val SEND_REQ = 0x80
+    const val SEND_CONF = 0x81
+    const val NOTIFICATION_IND = 0x82
+    const val NOTIFYRESP_IND = 0x83
+    const val RETRIEVE_CONF = 0x84
+    const val ACKNOWLEDGE_IND = 0x85
+    const val DELIVERY_IND = 0x86
+}
+
+data class MmsPart(
+    val contentType: String,
+    val data: ByteArray,
+    val charset: Int? = null,
+    val name: String? = null,
+    val contentId: String? = null,
+) {
+    val isText get() = contentType.startsWith("text/plain")
+    val isSmil get() = contentType == "application/smil"
+    val text: String? get() = if (isText) Charsets.decode(data, charset ?: Charsets.UTF8) else null
+}
+
+data class MmsHeaders(
+    val messageType: Int = 0,
+    val transactionId: String? = null,
+    val messageId: String? = null,
+    val contentLocation: String? = null,
+    val from: String? = null,
+    val to: List<String> = emptyList(),
+    val cc: List<String> = emptyList(),
+    val subject: String? = null,
+    val dateSeconds: Long? = null,
+    val messageSize: Long? = null,
+    val status: Int? = null,
+    val responseStatus: Int? = null,
+    val contentType: String? = null,
+)
+
+data class MmsPdu(val headers: MmsHeaders, val parts: List<MmsPart> = emptyList()) {
+    /** The message text (all text parts joined). */
+    val text: String get() = parts.mapNotNull { it.text }.joinToString("\n").trim()
+    /** Photos, videos, audio, contact cards… everything that isn't text or layout. */
+    val attachments: List<MmsPart> get() = parts.filterNot { it.isText || it.isSmil }
+}
+
+/** Strips "/TYPE=PLMN" from "+919876543210/TYPE=PLMN". */
+fun cleanAddress(raw: String): String = raw.substringBefore("/TYPE=").trim()
+
+object PduParser {
+    fun parse(pdu: ByteArray): MmsPdu {
+        val r = WspReader(pdu)
+        var h = MmsHeaders()
+        var contentTypeFound = false
+        while (r.hasMore && !contentTypeFound) {
+            val field = r.u8()
+            if (field < 0x80) { // application header: text name + text value
+                r.pos--
+                r.text(); r.text()
+                continue
+            }
+            when (field) {
+                0x8C -> h = h.copy(messageType = r.u8())
+                0x98 -> h = h.copy(transactionId = r.text())
+                0x8B -> h = h.copy(messageId = r.text())
+                0x83 -> h = h.copy(contentLocation = r.text())
+                0x89 -> h = h.copy(from = readFrom(r))
+                0x97 -> h = h.copy(to = h.to + cleanAddress(r.encodedString()))
+                0x82 -> h = h.copy(cc = h.cc + cleanAddress(r.encodedString()))
+                0x96 -> h = h.copy(subject = r.encodedString())
+                0x85 -> h = h.copy(dateSeconds = r.longInt())
+                0x8E -> h = h.copy(messageSize = r.longInt())
+                0x95 -> h = h.copy(status = r.u8())
+                0x92 -> h = h.copy(responseStatus = r.u8())
+                0x84 -> {
+                    h = h.copy(contentType = ContentTypes.read(r).mediaType)
+                    contentTypeFound = true
+                }
+                else -> r.skipValue()
+            }
+        }
+        val parts = if (contentTypeFound && h.contentType?.contains("multipart") == true) parseMultipart(r)
+        else if (contentTypeFound && r.hasMore) listOf(MmsPart(h.contentType!!, r.bytes(pdu.size - r.pos)))
+        else emptyList()
+        return MmsPdu(h, parts)
+    }
+
+    private fun readFrom(r: WspReader): String? {
+        val len = r.valueLength()
+        val stop = r.pos + len
+        val token = r.u8()
+        val addr = if (token == 0x80) cleanAddress(r.encodedString()) else null // 0x81 = "insert my number"
+        r.pos = stop
+        return addr
+    }
+
+    private fun parseMultipart(r: WspReader): List<MmsPart> {
+        val count = r.uintvar().toInt()
+        val parts = ArrayList<MmsPart>(count)
+        repeat(count) {
+            val headersLen = r.uintvar().toInt()
+            val dataLen = r.uintvar().toInt()
+            val headersEnd = r.pos + headersLen
+            val ct = ContentTypes.read(r)
+            var name = ct.name
+            var cid: String? = null
+            while (r.pos < headersEnd) {
+                val field = r.peek()
+                if (field < 0x80) { r.text(); if (r.pos < headersEnd) r.skipValue(); continue }
+                r.pos++
+                when (field) {
+                    0x8E -> name = name ?: r.text()            // Content-Location
+                    0xC0 -> cid = r.text().trim('<', '>', '"') // Content-ID
+                    else -> r.skipValue()
+                }
+            }
+            r.pos = headersEnd
+            parts += MmsPart(ct.mediaType, r.bytes(dataLen), ct.charset, name, cid)
+        }
+        return parts
+    }
+}
+
+object PduComposer {
+    /**
+     * Builds an m-send-req. Parts are sent as multipart/mixed (no SMIL layout),
+     * which every carrier and phone we know of displays fine.
+     */
+    fun sendReq(to: List<String>, parts: List<MmsPart>, transactionId: String, subject: String? = null): ByteArray {
+        val w = WspWriter()
+        w.shortInt(0x0C).shortInt(MessageType.SEND_REQ - 0x80)
+        w.shortInt(0x18).text(transactionId)
+        w.shortInt(0x0D).shortInt(0x12)            // MMS version 1.2
+        w.shortInt(0x09).u8(1).u8(0x81)            // From: insert my own number
+        to.forEach { w.shortInt(0x17).utf8String(formatAddress(it)) }
+        subject?.let { w.shortInt(0x16).utf8String(it) }
+        w.shortInt(0x0A).shortInt(0x00)            // Message class: personal
+        w.shortInt(0x06).shortInt(0x01)            // Delivery report: no
+        w.shortInt(0x10).shortInt(0x01)            // Read report: no
+        w.shortInt(0x04).shortInt(ContentTypes.MULTIPART_MIXED)
+
+        w.uintvar(parts.size.toLong())
+        parts.forEach { p ->
+            val headers = WspWriter()
+            ContentTypes.write(headers, p.contentType, p.charset, p.name)
+            p.name?.let { headers.shortInt(0x0E).text(it) } // Content-Location
+            p.contentId?.let { headers.shortInt(0x40).text("<$it>") }
+            val hb = headers.toByteArray()
+            w.uintvar(hb.size.toLong()).uintvar(p.data.size.toLong()).bytes(hb).bytes(p.data)
+        }
+        return w.toByteArray()
+    }
+
+    private fun formatAddress(a: String): String =
+        if (a.contains('@')) a else a.filter { it.isDigit() || it == '+' } + "/TYPE=PLMN"
+}

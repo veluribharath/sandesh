@@ -35,13 +35,14 @@ import androidx.compose.ui.unit.dp
 fun NewMessageScreen(
     initialText: String,
     onBack: () -> Unit,
-    onSend: (address: String, text: String, subId: Int?) -> Unit,
+    onSend: (address: String, text: String, subId: Int?, image: android.net.Uri?) -> Unit,
 ) {
     val context = LocalContext.current
     val sims = remember { activeSims(context) }
     var sim by remember { mutableStateOf(sims.firstOrNull()) }
     var to by rememberSaveable { mutableStateOf("") }
     var text by rememberSaveable { mutableStateOf(initialText) }
+    var image by remember { mutableStateOf<android.net.Uri?>(null) }
 
     // Opens the phone's contact picker; we only get the one number the user picks.
     val pickContact = rememberLauncherForActivityResult(ActivityResultContracts.PickContact()) { uri ->
@@ -52,7 +53,10 @@ fun NewMessageScreen(
             "${ContactsContract.CommonDataKinds.Phone.CONTACT_ID} = ?",
             arrayOf(uri.lastPathSegment),
             null,
-        )?.use { c -> if (c.moveToFirst()) to = c.getString(0) }
+        )?.use { c ->
+            // Add to the list, so several contacts make a group message.
+            if (c.moveToFirst()) to = listOf(to.trim().trimEnd(','), c.getString(0)).filter { it.isNotBlank() }.joinToString(", ")
+        }
     }
 
     Scaffold(
@@ -71,7 +75,9 @@ fun NewMessageScreen(
                 sims = sims,
                 sim = sim,
                 onSimChange = { sim = it },
-                onSend = { if (to.isNotBlank()) onSend(to.trim(), text.trim(), sim?.subId) },
+                image = image,
+                onImageChange = { image = it },
+                onSend = { if (to.isNotBlank()) onSend(to.trim(), text.trim(), sim?.subId, image) },
             )
         },
     ) { padding ->
@@ -79,7 +85,8 @@ fun NewMessageScreen(
             OutlinedTextField(
                 value = to,
                 onValueChange = { to = it },
-                label = { Text("To (phone number)") },
+                label = { Text("To") },
+                supportingText = { Text("Add several numbers or contacts for a group message") },
                 singleLine = true,
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
                 trailingIcon = {

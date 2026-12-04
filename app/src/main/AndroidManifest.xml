@@ -64,7 +64,7 @@
             </intent-filter>
         </receiver>
 
-        <!-- Incoming MMS (photos, group texts). -->
+        <!-- Incoming MMS (photos, group texts): a download notice, see MmsDeliverReceiver. -->
         <receiver
             android:name=".sms.MmsDeliverReceiver"
             android:exported="true"
@@ -94,5 +94,18 @@
         <receiver android:name=".sms.SendStatusReceiver" android:exported="false" />
         <receiver android:name=".sms.NotificationActionReceiver" android:exported="false" />
         <receiver android:name=".otp.CopyOtpReceiver" android:exported="false" />
+        <receiver android:name=".sms.MmsDownloadedReceiver" android:exported="false" />
+        <receiver android:name=".sms.MmsSentReceiver" android:exported="false" />
+
+        <!-- Shares temporary MMS files with Android's MMS service (in the phone process). -->
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.mmsfiles"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/mms_paths" />
+        </provider>
     </application>
 </manifest>
