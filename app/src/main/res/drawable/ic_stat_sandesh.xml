@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Small white icon for the status bar. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp" android:height="24dp"
+    android:viewportWidth="108" android:viewportHeight="108">
+    <path android:fillColor="#FFFFFF"
+        android:pathData="M38,32 H70 A8,8 0 0 1 78,40 V62 A8,8 0 0 1 70,70 H48 L36,80 L38,70 A8,8 0 0 1 30,62 V40 A8,8 0 0 1 38,32 Z M38,41 a2,2 0 0 0 0,4 h32 a2,2 0 0 0 0,-4 Z M38,49 a2,2 0 0 0 0,4 h24 a2,2 0 0 0 0,-4 Z M38,57 a2,2 0 0 0 0,4 h14 a2,2 0 0 0 0,-4 Z"
+        android:fillType="evenOdd" />
+</vector>

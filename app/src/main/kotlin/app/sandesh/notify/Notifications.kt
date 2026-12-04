@@ -65,7 +65,7 @@ object Notifications {
         )
 
         val builder = NotificationCompat.Builder(context, channels.getValue(category).first)
-            .setSmallIcon(android.R.drawable.ic_dialog_email)
+            .setSmallIcon(app.sandesh.R.drawable.ic_stat_sandesh)
             .setContentTitle(if (otp != null) "OTP $otp · $name" else name)
             .setContentText(body)
             .setStyle(NotificationCompat.BigTextStyle().bigText(body))
