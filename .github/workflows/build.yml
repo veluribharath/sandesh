@@ -27,6 +27,7 @@ jobs:
         with:
           name: sandesh-screenshots
           path: app/build/outputs/roborazzi/
+          retention-days: 7 # keeps Actions storage well under the free 500 MB
 
       - name: Build debug APK
         run: ./gradlew :app:assembleDebug
@@ -44,3 +45,4 @@ jobs:
         with:
           name: sandesh-debug-apk
           path: app/build/outputs/apk/debug/app-debug.apk
+          retention-days: 14

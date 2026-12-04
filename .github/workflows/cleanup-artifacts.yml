@@ -1,0 +1,30 @@
+# Run by hand (Actions > Clean up old artifacts > Run workflow) to free Actions storage.
+# Keeps the newest KEEP artifacts of each name (APK, screenshots) and deletes the rest.
+name: Clean up old artifacts
+
+on:
+  workflow_dispatch:
+    inputs:
+      keep:
+        description: Newest artifacts to keep for each name
+        default: "5"
+
+permissions:
+  actions: write
+
+jobs:
+  cleanup:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Delete older artifacts
+        env:
+          GH_TOKEN: ${{ github.token }}
+          KEEP: ${{ inputs.keep }}
+        run: |
+          gh api --paginate "repos/${{ github.repository }}/actions/artifacts?per_page=100" \
+            --jq '.artifacts[] | [.name, .created_at, .id] | @tsv' |
+            sort -t$'\t' -k1,1 -k2,2r |
+            awk -F'\t' -v keep="$KEEP" '{ if (++n[$1] > keep) print $3 }' |
+            while read -r id; do
+              gh api -X DELETE "repos/${{ github.repository }}/actions/artifacts/$id" && echo "deleted $id"
+            done
