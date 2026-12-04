@@ -209,6 +209,27 @@ class MessageStore(private val context: Context) {
         )
     }
 
+    /** Deletes single messages (SMS or MMS) from the phone. */
+    fun deleteMessages(messages: Collection<Message>) {
+        messages.forEach { m ->
+            val base = if (m.isMms) Telephony.Mms.CONTENT_URI else Telephony.Sms.CONTENT_URI
+            runCatching { resolver.delete(android.content.ContentUris.withAppendedId(base, m.id), null, null) }
+        }
+    }
+
+    /** Deletes received OTP messages older than [before] (milliseconds). Returns how many went. */
+    fun deleteOtpsOlderThan(before: Long): Int {
+        val old = ArrayList<Message>()
+        query(
+            "${Telephony.Sms.TYPE} = ? AND ${Telephony.Sms.DATE} < ?",
+            arrayOf(Telephony.Sms.MESSAGE_TYPE_INBOX.toString(), before.toString()),
+            "${Telephony.Sms.DATE} DESC",
+            5000,
+        ) { m -> if (Classifier.classify(m.address, m.body) == Category.OTP) old += m }
+        deleteMessages(old)
+        return old.size
+    }
+
     fun deleteThread(threadId: Long) {
         // Deletes the thread's SMS and MMS together.
         resolver.delete(Uri.withAppendedPath(Telephony.Threads.CONTENT_URI, threadId.toString()), null, null)

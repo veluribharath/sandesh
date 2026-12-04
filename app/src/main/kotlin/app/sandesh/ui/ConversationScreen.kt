@@ -11,6 +11,7 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -93,6 +94,8 @@ fun ConversationScreen(
     onSend: (text: String, subId: Int?, image: Uri?) -> Unit,
     onDelete: () -> Unit,
     onBlock: () -> Unit,
+    onDeleteMessages: (List<Message>) -> Unit = {},
+    initialSelection: Set<String> = emptySet(),
 ) {
     val context = LocalContext.current
     val sims = remember { activeSims(context) }
@@ -102,6 +105,11 @@ fun ConversationScreen(
     var confirmBlock by remember { mutableStateOf(false) }
     var menu by remember { mutableStateOf(false) }
     var image by remember { mutableStateOf<Uri?>(null) }
+    // Long-press a message to select it; then tap more to add them. Back clears the selection.
+    var selected by remember { mutableStateOf(initialSelection) }
+    var confirmDeleteSelected by remember { mutableStateOf(false) }
+    val selecting = selected.isNotEmpty()
+    androidx.activity.compose.BackHandler(enabled = selecting) { selected = emptySet() }
     val recipients = splitRecipients(address)
     val isGroup = recipients.size > 1
     val sender = SenderParser.parse(address)
@@ -121,7 +129,17 @@ fun ConversationScreen(
 
     Scaffold(
         topBar = {
-            TopAppBar(
+            if (selecting) SelectionBar(
+                count = selected.size,
+                onClose = { selected = emptySet() },
+                onCopy = {
+                    val text = messages.filter { it.key in selected }.joinToString("\n\n") { it.body }
+                    context.getSystemService(android.content.ClipboardManager::class.java)
+                        ?.setPrimaryClip(android.content.ClipData.newPlainText("Messages", text))
+                    selected = emptySet()
+                },
+                onDelete = { confirmDeleteSelected = true },
+            ) else TopAppBar(
                 title = {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Avatar(address, name, category, size = 40.dp, group = isGroup)
@@ -192,7 +210,13 @@ fun ConversationScreen(
             items(rows, key = { it.key }) { row ->
                 when (row) {
                     is ChatRow.Day -> DayDivider(row.label)
-                    is ChatRow.Bubble -> Bubble(row, showSender = isGroup)
+                    is ChatRow.Bubble -> Bubble(
+                        row,
+                        showSender = isGroup,
+                        selected = row.key in selected,
+                        onClick = { if (selecting) selected = selected.toggle(row.key) },
+                        onLongClick = { selected = selected.toggle(row.key) },
+                    )
                 }
             }
         }
@@ -205,6 +229,21 @@ fun ConversationScreen(
         text = { Text("You won't get their messages or calls, and this conversation will be deleted. You can unblock them in Settings.") },
         confirmButton = { TextButton(onClick = { confirmBlock = false; onBlock() }) { Text("Block") } },
         dismissButton = { TextButton(onClick = { confirmBlock = false }) { Text("Cancel") } },
+    )
+
+    if (confirmDeleteSelected) AlertDialog(
+        onDismissRequest = { confirmDeleteSelected = false },
+        icon = { Sym(R.drawable.sym_delete, null) },
+        title = { Text(if (selected.size == 1) "Delete this message?" else "Delete ${selected.size} messages?") },
+        text = { Text("They will be removed from this phone.") },
+        confirmButton = {
+            TextButton(onClick = {
+                confirmDeleteSelected = false
+                onDeleteMessages(messages.filter { it.key in selected })
+                selected = emptySet()
+            }) { Text("Delete") }
+        },
+        dismissButton = { TextButton(onClick = { confirmDeleteSelected = false }) { Text("Cancel") } },
     )
 
     if (confirmDelete) AlertDialog(
@@ -265,8 +304,38 @@ private fun DayDivider(label: String) {
     }
 }
 
+private fun <T> Set<T>.toggle(x: T) = if (x in this) this - x else this + x
+
+/** The top bar while messages or chats are selected: how many, and what you can do with them. */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun Bubble(row: ChatRow.Bubble, showSender: Boolean) {
+fun SelectionBar(
+    count: Int,
+    onClose: () -> Unit,
+    onDelete: () -> Unit,
+    onCopy: (() -> Unit)? = null,
+    onMarkRead: (() -> Unit)? = null,
+) {
+    TopAppBar(
+        title = { Text("$count selected") },
+        navigationIcon = { IconButton(onClick = onClose) { Sym(R.drawable.sym_close, "Clear selection") } },
+        actions = {
+            if (onMarkRead != null) IconButton(onClick = onMarkRead) { Sym(R.drawable.sym_mark_chat_read, "Mark as read") }
+            if (onCopy != null) IconButton(onClick = onCopy) { Sym(R.drawable.sym_content_copy, "Copy text") }
+            IconButton(onClick = onDelete) { Sym(R.drawable.sym_delete, "Delete") }
+        },
+        colors = androidx.compose.material3.TopAppBarDefaults.topAppBarColors(
+            containerColor = MaterialTheme.colorScheme.secondaryContainer,
+            titleContentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+            navigationIconContentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+            actionIconContentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+        ),
+    )
+}
+
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
+@Composable
+private fun Bubble(row: ChatRow.Bubble, showSender: Boolean, selected: Boolean, onClick: () -> Unit, onLongClick: () -> Unit) {
     val m = row.m
     val context = LocalContext.current
     val mine = !m.isIncoming
@@ -291,7 +360,12 @@ private fun Bubble(row: ChatRow.Bubble, showSender: Boolean) {
     val tx = if (m.isIncoming && SenderParser.parse(m.address) is Sender.Business) FinanceParser.parse(m.address, m.body) else null
 
     Column(
-        Modifier.fillMaxWidth().padding(top = if (row.first) 6.dp else 2.dp),
+        Modifier
+            .fillMaxWidth()
+            .clip(MaterialTheme.shapes.small)
+            .background(if (selected) colors.primary.copy(alpha = 0.14f) else androidx.compose.ui.graphics.Color.Transparent)
+            .combinedClickable(onClick = onClick, onLongClick = onLongClick, onLongClickLabel = "Select message")
+            .padding(top = if (row.first) 6.dp else 2.dp),
         horizontalAlignment = if (mine) Alignment.End else Alignment.Start,
     ) {
         if (showSender && m.isIncoming && row.first && m.address.isNotBlank()) {

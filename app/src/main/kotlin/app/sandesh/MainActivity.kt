@@ -88,7 +88,7 @@ class MainActivity : ComponentActivity() {
                     isDefault = DefaultSmsApp.isDefault(this@MainActivity)
                     // The role may have gone away and come back while we were paused, emptying
                     // the list while we had no access, so read it again on every return.
-                    if (isDefault) viewModel.reload()
+                    if (isDefault) { viewModel.reload(); viewModel.cleanUpOldOtps() }
                 }
 
                 if (!isDefault) {
@@ -113,6 +113,8 @@ class MainActivity : ComponentActivity() {
                         onOpen = { screen = Screen.Thread(it.threadId, it.address) },
                         onCompose = { screen = Screen.New() },
                         bottomBar = nav,
+                        onDeleteThreads = viewModel::deleteThreads,
+                        onMarkRead = viewModel::markRead,
                     )
                     Screen.Finance -> FinanceScreen(
                         onOpenThread = { id, address -> screen = Screen.Thread(id, address) },
@@ -135,6 +137,7 @@ class MainActivity : ComponentActivity() {
                             onBack = { viewModel.close(); screen = Screen.Inbox },
                             onSend = { text, sub, image -> viewModel.send(s.address, text, sub, image) },
                             onDelete = { viewModel.delete(s.threadId); viewModel.close(); screen = Screen.Inbox },
+                            onDeleteMessages = viewModel::deleteMessages,
                             onBlock = { viewModel.block(s.address, s.threadId); viewModel.close(); screen = Screen.Inbox },
                         )
                     }

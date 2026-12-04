@@ -65,6 +65,14 @@ class ScreenshotTest {
         ConversationListScreen(SampleData.conversations, null, {}, {}, {}, nav)
     }
 
+    @Test fun inboxSelecting() = shot("inbox-selecting") {
+        ConversationListScreen(SampleData.conversations, null, {}, {}, {}, nav, initialSelection = setOf(2L, 5L))
+    }
+
+    @Test fun conversationSelecting() = shot("conversation-selecting") {
+        ConversationScreen("+919876543210", SampleData.messages, "", {}, { _, _, _ -> }, {}, {}, initialSelection = setOf("s4", "s5"))
+    }
+
     @Test fun settings() = shot("settings") {
         SettingsScreen(Prefs.inMemory(), true, listOf(Sim(1, "SIM 1 · Jio"), Sim(2, "SIM 2 · Airtel")), "0.2.0") {
             HomeNavigationBar(Screen.Settings) {}

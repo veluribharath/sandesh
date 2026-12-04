@@ -117,6 +117,25 @@ class InboxViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    fun deleteThreads(ids: Collection<Long>) {
+        viewModelScope.launch(Dispatchers.IO) { ids.forEach { store.deleteThread(it) } }
+    }
+
+    fun deleteMessages(messages: Collection<Message>) {
+        viewModelScope.launch(Dispatchers.IO) {
+            store.deleteMessages(messages)
+            openThread?.let { _messages.value = store.messages(it) }
+        }
+    }
+
+    fun markRead(ids: Collection<Long>) {
+        viewModelScope.launch(Dispatchers.IO) { ids.forEach { store.markThreadRead(it) } }
+    }
+
+    fun cleanUpOldOtps() {
+        viewModelScope.launch(Dispatchers.IO) { app.sandesh.data.OtpCleanupTask.run(getApplication()) }
+    }
+
     fun delete(threadId: Long) {
         viewModelScope.launch(Dispatchers.IO) { store.deleteThread(threadId) }
     }
