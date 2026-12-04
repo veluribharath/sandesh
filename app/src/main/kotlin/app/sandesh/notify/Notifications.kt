@@ -45,7 +45,11 @@ object Notifications {
         }
     }
 
-    fun showIncoming(context: Context, address: String, body: String, threadId: Long, group: Boolean = false) {
+    /**
+     * [chatAddress] is the whole conversation (every member of a group), which is what
+     * "Move to category" saved; it's just the sender for one-to-one chats.
+     */
+    fun showIncoming(context: Context, address: String, body: String, threadId: Long, group: Boolean = false, chatAddress: String = address) {
         if (Build.VERSION.SDK_INT >= 33 &&
             ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS)
             != PackageManager.PERMISSION_GRANTED
@@ -53,7 +57,7 @@ object Notifications {
         createChannels(context)
 
         // The tab the user moved this sender to wins, so its channel (and sound) follows.
-        val category = app.sandesh.data.SavedOverrides.get(context).classify(address, body)
+        val category = app.sandesh.data.SavedOverrides.get(context).classify(chatAddress, body)
         val prefs = app.sandesh.settings.Prefs.get(context)
         val mode = prefs.notifyMode(category)
         if (mode == app.sandesh.settings.NotifyMode.OFF) return
