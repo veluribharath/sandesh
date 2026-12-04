@@ -25,7 +25,9 @@ object FinanceParser {
     private val debitWords = Regex("""\b(debited|spent|paid|withdrawn|sent|deducted|purchase|txn of|debit)\b""", RegexOption.IGNORE_CASE)
     private val creditWords = Regex("""\b(credited|received|deposited|refunded|refund|credit)\b""", RegexOption.IGNORE_CASE)
     private val notATransaction = Regex(
-        """\b(otp|will be debited|will be credited|is due|due on|due date|requested|request|collect|pre-?approved|loan offer|eligible|apply|minimum amount|bill generated|statement)\b""",
+        // "has requested Rs 300" / "collect request" are UPI asks, not money moved. A bare
+        // "request" is fine: alerts often say "if you did not request this transaction".
+        """\b(otp|will be debited|will be credited|is due|due on|due date|has requested|is requesting|requested (?:rs|inr|₹)|collect request|payment request|money request|pre-?approved|loan offer|eligible|apply|minimum amount|bill generated|statement)\b""",
         RegexOption.IGNORE_CASE,
     )
     private val account = Regex(

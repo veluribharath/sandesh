@@ -50,10 +50,17 @@ class FinanceParserTest {
         assertEquals(8450.0, t.balance)
     }
 
+    @Test fun fraudWarningTextDoesNotHideTransaction() {
+        val t = assertNotNull(parse("AD-HDFCBK-S", "Rs.750.00 debited from A/c XX1234 to VPA zomato@hdfc. If you did not request this transaction, call 18002586161"))
+        assertEquals(750.0, t.amount)
+        assertEquals(Direction.DEBIT, t.direction)
+    }
+
     @Test fun ignoresOtpsRemindersAndOffers() {
         assertNull(parse("AD-HDFCBK-S", "OTP 123456 for txn of Rs 999 at FLIPKART. Do not share."))
         assertNull(parse("AD-HDFCBK-S", "Your credit card bill of Rs 5,400 is due on 10-12-26."))
         assertNull(parse("AX-BAJAJF-S", "You are eligible for a pre-approved loan of Rs 5,00,000. Apply now"))
         assertNull(parse("AD-PHONPE-S", "ramesh has requested Rs 300 from you on PhonePe"))
+        assertNull(parse("AD-PAYTMB-S", "You have a UPI collect request of Rs 150 from shop@paytm. Approve in app."))
     }
 }
