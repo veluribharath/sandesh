@@ -20,6 +20,14 @@ jobs:
       - name: Unit tests (sorting and OTP rules)
         run: ./gradlew :core:test
 
+      - name: Screenshots of every screen (light and dark)
+        run: ./gradlew :app:testDebugUnitTest -Proborazzi.test.record=true
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: sandesh-screenshots
+          path: app/build/outputs/roborazzi/
+
       - name: Build debug APK
         run: ./gradlew :app:assembleDebug
 

@@ -37,6 +37,8 @@ object Notifications {
 
     fun idFor(threadId: Long) = threadId.toInt()
 
+    fun channelId(c: Category): String = channels.getValue(c).first
+
     fun createChannels(context: Context) {
         val nm = context.getSystemService(NotificationManager::class.java)
         channels.values.forEach { (id, name, importance) ->
@@ -74,7 +76,9 @@ object Notifications {
             .setAutoCancel(true)
 
         if (otp != null) {
-            builder.addAction(0, "Copy $otp", copyIntent(context, otp, id))
+            if (app.sandesh.settings.Prefs.get(context).otpCopyInNotification) {
+                builder.addAction(0, "Copy $otp", copyIntent(context, otp, id))
+            }
             builder.setTimeoutAfter(10 * 60 * 1000L) // OTPs expire; tidy up after 10 minutes
         }
         // Quick reply only for one-to-one chats; group replies are sent from the app.

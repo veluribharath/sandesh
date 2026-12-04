@@ -1,0 +1,28 @@
+package app.sandesh.ui
+
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import app.sandesh.R
+import app.sandesh.Screen
+
+/** Messages, Finance and Settings: big, labelled buttons along the bottom. */
+@Composable
+fun HomeNavigationBar(current: Screen, onSelect: (Screen) -> Unit) {
+    NavigationBar {
+        listOf(
+            Triple(Screen.Inbox, "Messages", R.drawable.sym_chat to R.drawable.sym_chat_fill),
+            Triple(Screen.Finance, "Finance", R.drawable.sym_currency_rupee to R.drawable.sym_currency_rupee),
+            Triple(Screen.Settings, "Settings", R.drawable.sym_settings to R.drawable.sym_settings_fill),
+        ).forEach { (screen, label, icons) ->
+            val selected = current == screen
+            NavigationBarItem(
+                selected = selected,
+                onClick = { onSelect(screen) },
+                icon = { Sym(if (selected) icons.second else icons.first, null) },
+                label = { Text(label) },
+            )
+        }
+    }
+}

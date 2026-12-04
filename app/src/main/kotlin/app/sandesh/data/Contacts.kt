@@ -7,6 +7,7 @@ import android.net.Uri
 import android.provider.ContactsContract
 import androidx.core.content.ContextCompat
 import app.sandesh.core.Sender
+import app.sandesh.core.SenderNames
 import app.sandesh.core.SenderParser
 import java.util.concurrent.ConcurrentHashMap
 
@@ -17,7 +18,7 @@ object Contacts {
     fun displayName(context: Context, address: String): String {
         cache[address]?.let { return it }
         val name = when (val s = SenderParser.parse(address)) {
-            is Sender.Business -> s.entity
+            is Sender.Business -> SenderNames.friendly(s.entity)
             is Sender.Person -> lookup(context, address) ?: address
             is Sender.Unknown -> address
         }
@@ -26,6 +27,9 @@ object Contacts {
     }
 
     fun clearCache() = cache.clear()
+
+    /** Fixed names, for screenshot tests that have no contacts database. */
+    fun preload(names: Map<String, String>) = cache.putAll(names)
 
     private fun lookup(context: Context, number: String): String? {
         if (ContextCompat.checkSelfPermission(context, Manifest.permission.READ_CONTACTS)

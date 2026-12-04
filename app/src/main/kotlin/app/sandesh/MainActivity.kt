@@ -30,6 +30,12 @@ import app.sandesh.ui.InboxViewModel
 import app.sandesh.ui.NewMessageScreen
 import app.sandesh.ui.SandeshTheme
 import app.sandesh.ui.SetupScreen
+import app.sandesh.ui.SettingsScreen
+import app.sandesh.ui.HomeNavigationBar
+import app.sandesh.ui.activeSims
+import app.sandesh.settings.Prefs
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -40,6 +46,7 @@ sealed interface Screen {
     data class Thread(val threadId: Long, val address: String, val draft: String = "") : Screen
     data class New(val draft: String = "") : Screen
     data object Finance : Screen
+    data object Settings : Screen
 }
 
 class MainActivity : ComponentActivity() {
@@ -90,6 +97,8 @@ class MainActivity : ComponentActivity() {
                 val searchHits by viewModel.searchHits.collectAsState()
 
                 BackHandler(enabled = screen != Screen.Inbox) { screen = Screen.Inbox }
+                val prefs = Prefs.get(this@MainActivity)
+                val nav: @Composable () -> Unit = { HomeNavigationBar(screen) { screen = it } }
 
                 when (val s = screen) {
                     Screen.Inbox -> ConversationListScreen(
@@ -98,11 +107,19 @@ class MainActivity : ComponentActivity() {
                         onSearch = viewModel::search,
                         onOpen = { screen = Screen.Thread(it.threadId, it.address) },
                         onCompose = { screen = Screen.New() },
-                        onFinance = { screen = Screen.Finance },
+                        bottomBar = nav,
                     )
                     Screen.Finance -> FinanceScreen(
-                        onBack = { screen = Screen.Inbox },
                         onOpenThread = { id, address -> screen = Screen.Thread(id, address) },
+                        showBalances = prefs.showBalances,
+                        bottomBar = nav,
+                    )
+                    Screen.Settings -> SettingsScreen(
+                        prefs = prefs,
+                        isDefaultSmsApp = isDefault,
+                        sims = remember { activeSims(this@MainActivity) },
+                        versionName = BuildConfig.VERSION_NAME,
+                        bottomBar = nav,
                     )
                     is Screen.Thread -> {
                         LaunchedEffect(s.threadId) { viewModel.open(s.threadId) }

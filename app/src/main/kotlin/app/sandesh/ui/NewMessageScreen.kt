@@ -28,6 +28,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.width
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.MaterialTheme
 
 /** Pick a recipient (type a number or choose a contact) and write the first message. */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -39,7 +45,7 @@ fun NewMessageScreen(
 ) {
     val context = LocalContext.current
     val sims = remember { activeSims(context) }
-    var sim by remember { mutableStateOf(sims.firstOrNull()) }
+    var sim by remember { mutableStateOf(sims.firstOrNull { it.subId == app.sandesh.settings.Prefs.get(context).defaultSim } ?: sims.firstOrNull()) }
     var to by rememberSaveable { mutableStateOf("") }
     var text by rememberSaveable { mutableStateOf(initialText) }
     var image by remember { mutableStateOf<android.net.Uri?>(null) }
@@ -64,7 +70,7 @@ fun NewMessageScreen(
             TopAppBar(
                 title = { Text("New message") },
                 navigationIcon = {
-                    IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") }
+                    IconButton(onClick = onBack) { Sym(app.sandesh.R.drawable.sym_arrow_back, "Back") }
                 },
             )
         },
@@ -89,11 +95,19 @@ fun NewMessageScreen(
                 supportingText = { Text("Add several numbers or contacts for a group message") },
                 singleLine = true,
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
-                trailingIcon = {
-                    IconButton(onClick = { pickContact.launch(null) }) { Icon(Icons.Default.Person, "Choose contact") }
-                },
+                leadingIcon = { Sym(app.sandesh.R.drawable.sym_person, null) },
+                shape = MaterialTheme.shapes.large,
                 modifier = Modifier.fillMaxWidth(),
             )
+            Spacer(Modifier.height(8.dp))
+            FilledTonalButton(
+                onClick = { pickContact.launch(null) },
+                modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp),
+            ) {
+                Sym(app.sandesh.R.drawable.sym_group, null)
+                Spacer(Modifier.width(12.dp))
+                Text("Choose from contacts", style = MaterialTheme.typography.titleMedium)
+            }
         }
     }
 }
