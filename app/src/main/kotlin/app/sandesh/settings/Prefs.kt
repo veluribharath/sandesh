@@ -49,6 +49,9 @@ class Prefs private constructor(private val sp: SharedPreferences?) {
         private set
     var otpCleanup by mutableStateOf(enumOf(sp?.getString(OTP_CLEANUP, null), OtpCleanup.NEVER))
         private set
+    /** Move likely scam texts to the Spam folder, silently. */
+    var hideSpam by mutableStateOf(sp?.getBoolean(HIDE_SPAM, true) ?: true)
+        private set
     var billReminder by mutableStateOf(enumOf(sp?.getString(BILL_REMINDER, null), BillReminder.THREE))
         private set
     private val notifyModes = Category.entries.associateWith { c ->
@@ -62,6 +65,7 @@ class Prefs private constructor(private val sp: SharedPreferences?) {
     fun updateHideOnLockScreen(v: Boolean) { hideOnLockScreen = v; sp?.edit()?.putBoolean(LOCK, v)?.apply() }
     fun updateOtpCleanup(v: OtpCleanup) { otpCleanup = v; sp?.edit()?.putString(OTP_CLEANUP, v.name)?.apply() }
 
+    fun updateHideSpam(v: Boolean) { hideSpam = v; sp?.edit()?.putBoolean(HIDE_SPAM, v)?.apply() }
     fun updateBillReminder(v: BillReminder) { billReminder = v; sp?.edit()?.putString(BILL_REMINDER, v.name)?.apply() }
     fun updateThemeMode(v: ThemeMode) { themeMode = v; sp?.edit()?.putString(THEME, v.name)?.apply() }
     fun updateTextSize(v: TextSize) { textSize = v; sp?.edit()?.putString(TEXT_SIZE, v.name)?.apply() }
@@ -81,6 +85,7 @@ class Prefs private constructor(private val sp: SharedPreferences?) {
         private const val OTP_CLEANUP = "otp_cleanup"
         private const val NOTIFY = "notify_"
         private const val BILL_REMINDER = "bill_reminder"
+        private const val HIDE_SPAM = "hide_spam"
 
         @Volatile private var instance: Prefs? = null
 

@@ -41,7 +41,10 @@ data class Conversation(
     val category: Category,
     /** True when the user picked this chat's tab with "Move to category". */
     val overridden: Boolean = false,
+    /** Why this chat is in the Spam folder, or null when it isn't. */
+    val spamReason: String? = null,
 ) {
+    val isSpam get() = spamReason != null
     val recipients get() = address.split(", ").filter { it.isNotBlank() }
     val isGroup get() = recipients.size > 1
 }
@@ -69,6 +72,7 @@ class MessageStore(private val context: Context) {
 
     private val mms = MmsStore(context)
     private val overrides = SavedOverrides.get(context)
+    private val spam = SpamFilter.get(context)
 
     /** Newest message of each conversation (SMS or MMS), sorted newest first. */
     fun conversations(scanLimit: Int = 8000): List<Conversation> {
@@ -98,6 +102,8 @@ class MessageStore(private val context: Context) {
                 // unless the user moved this sender to a tab of their choice.
                 category = overrides.classify(address, m.body),
                 overridden = overrides.forAddress(address) != null,
+                // Only what the sender wrote counts: a chat where the newest message is ours isn't spam.
+                spamReason = if (m.isIncoming) spam.verdict(address, m.body)?.reason else null,
             )
         }
     }

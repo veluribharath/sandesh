@@ -67,6 +67,7 @@ fun SettingsScreen(
     sims: List<Sim>,
     versionName: String,
     bottomBar: @Composable () -> Unit = {},
+    onOpenSpam: () -> Unit = {},
 ) {
     val context = LocalContext.current
     val scroll = TopAppBarDefaults.exitUntilCollapsedScrollBehavior(rememberTopAppBarState())
@@ -151,6 +152,12 @@ fun SettingsScreen(
                         Spacer(Modifier.size(12.dp))
                         Segments(OtpCleanup.entries, prefs.otpCleanup, { it.label }, prefs::updateOtpCleanup)
                     }
+                    SwitchRow(
+                        R.drawable.sym_report, "Move likely scams to Spam",
+                        "Fake KYC, electricity, prize and job texts from unknown numbers arrive silently in Spam. Nothing is deleted.",
+                        prefs.hideSpam, prefs::updateHideSpam,
+                    )
+                    LinkRow(R.drawable.sym_report, "Spam", "See what was moved, or put it back", onOpenSpam)
                     LinkRow(R.drawable.sym_block, "Blocked numbers", "Review or unblock numbers") {
                         Blocking.manageIntent(context)?.let { context.startSafely(it) }
                     }

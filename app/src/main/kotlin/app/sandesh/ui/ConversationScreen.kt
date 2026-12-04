@@ -95,6 +95,7 @@ fun ConversationScreen(
     onBlock: () -> Unit,
     onDeleteMessages: (List<Message>) -> Unit = {},
     initialSelection: Set<String> = emptySet(),
+    onReportSpam: () -> Unit = {},
 ) {
     val context = LocalContext.current
     val sims = remember { activeSims(context) }
@@ -173,6 +174,11 @@ fun ConversationScreen(
                                 text = { Text("Block") },
                                 leadingIcon = { Sym(R.drawable.sym_block, null) },
                                 onClick = { menu = false; confirmBlock = true },
+                            )
+                            if (!isGroup && !Contacts.isSaved(context, address)) DropdownMenuItem(
+                                text = { Text("Report spam") },
+                                leadingIcon = { Sym(R.drawable.sym_report, null) },
+                                onClick = { menu = false; onReportSpam() },
                             )
                             DropdownMenuItem(
                                 text = { Text("Delete conversation") },

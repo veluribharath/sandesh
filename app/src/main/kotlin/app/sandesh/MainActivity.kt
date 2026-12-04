@@ -32,6 +32,7 @@ import app.sandesh.ui.NewMessageScreen
 import app.sandesh.ui.SandeshTheme
 import app.sandesh.ui.SetupScreen
 import app.sandesh.ui.SettingsScreen
+import app.sandesh.ui.SpamScreen
 import app.sandesh.ui.HomeNavigationBar
 import app.sandesh.ui.activeSims
 import app.sandesh.settings.Prefs
@@ -48,6 +49,7 @@ sealed interface Screen {
     data class New(val draft: String = "") : Screen
     data object Finance : Screen
     data object Settings : Screen
+    data object Spam : Screen
 }
 
 // FragmentActivity (a ComponentActivity) so the fingerprint / PIN prompt can attach to it.
@@ -108,6 +110,8 @@ class MainActivity : FragmentActivity() {
 
                 BackHandler(enabled = screen != Screen.Inbox) { screen = Screen.Inbox }
                 val prefs = Prefs.get(this@MainActivity)
+                // Turning scam filtering on or off re-sorts the inbox right away.
+                LaunchedEffect(prefs.hideSpam) { viewModel.reload() }
                 val nav: @Composable () -> Unit = { HomeNavigationBar(screen) { screen = it } }
 
                 when (val s = screen) {
@@ -122,6 +126,14 @@ class MainActivity : FragmentActivity() {
                         onMarkRead = viewModel::markRead,
                         onMoveToCategory = viewModel::moveToCategory,
                         onUndoMove = viewModel::undoMove,
+                        onOpenSpam = { screen = Screen.Spam },
+                    )
+                    Screen.Spam -> SpamScreen(
+                        chats = conversations.orEmpty().filter { it.isSpam },
+                        onBack = { screen = Screen.Inbox },
+                        onOpen = { screen = Screen.Thread(it.threadId, it.address) },
+                        onNotSpam = { viewModel.markNotSpam(listOf(it.address)) },
+                        onDeleteAll = viewModel::deleteThreads,
                     )
                     Screen.Finance -> FinanceScreen(
                         onOpenThread = { id, address -> screen = Screen.Thread(id, address) },
@@ -134,6 +146,7 @@ class MainActivity : FragmentActivity() {
                         sims = remember { activeSims(this@MainActivity) },
                         versionName = BuildConfig.VERSION_NAME,
                         bottomBar = nav,
+                        onOpenSpam = { screen = Screen.Spam },
                     )
                     is Screen.Thread -> {
                         LaunchedEffect(s.threadId) { viewModel.open(s.threadId) }
@@ -146,6 +159,7 @@ class MainActivity : FragmentActivity() {
                             onDelete = { viewModel.delete(s.threadId); viewModel.close(); screen = Screen.Inbox },
                             onDeleteMessages = viewModel::deleteMessages,
                             onBlock = { viewModel.block(s.address, s.threadId); viewModel.close(); screen = Screen.Inbox },
+                            onReportSpam = { viewModel.reportSpam(listOf(s.address)); viewModel.close(); screen = Screen.Inbox },
                         )
                     }
                     is Screen.New -> NewMessageScreen(

@@ -56,6 +56,9 @@ object Notifications {
         ) return
         createChannels(context)
 
+        // Likely scams go to the Spam folder without a sound or a notification.
+        if (!group && app.sandesh.data.SpamFilter.get(context).verdict(chatAddress, body) != null) return
+
         // The tab the user moved this sender to wins, so its channel (and sound) follows.
         val category = app.sandesh.data.SavedOverrides.get(context).classify(chatAddress, body)
         val prefs = app.sandesh.settings.Prefs.get(context)

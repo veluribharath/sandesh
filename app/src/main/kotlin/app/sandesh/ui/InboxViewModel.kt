@@ -153,6 +153,15 @@ class InboxViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    /** Puts these senders back in the inbox and never flags them again. */
+    fun markNotSpam(addresses: Collection<String>) {
+        viewModelScope.launch(Dispatchers.IO) { app.sandesh.data.SpamFilter.get(getApplication()).markNotSpam(addresses); reload() }
+    }
+
+    fun reportSpam(addresses: Collection<String>) {
+        viewModelScope.launch(Dispatchers.IO) { app.sandesh.data.SpamFilter.get(getApplication()).report(addresses); reload() }
+    }
+
     fun cleanUpOldOtps() {
         viewModelScope.launch(Dispatchers.IO) { app.sandesh.data.OtpCleanupTask.run(getApplication()) }
     }

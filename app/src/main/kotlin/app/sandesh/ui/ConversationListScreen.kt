@@ -88,6 +88,7 @@ fun ConversationListScreen(
     onMoveToCategory: (List<Conversation>, Category?) -> Unit = { _, _ -> },
     onUndoMove: () -> Unit = {},
     initialPicker: Boolean = false,
+    onOpenSpam: () -> Unit = {},
 ) {
     val context = LocalContext.current
     var searching by rememberSaveable { mutableStateOf(false) }
@@ -105,10 +106,13 @@ fun ConversationListScreen(
     val toggle: (Conversation) -> Unit = { c -> selected = if (c.threadId in selected) selected - c.threadId else selected + c.threadId }
     val open: (Conversation) -> Unit = { c -> if (selecting) toggle(c) else onOpen(c) }
 
-    val unreadByTab = remember(conversations) {
-        conversations.orEmpty().filter { it.unread > 0 }.groupingBy { it.category }.eachCount()
+    // Likely scams stay out of the tabs; they wait in the Spam folder.
+    val inbox = remember(conversations) { conversations.orEmpty().filterNot { it.isSpam } }
+    val spamCount = remember(conversations) { conversations.orEmpty().count { it.isSpam } }
+    val unreadByTab = remember(inbox) {
+        inbox.filter { it.unread > 0 }.groupingBy { it.category }.eachCount()
     }
-    val byTab = remember(conversations) { conversations.orEmpty().groupBy { it.category } }
+    val byTab = remember(inbox) { inbox.groupBy { it.category } }
     val searchResults = remember(conversations, query, searchHits) {
         if (query.isBlank()) emptyList()
         else conversations.orEmpty().filter {
@@ -141,6 +145,8 @@ fun ConversationListScreen(
                         selected = tab,
                         unread = unreadByTab,
                         onSelect = { scope.launch { pager.animateScrollToPage(it.ordinal) } },
+                        spamCount = spamCount,
+                        onOpenSpam = onOpenSpam,
                     )
                 }
             }
@@ -280,7 +286,13 @@ private fun SandeshMark() {
 }
 
 @Composable
-private fun CategoryChips(selected: Category, unread: Map<Category, Int>, onSelect: (Category) -> Unit) {
+private fun CategoryChips(
+    selected: Category,
+    unread: Map<Category, Int>,
+    onSelect: (Category) -> Unit,
+    spamCount: Int = 0,
+    onOpenSpam: () -> Unit = {},
+) {
     val rowState = rememberLazyListState()
     LaunchedEffect(selected) { rowState.animateScrollToItem(maxOf(0, selected.ordinal - 1)) }
     LazyRow(
@@ -314,6 +326,22 @@ private fun CategoryChips(selected: Category, unread: Map<Category, Int>, onSele
                     Spacer(Modifier.width(8.dp))
                     CountBadge(count)
                 }
+            }
+        }
+        if (spamCount > 0) item {
+            Row(
+                Modifier
+                    .heightIn(min = 44.dp)
+                    .clip(CircleShape)
+                    .border(1.dp, MaterialTheme.colorScheme.outlineVariant, CircleShape)
+                    .clickable(role = Role.Button, onClick = onOpenSpam)
+                    .semantics { contentDescription = "Spam, $spamCount chats" }
+                    .padding(horizontal = 14.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Sym(R.drawable.sym_report, null, Modifier.size(20.dp), MaterialTheme.colorScheme.error)
+                Spacer(Modifier.width(8.dp))
+                Text("Spam $spamCount", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
     }
