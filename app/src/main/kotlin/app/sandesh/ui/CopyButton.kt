@@ -1,7 +1,5 @@
 package app.sandesh.ui
 
-import android.content.ClipData
-import android.content.ClipboardManager
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -22,6 +20,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import app.sandesh.R
+import app.sandesh.otp.copySensitive
 import kotlinx.coroutines.delay
 
 /** Copies an OTP; the button itself says "Copied" for a moment, so no toast is needed. */
@@ -32,8 +31,7 @@ fun CopyButton(code: String, modifier: Modifier = Modifier, label: String = "OTP
     LaunchedEffect(copied) { if (copied) { delay(2000); copied = false } }
     FilledTonalButton(
         onClick = {
-            context.getSystemService(ClipboardManager::class.java)
-                ?.setPrimaryClip(ClipData.newPlainText(label, code))
+            copySensitive(context, label, code)
             copied = true
         },
         modifier = modifier.heightIn(min = 48.dp),
