@@ -50,7 +50,7 @@ class MmsDownloadedReceiver : BroadcastReceiver() {
                 if (uri != null) {
                     val threadId = Telephony.Threads.getOrCreateThreadId(context, others)
                     val text = pdu.text.ifBlank { if (pdu.attachments.isNotEmpty()) "📷 Photo" else "MMS" }
-                    Notifications.showIncoming(context, from, text, threadId, group = others.size > 1)
+                    Notifications.showIncoming(context, from, text, threadId, group = others.size > 1, chatAddress = others.joinToString(", "))
                 }
             } finally {
                 file.delete()
