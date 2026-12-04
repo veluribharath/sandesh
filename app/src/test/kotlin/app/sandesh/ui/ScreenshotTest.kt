@@ -113,7 +113,11 @@ class ScreenshotTest {
 
     @Test fun financeAccountDetail() = shot("finance-account-detail") {
         FinanceContent("December 2026", false, SampleData.finance, {}, {}, { _, _ -> }, showBalances = true,
-            accounts = SampleData.accounts, accountItems = SampleData.finance, initialView = FinanceView.ACCOUNTS,
+            accounts = SampleData.accounts, accountMessages = { SampleData.hdfcMessages }, initialView = FinanceView.ACCOUNTS,
             initialAccount = SampleData.accounts.first().key, bottomBar = { HomeNavigationBar(Screen.Finance) {} })
+    }
+
+    @Test fun financeAccountMessageOpen() = shot("finance-account-message") {
+        AccountDetail(SampleData.accounts.first(), SampleData.hdfcMessages, false, {}, {}, { _, _ -> }, initiallyExpanded = 101)
     }
 }

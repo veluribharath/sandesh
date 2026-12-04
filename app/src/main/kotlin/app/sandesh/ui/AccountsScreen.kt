@@ -30,20 +30,25 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.remember
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.sandesh.R
 import app.sandesh.core.AccountKind
 import app.sandesh.data.AccountSummary
-import app.sandesh.data.FinanceItem
-import app.sandesh.data.belongsTo
+import app.sandesh.core.Direction
+import app.sandesh.core.SpendCategorizer
+import app.sandesh.data.AccountMessage
 
 private const val HIDDEN = "• • • • •"
 private const val RECENT_MS = 2 * 86_400_000L
@@ -216,13 +221,14 @@ private fun IconCircle(@DrawableRes icon: Int, size: androidx.compose.ui.unit.Dp
 @Composable
 fun AccountDetail(
     account: AccountSummary,
-    allItems: List<FinanceItem>?,
+    messages: List<AccountMessage>?,
     reveal: Boolean,
     onToggleReveal: () -> Unit,
     onBack: () -> Unit,
     onOpenThread: (threadId: Long, address: String) -> Unit,
+    initiallyExpanded: Long? = null,
 ) {
-    val items = remember(allItems, account.key) { allItems?.filter { it.belongsTo(account) } }
+    var expanded by rememberSaveable { mutableStateOf(initiallyExpanded) }
     val f = account.figure()
     Scaffold(
         topBar = {
@@ -272,17 +278,157 @@ fun AccountDetail(
                 }
             }
             when {
-                items == null -> item { Box(Modifier.fillMaxWidth().padding(32.dp)) { CircularProgressIndicator(Modifier.align(Alignment.Center)) } }
-                items.isEmpty() -> item {
+                messages == null -> item { Box(Modifier.fillMaxWidth().padding(32.dp)) { CircularProgressIndicator(Modifier.align(Alignment.Center)) } }
+                messages.isEmpty() -> item {
                     Text(
-                        "No payments or credits for this account in the last year.",
+                        "No messages about this account in the last year.",
                         style = MaterialTheme.typography.bodyLarge,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.padding(16.dp),
                     )
                 }
-                else -> transactionsByDay(items, onOpenThread)
+                else -> {
+                    item {
+                        Text(
+                            "${messages.size} ${if (messages.size == 1) "message" else "messages"} in the last year. Tap one to read it in full.",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(start = 8.dp, top = 4.dp),
+                        )
+                    }
+                    messages.groupBy { dayLabel(it.message.date) }.forEach { (day, dayItems) ->
+                        item(key = "h$day") {
+                            Text(
+                                day,
+                                style = MaterialTheme.typography.titleSmall,
+                                color = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.padding(start = 8.dp, top = 8.dp),
+                            )
+                        }
+                        item(key = "d$day") {
+                            Card {
+                                dayItems.forEachIndexed { i, m ->
+                                    if (i > 0) HorizontalDivider(Modifier.padding(start = 76.dp), color = MaterialTheme.colorScheme.surface)
+                                    AccountMessageRow(
+                                        m, reveal, expanded == m.message.id,
+                                        onToggle = { expanded = if (expanded == m.message.id) null else m.message.id },
+                                        onOpenThread = { onOpenThread(m.message.threadId, m.message.address) },
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
             }
         }
+    }
+}
+
+/** Hides the balance figures inside an SMS preview while balances are hidden. */
+private val balanceFigure = Regex(
+    """((?:avl\.?\s*bal(?:ance)?|available\s+(?:bal(?:ance)?|limit)|avbl\.?\s*bal|\bbal(?:ance)?|limit|outstanding|due)\s*(?:is|:|-|of)?\s*(?:rs\.?|inr|₹)?\s*)\d[\d,]*(?:\.\d{1,2})?""",
+    RegexOption.IGNORE_CASE,
+)
+private val balanceWord = Regex("""\b(?:bal(?:ance)?|limit|outstanding|due)\b""", RegexOption.IGNORE_CASE)
+private val rupees = Regex("""((?:rs\.?|inr|₹)\s*)\d[\d,]*(?:\.\d{1,2})?""", RegexOption.IGNORE_CASE)
+
+/** Masks every rupee figure from the first balance word on, so "Bal in A/c XX1234 is INR 21,070" hides too. */
+internal fun maskBalances(body: String): String {
+    val masked = body.replace(balanceFigure) { it.groupValues[1] + "••••" }
+    val at = balanceWord.find(masked)?.range?.first ?: return masked
+    return masked.substring(0, at) + masked.substring(at).replace(rupees) { it.groupValues[1] + "••••" }
+}
+
+@Composable
+private fun AccountMessageRow(
+    m: AccountMessage,
+    reveal: Boolean,
+    expanded: Boolean,
+    onToggle: () -> Unit,
+    onOpenThread: () -> Unit,
+) {
+    val extra = LocalSandeshColors.current
+    val tx = m.tx
+    val debit = tx?.direction == Direction.DEBIT
+    val transfer = tx?.direction == Direction.TRANSFER
+    Column(
+        Modifier.fillMaxWidth().clickable(onClickLabel = if (expanded) "Show less" else "Read message", onClick = onToggle)
+            .padding(horizontal = 16.dp, vertical = 12.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            when {
+                tx == null -> IconCircle(R.drawable.sym_sms)
+                debit -> CategoryIcon(SpendCategorizer.categorize(tx), 44.dp)
+                else -> Box(
+                    Modifier.size(44.dp).clip(CircleShape)
+                        .background((if (transfer) MaterialTheme.colorScheme.onSurfaceVariant else extra.moneyIn).copy(alpha = 0.15f)),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Sym(
+                        if (transfer) R.drawable.sym_swap_horiz else R.drawable.sym_arrow_downward, null, Modifier.size(24.dp),
+                        if (transfer) MaterialTheme.colorScheme.onSurfaceVariant else extra.moneyIn,
+                    )
+                }
+            }
+            Spacer(Modifier.width(16.dp))
+            Column(Modifier.weight(1f)) {
+                Text(
+                    when {
+                        tx == null -> updateTitle(m.message.body)
+                        transfer -> "Card bill payment"
+                        tx.counterparty != null -> SpendCategorizer.displayName(tx.counterparty!!)
+                        tx.mode == app.sandesh.core.Mode.ATM -> "Cash withdrawal"
+                        debit -> "Payment"
+                        else -> "Money received"
+                    },
+                    style = MaterialTheme.typography.titleMedium,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Text(
+                    shortTime(m.message.date),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            if (tx != null) {
+                Spacer(Modifier.width(8.dp))
+                Text(
+                    (when { transfer -> ""; debit -> "− "; else -> "+ " }) + tx.amount.inr(),
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = when {
+                        transfer -> MaterialTheme.colorScheme.onSurfaceVariant
+                        debit -> MaterialTheme.colorScheme.onSurface
+                        else -> extra.moneyIn
+                    },
+                )
+            }
+        }
+        Text(
+            if (expanded || reveal) m.message.body else maskBalances(m.message.body),
+            style = if (expanded) MaterialTheme.typography.bodyLarge else MaterialTheme.typography.bodyMedium,
+            color = if (expanded) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = if (expanded) Int.MAX_VALUE else 2,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.padding(start = 60.dp, top = 6.dp),
+        )
+        if (expanded) {
+            Row(Modifier.padding(start = 52.dp, top = 4.dp)) {
+                CopyButton(m.message.body, label = "SMS")
+                Spacer(Modifier.width(8.dp))
+                androidx.compose.material3.TextButton(onClick = onOpenThread) { Text("Open conversation") }
+            }
+        }
+    }
+}
+
+private fun updateTitle(body: String): String {
+    val b = body.lowercase()
+    return when {
+        "statement" in b || "total due" in b || "amt due" in b || "min due" in b || "minimum due" in b -> "Statement"
+        "limit" in b -> "Limit update"
+        "bal" in b -> "Balance update"
+        else -> "Account message"
     }
 }
