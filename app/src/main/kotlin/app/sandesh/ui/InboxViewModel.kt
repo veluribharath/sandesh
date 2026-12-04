@@ -107,8 +107,13 @@ class InboxViewModel(app: Application) : AndroidViewModel(app) {
     /** Block the sender (Android then drops their SMS and calls) and remove the conversation. */
     fun block(address: String, threadId: Long) {
         viewModelScope.launch(Dispatchers.IO) {
-            runCatching { app.sandesh.data.Blocking.block(getApplication(), address) }
-            store.deleteThread(threadId)
+            if (app.sandesh.data.Blocking.block(getApplication(), address)) {
+                store.deleteThread(threadId) // only once the block has really taken effect
+            } else {
+                kotlinx.coroutines.withContext(Dispatchers.Main) {
+                    android.widget.Toast.makeText(getApplication(), "Couldn't block this sender on this phone", android.widget.Toast.LENGTH_LONG).show()
+                }
+            }
         }
     }
 
