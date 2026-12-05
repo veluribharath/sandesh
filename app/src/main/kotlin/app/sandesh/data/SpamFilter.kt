@@ -17,6 +17,7 @@ class SpamFilter private constructor(private val context: Context, private val s
 
     /** [incoming] false (the newest message is the user's own) still honours a report, but skips detection. */
     fun verdict(address: String, body: String, incoming: Boolean = true): SpamVerdict? {
+        if (!Prefs.get(context).isOn(app.sandesh.settings.Feature.SPAM)) return null
         val key = normalize(address)
         if (key in notSpam) return null
         if (key in reported) return SpamVerdict("You reported this sender as spam")

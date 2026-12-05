@@ -94,6 +94,8 @@ fun ConversationListScreen(
     starred: List<Message> = emptyList(),
     onOpenMessage: (Message) -> Unit = {},
     initialQuery: String? = null,
+    /** Message-level search with Starred; when off, search lists matching chats as before. */
+    newSearch: Boolean = false,
 ) {
     val context = LocalContext.current
     var searching by rememberSaveable { mutableStateOf(initialQuery != null) }
@@ -119,6 +121,14 @@ fun ConversationListScreen(
         inbox.filter { it.unread > 0 }.groupingBy { it.category }.eachCount()
     }
     val byTab = remember(inbox) { inbox.groupBy { it.category } }
+    // The original search: chats with a matching name, or any message with the words.
+    val searchResults = remember(conversations, query, searchHits) {
+        if (query.isBlank()) emptyList()
+        else conversations.orEmpty().filter {
+            searchHits.orEmpty().contains(it.threadId) ||
+                it.recipients.any { r -> Contacts.displayName(context, r).contains(query, ignoreCase = true) }
+        }
+    }
     // Search finds chats by name or number, and every single message that has the words.
     val chatsByName = remember(conversations, query) {
         if (query.isBlank()) emptyList()
@@ -208,7 +218,12 @@ fun ConversationListScreen(
         Box(Modifier.fillMaxSize().padding(padding)) {
             when {
                 conversations == null -> CircularProgressIndicator(Modifier.align(Alignment.Center))
-                searching -> SearchResults(query, chatsByName, found, starred, conversations, selected, open, toggle, onOpenMessage)
+                searching && newSearch -> SearchResults(query, chatsByName, found, starred, conversations, selected, open, toggle, onOpenMessage)
+                searching -> when {
+                    query.isBlank() -> EmptyState(R.drawable.sym_search, "Search your messages", "Type a name, a number or any word from a message.")
+                    searchResults.isEmpty() -> EmptyState(R.drawable.sym_search, "No matches", "Nothing found for \u201c$query\u201d.")
+                    else -> ConversationList(searchResults, rememberLazyListState(), showCategory = true, selected, open, toggle)
+                }
                 else -> HorizontalPager(
                     pager,
                     modifier = Modifier.fillMaxSize(),

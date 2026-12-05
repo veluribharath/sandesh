@@ -57,6 +57,7 @@ import app.sandesh.settings.ThemeMode
 import app.sandesh.settings.NotifyMode
 import app.sandesh.settings.OtpCleanup
 import app.sandesh.settings.BillReminder
+import app.sandesh.settings.Feature
 import androidx.compose.material3.TextButton
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -152,12 +153,14 @@ fun SettingsScreen(
                         Spacer(Modifier.size(12.dp))
                         Segments(OtpCleanup.entries, prefs.otpCleanup, { it.label }, prefs::updateOtpCleanup)
                     }
-                    SwitchRow(
-                        R.drawable.sym_report, "Move likely scams to Spam",
-                        "Fake KYC, electricity, prize and job texts from unknown numbers arrive silently in Spam. Nothing is deleted.",
-                        prefs.hideSpam, prefs::updateHideSpam,
-                    )
-                    LinkRow(R.drawable.sym_report, "Spam", "See what was moved, or put it back", onOpenSpam)
+                    if (prefs.isOn(Feature.SPAM)) {
+                        SwitchRow(
+                            R.drawable.sym_report, "Move likely scams to Spam",
+                            "Fake KYC, electricity, prize and job texts from unknown numbers arrive silently in Spam. Nothing is deleted.",
+                            prefs.hideSpam, prefs::updateHideSpam,
+                        )
+                        LinkRow(R.drawable.sym_report, "Spam", "See what was moved, or put it back", onOpenSpam)
+                    }
                     LinkRow(R.drawable.sym_block, "Blocked numbers", "Review or unblock numbers") {
                         Blocking.manageIntent(context)?.let { context.startSafely(it) }
                     }
@@ -169,7 +172,7 @@ fun SettingsScreen(
             }
             item {
                 Section("Finance") {
-                    Column(Modifier.padding(16.dp)) {
+                    if (prefs.isOn(Feature.BILL_REMINDERS)) Column(Modifier.padding(16.dp)) {
                         Label(R.drawable.sym_notifications, "Card bill reminders")
                         Text(
                             "A reminder this many days before a credit card bill is due, and again on the day. Stops once a payment arrives.",
@@ -189,6 +192,28 @@ fun SettingsScreen(
                         "Fingerprint, face or phone PIN. Balances hide again when you leave Sandesh or after 5 minutes.",
                         prefs.balanceLock,
                     ) { on -> if (on) prefs.updateBalanceLock(true) else gate { prefs.updateBalanceLock(false) } }
+                }
+            }
+            item {
+                Section("Try new features") {
+                    Text(
+                        "These are new and still being tried out. Turn one on to use it; turning it off hides it again and loses nothing.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 16.dp),
+                    )
+                    Feature.entries.forEach { f ->
+                        val icon = when (f) {
+                            Feature.BILL_REMINDERS -> R.drawable.sym_notifications
+                            Feature.UPCOMING -> R.drawable.sym_event_upcoming
+                            Feature.SPAM -> R.drawable.sym_report
+                            Feature.STARS -> R.drawable.sym_star
+                        }
+                        SwitchRow(icon, f.title, f.detail, prefs.isOn(f)) { on ->
+                            prefs.setFeature(f, on)
+                            if (f == Feature.BILL_REMINDERS) app.sandesh.notify.BillReminders.schedule(context)
+                        }
+                    }
                 }
             }
             item { PrivacyCard() }
