@@ -24,6 +24,8 @@ class BillsTest {
     @Test fun ignoresNumbersThatAreNotDates() {
         assertNull(SmsDates.parse("Rs 1234 debited", dec4))
         assertNull(SmsDates.parse("seat 12 34", dec4))
+        assertNull(SmsDates.parse("got 2 marks, take 1 junction", dec4))
+        assertEquals(LocalDate.of(2026, 9, 5), SmsDates.parse("5 Sept 2026", dec4))
     }
 
     @Test fun relativeWords() {

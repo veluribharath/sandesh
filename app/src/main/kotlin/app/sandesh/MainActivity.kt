@@ -46,7 +46,7 @@ import kotlinx.coroutines.withContext
 /** Which screen is showing. Kept tiny on purpose: three screens don't need a navigation library. */
 sealed interface Screen {
     data object Inbox : Screen
-    data class Thread(val threadId: Long, val address: String, val draft: String = "", val focusKey: String? = null) : Screen
+    data class Thread(val threadId: Long, val address: String, val draft: String = "", val focusKey: String? = null, val back: Screen = Inbox) : Screen
     data class New(val draft: String = "") : Screen
     data object Finance : Screen
     data object Upcoming : Screen
@@ -114,7 +114,7 @@ class MainActivity : FragmentActivity() {
                 val upcoming by viewModel.upcoming.collectAsState()
                 val stars = remember { app.sandesh.data.Starred.get(this@MainActivity) }
 
-                BackHandler(enabled = screen != Screen.Inbox) { screen = Screen.Inbox }
+                BackHandler(enabled = screen != Screen.Inbox) { screen = (screen as? Screen.Thread)?.back ?: Screen.Inbox }
                 val prefs = Prefs.get(this@MainActivity)
                 // Turning scam filtering on or off re-sorts the inbox right away.
                 LaunchedEffect(prefs.hideSpam) { viewModel.reload() }
@@ -143,12 +143,12 @@ class MainActivity : FragmentActivity() {
                     Screen.Spam -> SpamScreen(
                         chats = conversations.orEmpty().filter { it.isSpam },
                         onBack = { screen = Screen.Inbox },
-                        onOpen = { screen = Screen.Thread(it.threadId, it.address) },
+                        onOpen = { screen = Screen.Thread(it.threadId, it.address, back = Screen.Spam) },
                         onNotSpam = { viewModel.markNotSpam(listOf(it.address)) },
                         onDeleteAll = viewModel::deleteThreads,
                     )
                     Screen.Finance -> FinanceScreen(
-                        onOpenThread = { id, address -> screen = Screen.Thread(id, address) },
+                        onOpenThread = { id, address -> screen = Screen.Thread(id, address, back = Screen.Finance) },
                         askBeforeShowing = prefs.balanceLock,
                         bottomBar = nav,
                     )
@@ -157,7 +157,7 @@ class MainActivity : FragmentActivity() {
                         UpcomingScreen(
                             data = upcoming,
                             showAmounts = !prefs.balanceLock || app.sandesh.security.BalanceLock.unlocked,
-                            onOpenThread = { id -> openThread(id, null, "") },
+                            onOpenThread = { id -> openThread(id, null, "", back = Screen.Upcoming) },
                             onOpenBill = { screen = Screen.Finance },
                             bottomBar = nav,
                         )
@@ -176,7 +176,7 @@ class MainActivity : FragmentActivity() {
                             address = s.address,
                             messages = messages,
                             initialText = s.draft,
-                            onBack = { viewModel.close(); screen = Screen.Inbox },
+                            onBack = { viewModel.close(); screen = s.back },
                             onSend = { text, sub, image -> viewModel.send(s.address, text, sub, image) },
                             onDelete = { viewModel.delete(s.threadId); viewModel.close(); screen = Screen.Inbox },
                             onDeleteMessages = viewModel::deleteMessages,
@@ -222,7 +222,7 @@ class MainActivity : FragmentActivity() {
         }
     }
 
-    private fun openThread(threadId: Long?, address: String?, draft: String) {
+    private fun openThread(threadId: Long?, address: String?, draft: String, back: Screen = Screen.Inbox) {
         val store = MessageStore(this)
         lifecycleScope.launch {
             val (id, addr) = withContext(Dispatchers.IO) {
@@ -231,7 +231,7 @@ class MainActivity : FragmentActivity() {
                     else -> store.threadIdFor(address!!) to address
                 }
             }
-            if (addr.isNotBlank()) screen = Screen.Thread(id, addr, draft)
+            if (addr.isNotBlank()) screen = Screen.Thread(id, addr, draft, back = back)
         }
     }
 

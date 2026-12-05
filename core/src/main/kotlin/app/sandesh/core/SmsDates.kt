@@ -27,7 +27,7 @@ object SmsDates {
             val day = m.groupValues[1].toInt()
             val monthText = m.groupValues[2]
             val month = monthText.toIntOrNull()
-                ?: months.indexOf(monthText.take(3).lowercase()).takeIf { it >= 0 }?.plus(1)
+                ?: months.indexOf(monthText.take(3).lowercase()).takeIf { it >= 0 && isMonthWord(monthText) }?.plus(1)
                 ?: continue
             // "12 34" or "5/12" with no year is too likely to be something else.
             if (monthText.toIntOrNull() != null && m.groupValues[3].isEmpty()) continue
@@ -48,7 +48,7 @@ object SmsDates {
         }
         for (m in mdy.findAll(text)) {
             val month = months.indexOf(m.groupValues[1].take(3).lowercase()).takeIf { it >= 0 }?.plus(1) ?: continue
-            if (m.groupValues[1].length > 3 && !fullMonth(m.groupValues[1])) continue
+            if (!isMonthWord(m.groupValues[1])) continue
             val day = m.groupValues[2].toInt()
             val date = m.groupValues[3].takeIf { it.isNotEmpty() }?.let { runCatching { LocalDate.of(it.toInt(), month, day) }.getOrNull() }
                 ?: yearless(month, day, near)
@@ -58,7 +58,11 @@ object SmsDates {
     }
 
     private val monthNames = listOf("january", "february", "march", "april", "may", "june", "july", "august", "september", "october", "november", "december")
-    private fun fullMonth(word: String) = monthNames.any { it.startsWith(word.lowercase()) }
+    /** "Dec", "Sept" or "December", but not "marks" or "junction". */
+    private fun isMonthWord(word: String): Boolean {
+        val w = word.lowercase()
+        return w.length >= 3 && (monthNames.any { it.startsWith(w) } || w == "sept")
+    }
 
     private fun yearless(month: Int, day: Int, near: LocalDate): LocalDate? {
         val thisYear = runCatching { LocalDate.of(near.year, month, day) }.getOrNull() ?: return null

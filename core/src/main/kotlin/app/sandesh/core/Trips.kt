@@ -145,6 +145,8 @@ object TripParser {
     }
 
     private fun parcel(sender: Sender, body: String, near: LocalDate): Trip? {
+        // A friend saying "it's shipped from Amazon" is a chat, not a parcel update.
+        if (sender is Sender.Person) return null
         val shop = (sender as? Sender.Business)?.entity?.let { e -> shops.entries.firstOrNull { e.startsWith(it.key) || e == it.key }?.value }
             ?: shopWords.find(body)?.value?.let { w -> shops.values.firstOrNull { it.equals(w, ignoreCase = true) } ?: w.replaceFirstChar(Char::uppercase) }
             ?: return null

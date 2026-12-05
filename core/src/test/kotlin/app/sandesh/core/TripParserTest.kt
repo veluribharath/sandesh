@@ -80,6 +80,7 @@ class TripParserTest {
     @Test fun notTrips() {
         assertNull(parse("JD-AMAZON-P", "Great Indian Festival! Order now and get it delivered by tomorrow. Shop now"))
         assertNull(parse("+919876543210", "Reached Hyderabad safely. Will call you in the evening."))
+        assertNull(parse("+919876543210", "Appa your Amazon order has been shipped, it will be delivered by Sunday"))
         assertNull(parse("AX-HDFCBK-S", "Rs.2,450.00 debited from A/c XX1234 to VPA amazon@apl on 04-12-26."))
         assertNull(parse("AX-AMAZON-S", "123456 is your Amazon OTP. Do not share it with anyone."))
     }
