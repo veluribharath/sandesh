@@ -54,7 +54,8 @@ object FinanceParser {
         RegexOption.IGNORE_CASE,
     )
     private val creditCardContext = Regex("""\b(credit\s*card|cc|amex|american\s+express)\b""", RegexOption.IGNORE_CASE)
-    private val spendSigns = Regex("""\b(spent|using|used|purchase|debit\s*card|at)\b""", RegexOption.IGNORE_CASE)
+    // "at SWIGGY" is a spend; "at 10:30 AM" is only a time.
+    private val spendSigns = Regex("""\b(spent|using|used|purchase|debit\s*card|at(?=\s+[a-z]))\b""", RegexOption.IGNORE_CASE)
     private val refundWords = Regex("""\b(refund|refunded|reversal|reversed|cashback)\b""", RegexOption.IGNORE_CASE)
 
     private fun isCardBillPayment(body: String): Boolean {
@@ -66,7 +67,20 @@ object FinanceParser {
     private val notATransaction = Regex(
         // "has requested Rs 300" / "collect request" are UPI asks, not money moved. A bare
         // "request" is fine: alerts often say "if you did not request this transaction".
-        """\b(otp|will be debited|will be credited|is due|due on|due date|has requested|is requesting|requested (?:rs|inr|₹)|collect request|payment request|money request|pre-?approved|loan offer|eligible|apply|minimum amount|bill generated|statement)\b""",
+        """\b(otp|will be debited|will be credited|is due|due on|due date|has requested|is requesting|requested (?:rs|inr|₹)|collect request|payment request|money request|pre-?approved|loan offer|eligible|apply)\b""",
+        RegexOption.IGNORE_CASE,
+    )
+    // Statement and bill notices quote amounts that haven't moved. A payment confirmation
+    // may still mention them ("payment of Rs 5,000 received towards your card statement").
+    private val billNotice = Regex("""\b(minimum amount|min\.? amt|bill generated|statement)\b""", RegexOption.IGNORE_CASE)
+    // Money that never moved: "Transaction of Rs 499 at SWIGGY failed".
+    private val failedWords = Regex(
+        """\b(failed|failure|declined|unsuccessful|not successful|rejected|cancell?ed|insufficient|could not be (?:processed|completed)|was not (?:processed|completed))\b""",
+        RegexOption.IGNORE_CASE,
+    )
+    // ...unless the SMS reports the money coming back: "Rs 499 for the failed txn has been refunded".
+    private val moneyBack = Regex(
+        """(?<!will be\s)(?<!to be\s)\b(refunded|reversed|credited)\b""",
         RegexOption.IGNORE_CASE,
     )
     private val account = Regex(
@@ -86,6 +100,9 @@ object FinanceParser {
 
     fun parse(address: String, body: String): Transaction? {
         if (notATransaction.containsMatchIn(body)) return null
+        if (billNotice.containsMatchIn(body) && !paymentReceived.containsMatchIn(body)) return null
+        val failed = failedWords.containsMatchIn(body)
+        if (failed && !moneyBack.containsMatchIn(body)) return null
         // The transaction amount: a Rs/INR figure that isn't the balance, else "debited by 349.00".
         // (Checking the balance first matters when only the balance carries a currency sign.)
         val balances = balance.findAll(body).toList()
@@ -102,7 +119,14 @@ object FinanceParser {
             // "debited from your a/c ... and credited to X" is a debit: the first verb wins.
             debit.range.first < credit.range.first -> Direction.DEBIT
             else -> Direction.CREDIT
-        }.let { d -> if (isCardBillPayment(body)) Direction.TRANSFER else d }
+        }.let { d ->
+            when {
+                isCardBillPayment(body) -> Direction.TRANSFER
+                // A failed payment's refund: money back in, whatever verb came first.
+                failed -> Direction.CREDIT
+                else -> d
+            }
+        }
 
         val lower = body.lowercase()
         val mode = when {

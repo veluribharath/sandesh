@@ -48,6 +48,11 @@ class AccountMessagesTest {
             "Available Bal in HDFC Bank A/c XX1234 as on 01-12-26 is INR ••••.",
             maskBalances("Available Bal in HDFC Bank A/c XX1234 as on 01-12-26 is INR 21,070.55."),
         )
+        // No currency sign at all: the figure still hides, the date and account ending don't.
+        assertEquals(
+            "Available Bal in A/c XX1234 as on 01-12-26 is ••••",
+            maskBalances("Available Bal in A/c XX1234 as on 01-12-26 is 21,070.55"),
+        )
     }
 
     @Test fun cardBillPaymentStaysWithBank() {

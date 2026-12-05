@@ -33,6 +33,13 @@ class AccountParserTest {
         assertEquals("15-12-26", a.dueDate)
     }
 
+    @Test fun telecomPlanBalancesAreNotWallets() {
+        assertNull(AccountParser.parse("VM-AIRTEL-S", "Your data bal is 1.5 GB, valid till 10-12-26. Recharge now."))
+        assertNull(AccountParser.parse("VM-AIRTEL-S", "Talktime balance 25. Validity 28 days."))
+        val money = AccountParser.parse("VM-AIRTEL-S", "Rs 500 added to your Airtel Payments Bank wallet. Wallet balance Rs 650.00")
+        assertEquals(650.0, money?.balance)
+    }
+
     @Test fun wallet() {
         val a = AccountParser.parse("VK-PHONPE-S", "Rs 200 added to your PhonePe wallet. Wallet balance Rs 450.50")!!
         assertEquals(AccountKind.WALLET, a.kind)
