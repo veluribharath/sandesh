@@ -8,6 +8,7 @@ import android.os.Build
 import android.provider.Telephony
 import app.sandesh.core.mms.MessageType
 import app.sandesh.core.mms.PduParser
+import app.sandesh.notify.Notifications
 
 /**
  * An MMS doesn't arrive whole. The carrier first sends a small "notification"
@@ -25,7 +26,9 @@ class MmsDeliverReceiver : BroadcastReceiver() {
         val location = pdu.headers.contentLocation ?: return
         val subId = subscriptionFrom(intent)
 
-        val name = "dl-${System.currentTimeMillis()}.pdu"
+        // Unique even when two pushes arrive in the same millisecond.
+        val name = "dl-${java.util.UUID.randomUUID()}.pdu"
+        MmsFiles.pruneOld(context)
         val file = MmsFiles.newFile(context, name)
         file.createNewFile()
         val done = PendingIntent.getBroadcast(
@@ -36,7 +39,12 @@ class MmsDeliverReceiver : BroadcastReceiver() {
                 .putExtra(MmsDownloadedReceiver.EXTRA_FROM, pdu.headers.from),
             PendingIntent.FLAG_UPDATE_CURRENT or (if (Build.VERSION.SDK_INT >= 31) PendingIntent.FLAG_MUTABLE else 0),
         )
-        Radio.smsManager(context, subId)
-            .downloadMultimediaMessage(context, location, MmsFiles.uriFor(context, file), null, done)
+        try {
+            Radio.smsManager(context, subId)
+                .downloadMultimediaMessage(context, location, MmsFiles.uriFor(context, file), null, done)
+        } catch (e: Exception) {
+            file.delete()
+            Notifications.showMmsFailed(context, pdu.headers.from)
+        }
     }
 }

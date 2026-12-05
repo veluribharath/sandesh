@@ -3,6 +3,7 @@ package app.sandesh.core.mms
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertContentEquals
+import kotlin.test.assertFailsWith
 
 class PduTest {
     /** A hand-built m-notification-ind like the ones carriers send by WAP push. */
@@ -58,5 +59,33 @@ class PduTest {
             val bytes = WspWriter().uintvar(v).toByteArray()
             assertEquals(v, WspReader(bytes).uintvar())
         }
+    }
+
+    @Test fun utf16SubjectIsNotCutAtTheFirstZeroByte() {
+        // UCS2 is MIBenum 1000, which needs a long-integer.
+        val charset = WspWriter().longInt(Charsets.UCS2.toLong()).toByteArray()
+        val text = "Hi नमस्ते".toByteArray(kotlin.text.Charsets.UTF_16BE) + byteArrayOf(0, 0)
+        val value = charset + text
+        val w = WspWriter()
+        w.shortInt(0x0C).u8(MessageType.RETRIEVE_CONF)
+        w.shortInt(0x16).valueLength(value.size).bytes(value)
+        assertEquals("Hi नमस्ते", PduParser.parse(w.toByteArray()).headers.subject)
+    }
+
+    @Test fun malformedPartsAreRejectedNotTrusted() {
+        val w = WspWriter()
+        w.shortInt(0x0C).u8(MessageType.RETRIEVE_CONF)
+        w.shortInt(0x04).shortInt(ContentTypes.MULTIPART_MIXED)
+        w.uintvar(Int.MAX_VALUE.toLong())   // claims two billion parts
+        assertFailsWith<IllegalArgumentException> { PduParser.parse(w.toByteArray()) }
+
+        val w2 = WspWriter()
+        w2.shortInt(0x0C).u8(MessageType.RETRIEVE_CONF)
+        w2.shortInt(0x04).shortInt(ContentTypes.MULTIPART_MIXED)
+        w2.uintvar(1).uintvar(1).uintvar(5000).shortInt(0x03).bytes(byteArrayOf(1, 2, 3))
+        assertFailsWith<IllegalArgumentException> { PduParser.parse(w2.toByteArray()) }
+
+        // Cut off in the middle of a header.
+        assertFailsWith<IllegalArgumentException> { PduParser.parse(byteArrayOf(0x8C.toByte())) }
     }
 }

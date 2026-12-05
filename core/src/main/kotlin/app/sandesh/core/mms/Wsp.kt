@@ -9,12 +9,27 @@ import java.io.ByteArrayOutputStream
  */
 class WspReader(private val data: ByteArray, var pos: Int = 0, private val end: Int = data.size) {
     val hasMore get() = pos < end
+    val remaining get() = end - pos
 
-    fun peek(): Int = data[pos].toInt() and 0xFF
-    fun u8(): Int = data[pos++].toInt() and 0xFF
+    // Every read checks the bounds: a PDU comes from the network and can be cut short or malformed.
+    fun peek(): Int { require(pos < end) { "PDU truncated" }; return data[pos].toInt() and 0xFF }
+    fun u8(): Int { require(pos < end) { "PDU truncated" }; return data[pos++].toInt() and 0xFF }
+
+    /** Moves past [n] bytes, failing if that runs off the end. */
+    fun skip(n: Int) {
+        require(n >= 0 && n <= end - pos) { "PDU truncated" }
+        pos += n
+    }
+
+    /** A uintvar used as a length or count: must fit in what's left of the PDU. */
+    fun length(): Int {
+        val v = uintvar()
+        require(v <= remaining) { "length $v past end of PDU" }
+        return v.toInt()
+    }
 
     fun bytes(n: Int): ByteArray {
-        require(pos + n <= end) { "PDU truncated" }
+        require(n >= 0 && n <= end - pos) { "PDU truncated" }
         return data.copyOfRange(pos, pos + n).also { pos += n }
     }
 
@@ -48,18 +63,26 @@ class WspReader(private val data: ByteArray, var pos: Int = 0, private val end: 
         val b = u8()
         return when {
             b <= 30 -> b
-            b == 31 -> uintvar().toInt()
+            b == 31 -> length()
             else -> error("bad value-length $b")
-        }
+        }.also { require(it <= remaining) { "value-length $it past end of PDU" } }
     }
 
     /** Text-string: optional 0x7F quote, characters, then 0x00. */
     fun text(charset: Int = Charsets.UTF8): String {
-        if (peek() == 0x7F) pos++
+        if (hasMore && peek() == 0x7F) pos++
         val start = pos
-        while (pos < end && data[pos] != 0.toByte()) pos++
+        // UTF-16 text has a zero byte in every ASCII character ("A" is 00 41), so it ends
+        // at a zero *pair* on a character boundary instead of at the first zero byte.
+        val wide = charset == Charsets.UCS2 || charset == Charsets.UTF16
+        if (wide) {
+            while (pos + 1 < end && !(data[pos] == 0.toByte() && data[pos + 1] == 0.toByte())) pos += 2
+            if (pos + 1 >= end) pos = end
+        } else {
+            while (pos < end && data[pos] != 0.toByte()) pos++
+        }
         val s = Charsets.decode(data.copyOfRange(start, pos), charset)
-        if (pos < end) pos++ // skip terminator
+        if (pos < end) pos += if (wide) 2 else 1 // skip terminator
         return s
     }
 
@@ -70,7 +93,7 @@ class WspReader(private val data: ByteArray, var pos: Int = 0, private val end: 
         val len = valueLength()
         val stop = pos + len
         val charset = integer().toInt()
-        val s = text(charset)
+        val s = WspReader(data, pos, stop).text(charset)
         pos = stop
         return s
     }
@@ -79,8 +102,8 @@ class WspReader(private val data: ByteArray, var pos: Int = 0, private val end: 
     fun skipValue() {
         val b = peek()
         when {
-            b <= 30 -> { pos++; pos += b }
-            b == 31 -> { pos++; pos += uintvar().toInt() }
+            b <= 30 -> { pos++; skip(b) }
+            b == 31 -> { pos++; skip(length()) }
             b < 128 -> text()
             else -> pos++
         }

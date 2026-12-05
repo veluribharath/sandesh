@@ -57,11 +57,15 @@ class MmsStore(private val context: Context) {
             "${Telephony.Mms.Part.MSG_ID} = ?", arrayOf(mmsId.toString()), null,
         )?.use { c ->
             while (c.moveToNext()) {
-                val type = c.getString(1).orEmpty()
+                val type = c.getString(1).orEmpty().lowercase()
+                val part = Uri.withAppendedPath(PART_URI, c.getLong(0).toString())
                 when {
-                    type == "text/plain" -> c.getString(2)?.let { texts += it }
+                    // "text/plain; charset=utf-8" counts too, and long text is kept in a file, not the column.
+                    type.startsWith("text/plain") -> (c.getString(2) ?: runCatching {
+                        resolver.openInputStream(part)?.use { it.readBytes().toString(Charsets.UTF_8) }
+                    }.getOrNull())?.let { texts += it }
                     type == "application/smil" -> Unit
-                    else -> attachments += Attachment(Uri.withAppendedPath(PART_URI, c.getLong(0).toString()), type)
+                    else -> attachments += Attachment(part, type)
                 }
             }
         }
@@ -83,8 +87,8 @@ class MmsStore(private val context: Context) {
         val ids = HashSet<Long>()
         resolver.query(
             PART_URI, arrayOf(Telephony.Mms.Part.MSG_ID),
-            "${Telephony.Mms.Part.CONTENT_TYPE} = 'text/plain' AND ${Telephony.Mms.Part.TEXT} LIKE ?",
-            arrayOf("%$text%"), null,
+            "${Telephony.Mms.Part.CONTENT_TYPE} LIKE 'text/plain%' AND ${Telephony.Mms.Part.TEXT} LIKE ? ESCAPE '\\'",
+            arrayOf(likePattern(text)), null,
         )?.use { c -> while (c.moveToNext()) ids += c.getLong(0) }
         return ids
     }

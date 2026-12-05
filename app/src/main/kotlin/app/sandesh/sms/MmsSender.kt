@@ -31,7 +31,17 @@ object MmsSender {
         if (recipients.isEmpty() || (text.isBlank() && image == null)) return
         val parts = ArrayList<MmsPart>()
         if (text.isNotBlank()) parts += MmsPart("text/plain", text.toByteArray(), Charsets.UTF8, "text.txt", "text")
-        image?.let { uri -> shrinkImage(context, uri)?.let { parts += MmsPart("image/jpeg", it, name = "photo.jpg", contentId = "photo") } }
+        if (image != null) {
+            val photo = shrinkImage(context, image)
+            // Never send the words without the photo the person picked: tell them instead.
+            if (photo == null) {
+                android.os.Handler(android.os.Looper.getMainLooper()).post {
+                    android.widget.Toast.makeText(context, "Couldn't attach that photo", android.widget.Toast.LENGTH_LONG).show()
+                }
+                return
+            }
+            parts += MmsPart("image/jpeg", photo, name = "photo.jpg", contentId = "photo")
+        }
         if (parts.isEmpty()) return
 
         val sub = subId ?: SubscriptionManager.getDefaultSmsSubscriptionId().takeIf { it >= 0 }
@@ -83,27 +93,52 @@ object MmsSender {
         return Bitmap.createBitmap(bitmap, 0, 0, bitmap.width, bitmap.height, m, true)
     }
 
-    /** Scale down and re-compress until the JPEG fits the carrier limit. */
-    private fun shrinkImage(context: Context, uri: Uri): ByteArray? {
+    /**
+     * Scale down and re-compress until the JPEG fits the carrier limit.
+     * Returns null when the photo can't be read, or can't be made small enough.
+     */
+    private fun shrinkImage(context: Context, uri: Uri): ByteArray? = try {
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         context.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, bounds) }
-        if (bounds.outWidth <= 0) return null
-        var sample = 1
-        while (maxOf(bounds.outWidth, bounds.outHeight) / sample > 1600) sample *= 2
-        val bitmap = context.contentResolver.openInputStream(uri)?.use {
-            BitmapFactory.decodeStream(it, null, BitmapFactory.Options().apply { inSampleSize = sample })
-        } ?: return null
+        if (bounds.outWidth <= 0 || bounds.outHeight <= 0) null
+        else {
+            var sample = 1
+            while (maxOf(bounds.outWidth, bounds.outHeight) / sample > 1600) sample *= 2
+            context.contentResolver.openInputStream(uri)?.use {
+                BitmapFactory.decodeStream(it, null, BitmapFactory.Options().apply { inSampleSize = sample })
+            }?.let { decoded ->
+                // Phone cameras often save photos sideways plus an "orientation" tag. Re-encoding
+                // drops the tag, so rotate the pixels first or the recipient sees it sideways.
+                val rotated = applyExifRotation(context, uri, decoded)
+                if (rotated !== decoded) decoded.recycle()
+                compressToFit(rotated)
+            }
+        }
+    } catch (e: Exception) {
+        null // unreadable or vanished file, out of memory for a huge photo, ...
+    } catch (e: OutOfMemoryError) {
+        null
+    }
 
-        // Phone cameras often save photos sideways plus an "orientation" tag. Re-encoding
-        // drops the tag, so rotate the pixels first or the recipient sees it sideways.
-        var current: Bitmap = applyExifRotation(context, uri, bitmap)
+    private fun compressToFit(start: Bitmap): ByteArray? {
+        var current = start
         var quality = 85
-        while (true) {
-            val out = ByteArrayOutputStream()
-            current.compress(Bitmap.CompressFormat.JPEG, quality, out)
-            if (out.size() <= MAX_IMAGE_BYTES || (quality <= 40 && current.width <= 480)) return out.toByteArray()
-            if (quality > 50) quality -= 15
-            else current = Bitmap.createScaledBitmap(current, current.width * 3 / 4, current.height * 3 / 4, true)
+        try {
+            while (true) {
+                val out = ByteArrayOutputStream()
+                current.compress(Bitmap.CompressFormat.JPEG, quality, out)
+                if (out.size() <= MAX_IMAGE_BYTES) return out.toByteArray()
+                if (quality > 50) { quality -= 15; continue }
+                // Shrink by the longer side, so a very tall or very wide photo keeps shrinking too.
+                if (maxOf(current.width, current.height) <= 160) return null
+                val w = maxOf(1, current.width * 3 / 4)
+                val h = maxOf(1, current.height * 3 / 4)
+                val smaller = Bitmap.createScaledBitmap(current, w, h, true)
+                if (smaller !== current) current.recycle()
+                current = smaller
+            }
+        } finally {
+            current.recycle()
         }
     }
 }

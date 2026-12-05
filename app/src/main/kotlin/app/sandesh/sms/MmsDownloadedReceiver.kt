@@ -33,7 +33,12 @@ class MmsDownloadedReceiver : BroadcastReceiver() {
                     .filter { it.isNotBlank() && !OwnNumbers.isMine(it, mine) }
                     .toMutableSet()
                 if (h.to.size + h.cc.size <= 1) others.retainAll(setOf(from))
-                if (others.isEmpty()) others += from
+                if (others.isEmpty() && from.isNotBlank()) others += from
+                if (others.isEmpty()) {
+                    // No one to file it under (no sender, and every recipient is us).
+                    Notifications.showMmsFailed(context, null)
+                    return@Thread
+                }
 
                 val uri = MmsStore(context).insert(
                     box = Telephony.Mms.MESSAGE_BOX_INBOX,
