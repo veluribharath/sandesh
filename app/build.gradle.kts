@@ -13,8 +13,8 @@ android {
         applicationId = "app.sandesh"
         minSdk = 26 // Android 8.0+
         targetSdk = 35
-        versionCode = 12
-        versionName = "0.8.0"
+        versionCode = 13
+        versionName = "0.8.1"
     }
 
     // One fixed debug key for every build (local and CI), so a new APK installs as an
@@ -62,6 +62,9 @@ dependencies {
 
     implementation("androidx.core:core-ktx:1.15.0")
     implementation("androidx.biometric:biometric:1.1.0") // fingerprint / PIN before showing balances
+    // biometric 1.1.0 pulls in fragment 1.2.5, whose FragmentActivity rejects the request codes
+    // that activity 1.9's result launchers use, so "Set as default" crashed. 1.3+ fixes that.
+    implementation("androidx.fragment:fragment-ktx:1.8.5")
     implementation("androidx.exifinterface:exifinterface:1.3.7") // photo rotation for MMS
     implementation("androidx.activity:activity-compose:1.9.3")
     implementation("androidx.lifecycle:lifecycle-runtime-compose:2.8.7")
