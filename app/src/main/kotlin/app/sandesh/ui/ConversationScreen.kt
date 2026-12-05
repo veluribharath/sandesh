@@ -103,6 +103,8 @@ fun ConversationScreen(
     onStar: (List<Message>) -> Unit = {},
     /** A message to scroll to and highlight, e.g. one picked from search or Starred. */
     focusKey: String? = null,
+    /** Deletes go to Recently deleted, so the dialogs say so. */
+    deleteToBin: Boolean = false,
 ) {
     val context = LocalContext.current
     val sims = remember { activeSims(context) }
@@ -251,7 +253,7 @@ fun ConversationScreen(
         onDismissRequest = { confirmBlock = false },
         icon = { Sym(R.drawable.sym_block, null) },
         title = { Text("Block $name?") },
-        text = { Text("You won't get their messages or calls, and this conversation will be deleted. You can unblock them in Settings.") },
+        text = { Text("You won't get their messages or calls, and this conversation will be deleted" + (if (deleteToBin) " (it waits in Recently deleted for 30 days)" else "") + ". You can unblock them in Settings.") },
         confirmButton = { TextButton(onClick = { confirmBlock = false; onBlock() }) { Text("Block") } },
         dismissButton = { TextButton(onClick = { confirmBlock = false }) { Text("Cancel") } },
     )
@@ -260,7 +262,7 @@ fun ConversationScreen(
         onDismissRequest = { confirmDeleteSelected = false },
         icon = { Sym(R.drawable.sym_delete, null) },
         title = { Text(if (selected.size == 1) "Delete this message?" else "Delete ${selected.size} messages?") },
-        text = { Text("They will be removed from this phone.") },
+        text = { Text(if (deleteToBin) "They'll wait in Recently deleted for 30 days, in case you change your mind." else "They will be removed from this phone.") },
         confirmButton = {
             TextButton(onClick = {
                 confirmDeleteSelected = false
@@ -275,7 +277,7 @@ fun ConversationScreen(
         onDismissRequest = { confirmDelete = false },
         icon = { Sym(R.drawable.sym_delete, null) },
         title = { Text("Delete this conversation?") },
-        text = { Text("All its messages will be removed from this phone.") },
+        text = { Text(if (deleteToBin) "It will wait in Recently deleted for 30 days, in case you change your mind." else "All its messages will be removed from this phone.") },
         confirmButton = { TextButton(onClick = { confirmDelete = false; onDelete() }) { Text("Delete") } },
         dismissButton = { TextButton(onClick = { confirmDelete = false }) { Text("Cancel") } },
     )

@@ -130,4 +130,14 @@ class NewFeaturesScreenshotTest {
     @Test fun settingsNewRows() = shot("settings-new") {
         SettingsScreen(Prefs.allFeatures(), true, emptyList(), "0.7.0") { HomeNavigationBar(Screen.Settings, showUpcoming = true) {} }
     }
+
+    private val deleted = listOf(
+        app.sandesh.data.DeletedChat(1, "+919876543210", "Ok, see you at 7 then. I'll bring the keys.", 14, now - 2 * hour, Category.PERSONAL),
+        app.sandesh.data.DeletedChat(2, "JD-AMAZON-S", "Your order of Prestige pressure cooker has been delivered.", 3, now - 4 * day, Category.PROMOTIONS),
+        app.sandesh.data.DeletedChat(3, "AX-HDFCBK-S", "Rs.2,450.00 debited from A/c XX1234 to VPA swiggy@icici", 1, now - 28 * day, Category.TRANSACTIONS),
+    )
+
+    @Test fun recentlyDeleted() = shot("recently-deleted") { RecentlyDeletedScreen(deleted, {}, {}, {}, {}, now = now) }
+
+    @Test fun recentlyDeletedEmpty() = shot("recently-deleted-empty") { RecentlyDeletedScreen(emptyList(), {}, {}, {}, {}) }
 }

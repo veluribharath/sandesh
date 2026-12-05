@@ -14,12 +14,16 @@ import app.sandesh.data.MessageStore
 import app.sandesh.data.splitRecipients
 import app.sandesh.data.starKey
 import app.sandesh.data.Starred
+import app.sandesh.data.DeletedChat
+import app.sandesh.data.RecentlyDeleted
+import app.sandesh.settings.Prefs
 import app.sandesh.sms.MmsSender
 import app.sandesh.sms.SmsSender
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.async
 import kotlinx.coroutines.launch
 
 /**
@@ -50,6 +54,13 @@ class InboxViewModel(app: Application) : AndroidViewModel(app) {
     private val stars = Starred.get(app)
     private val _starred = MutableStateFlow<List<Message>>(emptyList())
     val starred: StateFlow<List<Message>> = _starred
+
+    private val prefs = Prefs.get(app)
+    private val bin by lazy { RecentlyDeleted.get(app) }
+    private val _deleted = MutableStateFlow<List<DeletedChat>>(emptyList())
+    val deleted: StateFlow<List<DeletedChat>> = _deleted
+    /** Batches the last delete put in Recently deleted, so the snackbar can undo it. */
+    private var lastDelete: kotlinx.coroutines.Deferred<List<Long>>? = null
 
     private var openThread: Long? = null
     private var reloadJob: Job? = null
@@ -154,7 +165,7 @@ class InboxViewModel(app: Application) : AndroidViewModel(app) {
     fun block(address: String, threadId: Long) {
         viewModelScope.launch(Dispatchers.IO) {
             if (app.sandesh.data.Blocking.block(getApplication(), address)) {
-                store.deleteThread(threadId) // only once the block has really taken effect
+                removeThreads(listOf(threadId)) // only once the block has really taken effect
             } else {
                 kotlinx.coroutines.withContext(Dispatchers.Main) {
                     android.widget.Toast.makeText(getApplication(), "Couldn't block this sender on this phone", android.widget.Toast.LENGTH_LONG).show()
@@ -164,14 +175,79 @@ class InboxViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun deleteThreads(ids: Collection<Long>) {
-        viewModelScope.launch(Dispatchers.IO) { ids.forEach { store.deleteThread(it) } }
+        // Undo waits for this very move, however long copying a big chat takes.
+        lastDelete = viewModelScope.async(Dispatchers.IO) { removeThreads(ids) }
     }
 
     fun deleteMessages(messages: Collection<Message>) {
+        val thread = openThread
         viewModelScope.launch(Dispatchers.IO) {
-            store.deleteMessages(messages)
+            if (useBin() && thread != null) {
+                toBin { listOfNotNull(bin.moveMessages(store, messages, store.addressOf(thread))) } ?: return@launch
+            } else {
+                store.deleteMessages(messages)
+            }
             openThread?.let { _messages.value = store.messages(it) }
         }
+    }
+
+    private fun useBin() = prefs.isOn(app.sandesh.settings.Feature.RECENTLY_DELETED)
+
+    /** Deletes whole chats: into Recently deleted when that's on, otherwise for good. */
+    /** Returns the Recently deleted batches it made (none when deleting for good, or on failure). */
+    private suspend fun removeThreads(ids: Collection<Long>): List<Long> {
+        if (useBin()) return toBin { bin.moveThreads(store, ids) }.orEmpty()
+        ids.forEach { store.deleteThread(it) }
+        return emptyList()
+    }
+
+    /** Runs a move into Recently deleted. If the copy fails nothing is deleted, and the user is told. */
+    private suspend fun toBin(move: () -> List<Long>): List<Long>? {
+        val batches = runCatching(move).getOrElse {
+            android.util.Log.w("SandeshBin", "couldn't move to Recently deleted", it)
+            kotlinx.coroutines.withContext(Dispatchers.Main) {
+                android.widget.Toast.makeText(getApplication(), "Couldn't delete: there may not be enough space on the phone", android.widget.Toast.LENGTH_LONG).show()
+            }
+            return null
+        }
+        loadDeleted()
+        return batches
+    }
+
+    fun loadDeleted() {
+        viewModelScope.launch(Dispatchers.IO) {
+            val overrides = app.sandesh.data.SavedOverrides.get(getApplication())
+            _deleted.value = runCatching { bin.list { address, body -> overrides.classify(address, body) } }.getOrElse { emptyList() }
+        }
+    }
+
+    /** Puts deleted chats back where they were, with their original dates. */
+    fun restoreDeleted(batches: Collection<Long>) {
+        viewModelScope.launch(Dispatchers.IO) {
+            val n = runCatching { bin.restore(batches) }.getOrElse { 0 }
+            if (n == 0) kotlinx.coroutines.withContext(Dispatchers.Main) {
+                android.widget.Toast.makeText(getApplication(), "Couldn't put that back", android.widget.Toast.LENGTH_LONG).show()
+            }
+            loadDeleted()
+        }
+    }
+
+    /** Undoes the last delete, from the snackbar. */
+    fun undoDelete() {
+        val pending = lastDelete ?: return
+        lastDelete = null
+        viewModelScope.launch(Dispatchers.IO) {
+            val batches = pending.await()
+            if (batches.isNotEmpty()) restoreDeleted(batches)
+        }
+    }
+
+    fun deleteForever(batches: Collection<Long>) {
+        viewModelScope.launch(Dispatchers.IO) { runCatching { bin.deleteForever(batches) }; loadDeleted() }
+    }
+
+    fun emptyDeleted() {
+        viewModelScope.launch(Dispatchers.IO) { runCatching { bin.empty() }; loadDeleted() }
     }
 
     fun markRead(ids: Collection<Long>) {
@@ -209,7 +285,10 @@ class InboxViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun cleanUpOldOtps() {
-        viewModelScope.launch(Dispatchers.IO) { app.sandesh.data.OtpCleanupTask.run(getApplication()) }
+        viewModelScope.launch(Dispatchers.IO) {
+            app.sandesh.data.OtpCleanupTask.run(getApplication())
+            app.sandesh.data.RecentlyDeleted.purge(getApplication())
+        }
     }
 
     /** Re-arms the daily bill check and posts any reminder that is due today. */
@@ -222,7 +301,7 @@ class InboxViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun delete(threadId: Long) {
-        viewModelScope.launch(Dispatchers.IO) { store.deleteThread(threadId) }
+        viewModelScope.launch(Dispatchers.IO) { removeThreads(listOf(threadId)) }
     }
 
     /** Thread id for a new conversation with [address] (created if needed). */

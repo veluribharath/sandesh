@@ -52,6 +52,7 @@ fun SpamScreen(
     onOpen: (Conversation) -> Unit,
     onNotSpam: (Conversation) -> Unit,
     onDeleteAll: (Set<Long>) -> Unit,
+    deleteToBin: Boolean = false,
 ) {
     var confirmDelete by remember { mutableStateOf(false) }
     androidx.activity.compose.BackHandler(onBack = onBack)
@@ -91,7 +92,7 @@ fun SpamScreen(
         onDismissRequest = { confirmDelete = false },
         icon = { Sym(R.drawable.sym_delete, null) },
         title = { Text(if (chats.size == 1) "Delete this chat?" else "Delete all ${chats.size} spam chats?") },
-        text = { Text("Their messages will be removed from this phone.") },
+        text = { Text(if (deleteToBin) "They'll wait in Recently deleted for 30 days, in case you change your mind." else "Their messages will be removed from this phone.") },
         confirmButton = { TextButton(onClick = { confirmDelete = false; onDeleteAll(chats.map { it.threadId }.toSet()) }) { Text("Delete") } },
         dismissButton = { TextButton(onClick = { confirmDelete = false }) { Text("Cancel") } },
     )

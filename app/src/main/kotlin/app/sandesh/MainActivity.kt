@@ -53,6 +53,7 @@ sealed interface Screen {
     data object Upcoming : Screen
     data object Settings : Screen
     data object Spam : Screen
+    data object RecentlyDeleted : Screen
 }
 
 // FragmentActivity (a ComponentActivity) so the fingerprint / PIN prompt can attach to it.
@@ -131,6 +132,7 @@ class MainActivity : FragmentActivity() {
                 LaunchedEffect(prefs.isOn(Feature.UPCOMING), prefs.isOn(Feature.SPAM)) {
                     if ((screen == Screen.Upcoming && !prefs.isOn(Feature.UPCOMING)) || (screen == Screen.Spam && !prefs.isOn(Feature.SPAM))) screen = Screen.Inbox
                 }
+                val toBin = prefs.isOn(Feature.RECENTLY_DELETED)
                 val nav: @Composable () -> Unit = { HomeNavigationBar(screen, prefs.isOn(Feature.UPCOMING)) { screen = it } }
 
                 when (val s = screen) {
@@ -150,6 +152,8 @@ class MainActivity : FragmentActivity() {
                         starred = starred,
                         newSearch = prefs.isOn(Feature.STARS),
                         spamSeenAt = app.sandesh.data.SpamFilter.get(this@MainActivity).seenAt,
+                        deleteToBin = toBin,
+                        onUndoDelete = viewModel::undoDelete,
                         onOpenMessage = { m ->
                             val chat = conversations.orEmpty().firstOrNull { it.threadId == m.threadId }
                             screen = Screen.Thread(m.threadId, chat?.address ?: m.address, focusKey = m.key)
@@ -163,7 +167,19 @@ class MainActivity : FragmentActivity() {
                         onOpen = { screen = Screen.Thread(it.threadId, it.address, back = Screen.Spam) },
                         onNotSpam = { viewModel.markNotSpam(listOf(it.address)) },
                         onDeleteAll = viewModel::deleteThreads,
+                        deleteToBin = toBin,
                     )
+                    }
+                    Screen.RecentlyDeleted -> {
+                        LaunchedEffect(Unit) { viewModel.loadDeleted() }
+                        val deleted by viewModel.deleted.collectAsState()
+                        app.sandesh.ui.RecentlyDeletedScreen(
+                            chats = deleted,
+                            onBack = { screen = Screen.Settings },
+                            onRestore = { viewModel.restoreDeleted(listOf(it.batch)) },
+                            onDeleteForever = { viewModel.deleteForever(listOf(it.batch)) },
+                            onEmpty = viewModel::emptyDeleted,
+                        )
                     }
                     Screen.Finance -> FinanceScreen(
                         onOpenThread = { id, address -> screen = Screen.Thread(id, address, back = Screen.Finance) },
@@ -188,6 +204,7 @@ class MainActivity : FragmentActivity() {
                         versionName = BuildConfig.VERSION_NAME,
                         bottomBar = nav,
                         onOpenSpam = { screen = Screen.Spam },
+                        onOpenRecentlyDeleted = { screen = Screen.RecentlyDeleted },
                     )
                     is Screen.Thread -> {
                         LaunchedEffect(s.threadId) { viewModel.open(s.threadId) }
@@ -203,6 +220,7 @@ class MainActivity : FragmentActivity() {
                             starred = if (prefs.isOn(Feature.STARS)) stars.keys else null,
                             onStar = viewModel::toggleStar,
                             focusKey = s.focusKey,
+                            deleteToBin = toBin,
                             onReportSpam = if (!prefs.isOn(Feature.SPAM)) null else ({ viewModel.reportSpam(listOf(s.address)); viewModel.close(); screen = Screen.Inbox }),
                         )
                     }

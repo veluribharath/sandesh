@@ -98,6 +98,10 @@ fun ConversationListScreen(
     newSearch: Boolean = false,
     /** When the Spam folder was last opened: older spam no longer shows the banner. */
     spamSeenAt: Long = 0L,
+    /** Deleting moves chats to Recently deleted (and offers Undo) instead of removing them for good. */
+    deleteToBin: Boolean = false,
+    initialConfirmDelete: Boolean = false,
+    onUndoDelete: () -> Unit = {},
 ) {
     val context = LocalContext.current
     var searching by rememberSaveable { mutableStateOf(initialQuery != null) }
@@ -107,7 +111,7 @@ fun ConversationListScreen(
     val tab = Category.entries[pager.currentPage]
     // Long-press a chat to select it; tap others to add them. Back clears the selection.
     var selected by remember { mutableStateOf(initialSelection) }
-    var confirmDelete by remember { mutableStateOf(false) }
+    var confirmDelete by remember { mutableStateOf(initialConfirmDelete) }
     var picking by remember { mutableStateOf(initialPicker) }
     val snackbar = remember { SnackbarHostState() }
     val selecting = selected.isNotEmpty()
@@ -189,10 +193,18 @@ fun ConversationListScreen(
             onDismissRequest = { confirmDelete = false },
             icon = { Sym(R.drawable.sym_delete, null) },
             title = { Text(if (selected.size == 1) "Delete this conversation?" else "Delete ${selected.size} conversations?") },
-            text = { Text("All their messages will be removed from this phone.") },
+            text = { Text(if (deleteToBin) (if (selected.size == 1) "It" else "They") + " will wait in Recently deleted for 30 days, in case you change your mind." else "All their messages will be removed from this phone.") },
             confirmButton = {
                 androidx.compose.material3.TextButton(onClick = {
-                    confirmDelete = false; onDeleteThreads(selected); selected = emptySet()
+                    confirmDelete = false
+                    val n = selected.size
+                    onDeleteThreads(selected); selected = emptySet()
+                    if (deleteToBin) scope.launch {
+                        snackbar.currentSnackbarData?.dismiss()
+                        val what = if (n == 1) "Chat" else "$n chats"
+                        val result = snackbar.showSnackbar("$what moved to Recently deleted", actionLabel = "Undo", duration = SnackbarDuration.Long)
+                        if (result == SnackbarResult.ActionPerformed) onUndoDelete()
+                    }
                 }) { Text("Delete") }
             },
             dismissButton = { androidx.compose.material3.TextButton(onClick = { confirmDelete = false }) { Text("Cancel") } },
