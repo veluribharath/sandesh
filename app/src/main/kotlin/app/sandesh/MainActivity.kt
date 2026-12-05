@@ -73,7 +73,9 @@ class MainActivity : FragmentActivity() {
         Notifications.createChannels(this)
         app.sandesh.notify.BillReminders.createChannel(this)
         isDefault = DefaultSmsApp.isDefault(this)
-        handleIntent(intent)
+        // Until Sandesh is the default SMS app it can't read threads, so a link or
+        // notification that arrives during setup waits until setup is done.
+        if (isDefault) handleIntent(intent) else pendingIntent = intent
 
         setContent {
             SandeshTheme {
@@ -89,6 +91,7 @@ class MainActivity : FragmentActivity() {
                     if (isDefault) {
                         askPermissions.launch(extraPermissions)
                         viewModel.reload()
+                        pendingIntent?.let { pendingIntent = null; handleIntent(it) }
                     }
                 }
                 // Re-check when coming back: the user may have switched SMS apps in Settings.
@@ -96,6 +99,7 @@ class MainActivity : FragmentActivity() {
                 LifecycleEventEffect(Lifecycle.Event.ON_STOP) { BalanceLock.lock() }
                 LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
                     isDefault = DefaultSmsApp.isDefault(this@MainActivity)
+                    Contacts.clearCache() // names may have changed in the Contacts app meanwhile
                     // The role may have gone away and come back while we were paused, emptying
                     // the list while we had no access, so read it again on every return.
                     if (isDefault) { viewModel.reload(); viewModel.cleanUpOldOtps(); viewModel.checkBills() }
@@ -115,7 +119,11 @@ class MainActivity : FragmentActivity() {
                 val upcoming by viewModel.upcoming.collectAsState()
                 val stars = remember { app.sandesh.data.Starred.get(this@MainActivity) }
 
-                BackHandler(enabled = screen != Screen.Inbox) { screen = (screen as? Screen.Thread)?.back ?: Screen.Inbox }
+                BackHandler(enabled = screen != Screen.Inbox) {
+                    // Same as the arrow at the top: stop following the chat we're leaving.
+                    if (screen is Screen.Thread) viewModel.close()
+                    screen = (screen as? Screen.Thread)?.back ?: Screen.Inbox
+                }
                 val prefs = Prefs.get(this@MainActivity)
                 // Turning scam filtering on or off re-sorts the inbox right away.
                 LaunchedEffect(prefs.hideSpam, prefs.isOn(Feature.SPAM)) { viewModel.reload() }
@@ -202,8 +210,16 @@ class MainActivity : FragmentActivity() {
                         initialText = s.draft,
                         onBack = { screen = Screen.Inbox },
                         onSend = { address, text, sub, image ->
-                            viewModel.send(address, text, sub, image)
-                            scope.launch { screen = Screen.Thread(viewModel.threadIdFor(address), address) }
+                            scope.launch {
+                                // Find the thread first: an address Android can't use keeps you on this screen.
+                                val id = viewModel.threadIdFor(address)
+                                if (id == null) {
+                                    android.widget.Toast.makeText(this@MainActivity, "That number doesn't look right", android.widget.Toast.LENGTH_LONG).show()
+                                } else {
+                                    viewModel.send(address, text, sub, image)
+                                    screen = Screen.Thread(id, address)
+                                }
+                            }
                         },
                     )
                 }
@@ -214,8 +230,10 @@ class MainActivity : FragmentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
-        handleIntent(intent)
+        if (isDefault) handleIntent(intent) else pendingIntent = intent
     }
+
+    private var pendingIntent: Intent? = null
 
     /** Opened from a notification, a "send SMS" link in another app, or a share. */
     private fun handleIntent(intent: Intent?) {
@@ -226,8 +244,9 @@ class MainActivity : FragmentActivity() {
             intent.action == ACTION_OPEN_UPCOMING || intent.getStringExtra(EXTRA_OPEN) == OPEN_UPCOMING ->
                 screen = if (Prefs.get(this).isOn(Feature.UPCOMING)) Screen.Upcoming else Screen.Finance
             intent.action == Intent.ACTION_SENDTO || intent.action == Intent.ACTION_VIEW -> {
-                val address = intent.data?.schemeSpecificPart?.substringBefore('?')?.split(',', ';')?.firstOrNull()?.trim()
-                val draft = intent.getStringExtra("sms_body") ?: intent.getStringExtra(Intent.EXTRA_TEXT).orEmpty()
+                val link = app.sandesh.core.SmsLink.parse(intent.data?.encodedSchemeSpecificPart)
+                val address = link.recipients.joinToString(", ")
+                val draft = intent.getStringExtra("sms_body") ?: intent.getStringExtra(Intent.EXTRA_TEXT) ?: link.body.orEmpty()
                 if (!address.isNullOrBlank()) openThread(null, address, draft) else screen = Screen.New(draft)
             }
             intent.action == Intent.ACTION_SEND ->
@@ -239,10 +258,14 @@ class MainActivity : FragmentActivity() {
         val store = MessageStore(this)
         lifecycleScope.launch {
             val (id, addr) = withContext(Dispatchers.IO) {
-                when {
-                    threadId != null -> threadId to (store.messages(threadId).lastOrNull()?.address ?: "")
-                    else -> store.threadIdFor(address!!) to address
-                }
+                runCatching {
+                    when {
+                        // Everyone in the thread, so a group chat opens as the group, and a chat
+                        // with only messages we sent still has someone to reply to.
+                        threadId != null -> threadId to store.addressOf(threadId)
+                        else -> store.threadIdFor(address!!) to address
+                    }
+                }.getOrNull() ?: (-1L to "")
             }
             if (addr.isNotBlank()) screen = Screen.Thread(id, addr, draft, back = back, focusKey = focusKey)
         }

@@ -3,7 +3,9 @@ package app.sandesh.core
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
+import kotlin.test.assertFalse
 import kotlin.test.assertNull
+import kotlin.test.assertTrue
 
 class SenderParserTest {
     @Test fun dltHeaderWithSuffix() {
@@ -40,6 +42,20 @@ class OtpExtractorTest {
 
     @Test fun ignoresAmountsAndCardEndings() {
         assertEquals("90210", OtpExtractor.extract("OTP for payment of INR 2500 on card ending 4321 is 90210"))
+    }
+
+    @Test fun codesThatAreNotOtps() {
+        assertNull(OtpExtractor.extract("Use promo code 2025 to get 20% off on your next order"))
+        assertNull(OtpExtractor.extract("Delivery to PIN code 560001 is now available"))
+        assertNull(OtpExtractor.extract("Your security code for card ending in 4321 has changed"))
+        assertNull(OtpExtractor.extract("Card ends with 9876: your security code was reset"))
+    }
+
+    @Test fun onlySureOtpsCanBeDeleted() {
+        assertTrue(OtpExtractor.isSurelyOtp("482913 is your OTP for login. Do not share."))
+        assertTrue(OtpExtractor.isSurelyOtp("Your code is 7781."))
+        // A bare "code" still sorts into OTPs, but is never deleted automatically.
+        assertFalse(OtpExtractor.isSurelyOtp("Use code 2025 at checkout"))
     }
 
     @Test fun noKeywordNoOtp() {

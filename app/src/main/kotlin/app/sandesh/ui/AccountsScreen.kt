@@ -334,12 +334,17 @@ private val balanceFigure = Regex(
 )
 private val balanceWord = Regex("""\b(?:bal(?:ance)?|limit|outstanding|due)\b""", RegexOption.IGNORE_CASE)
 private val rupees = Regex("""((?:rs\.?|inr|₹)\s*)\d[\d,]*(?:\.\d{1,2})?""", RegexOption.IGNORE_CASE)
+// After a balance word, figures written like money even without "Rs": "is 21,070.55", "is 4500.00".
+// Dates (01-12-26) and account endings (XX1234) don't look like this, so they stay.
+private val bareAmount = Regex("""()(?<![\w/.-])(?:\d{1,3}(?:,\d{2,3})+(?:\.\d{1,2})?|\d+\.\d{2})(?![\d/-])""")
 
 /** Masks every rupee figure from the first balance word on, so "Bal in A/c XX1234 is INR 21,070" hides too. */
 internal fun maskBalances(body: String): String {
     val masked = body.replace(balanceFigure) { it.groupValues[1] + "••••" }
     val at = balanceWord.find(masked)?.range?.first ?: return masked
-    return masked.substring(0, at) + masked.substring(at).replace(rupees) { it.groupValues[1] + "••••" }
+    return masked.substring(0, at) + masked.substring(at)
+        .replace(rupees) { it.groupValues[1] + "••••" }
+        .replace(bareAmount, "••••")
 }
 
 @Composable

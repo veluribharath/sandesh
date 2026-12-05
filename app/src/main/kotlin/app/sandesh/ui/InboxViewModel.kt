@@ -128,6 +128,9 @@ class InboxViewModel(app: Application) : AndroidViewModel(app) {
     fun open(threadId: Long) {
         openThread = threadId
         _messages.value = emptyList()
+        // Reading the chat clears its notification, however the chat was opened.
+        androidx.core.app.NotificationManagerCompat.from(getApplication())
+            .cancel(app.sandesh.notify.Notifications.idFor(threadId))
         viewModelScope.launch(Dispatchers.IO) {
             store.markThreadRead(threadId)
             _messages.value = store.messages(threadId)
@@ -223,7 +226,10 @@ class InboxViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /** Thread id for a new conversation with [address] (created if needed). */
-    suspend fun threadIdFor(address: String): Long = kotlinx.coroutines.withContext(Dispatchers.IO) { store.threadIdFor(address) }
+    suspend fun threadIdFor(address: String): Long? = kotlinx.coroutines.withContext(Dispatchers.IO) {
+        // Android refuses addresses it can't make sense of; stay put instead of crashing.
+        runCatching { store.threadIdFor(address) }.getOrNull()
+    }
 
     override fun onCleared() {
         getApplication<Application>().contentResolver.unregisterContentObserver(observer)

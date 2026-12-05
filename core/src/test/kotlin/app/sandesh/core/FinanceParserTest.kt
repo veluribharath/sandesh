@@ -145,4 +145,25 @@ class FinanceParserTest {
         assertNull(parse("AD-PHONPE-S", "ramesh has requested Rs 300 from you on PhonePe"))
         assertNull(parse("AD-PAYTMB-S", "You have a UPI collect request of Rs 150 from shop@paytm. Approve in app."))
     }
+
+    @Test fun failedPaymentsAreNotSpends() {
+        assertNull(parse("AD-HDFCBK-S", "Transaction of Rs. 499.00 at SWIGGY using Card XX1234 failed."))
+        assertNull(parse("AD-ICICIB-S", "Your txn of INR 2,000.00 on card XX1122 was declined due to insufficient balance."))
+        assertNull(parse("VM-SBIUPI-S", "UPI payment of Rs 150 to shop@ybl is unsuccessful. Amount debited will be refunded."))
+        assertNull(parse("AD-HDFCBK-S", "Txn of Rs 499.00 failed. Amount has not been credited to the merchant."))
+        assertNull(parse("AD-ICICIB-S", "Payment of INR 300 to shop@ybl failed and will not be credited."))
+        // The refund for a failed payment is money back in.
+        val refund = assertNotNull(parse("AD-HDFCBK-S", "Rs 499.00 debited for the failed txn has been reversed to your A/c XX1234."))
+        assertEquals(Direction.CREDIT, refund.direction)
+        assertEquals(499.0, refund.amount)
+    }
+
+    @Test fun billPaymentsMentioningTheStatementStillCount() {
+        assertTransfer("AD-HDFCBK-S", "Payment of Rs 5,000.00 received towards your HDFC Bank Credit Card ending 4321 statement. Thank you.", 5000.0)
+        assertNull(parse("AD-HDFCBK-S", "Statement for HDFC Bank Credit Card XX4321: total Rs 5,400, minimum amount Rs 270."))
+    }
+
+    @Test fun aTimeIsNotASpend() {
+        assertTransfer("AD-AMEXIN-T", "We have received your payment of INR 13,054.00 for your AMEX card ** 11005 at 10:30 AM. Thank you.", 13054.0)
+    }
 }

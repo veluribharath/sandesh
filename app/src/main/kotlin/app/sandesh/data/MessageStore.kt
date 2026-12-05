@@ -89,8 +89,9 @@ class MessageStore(private val context: Context) {
             if (current == null || (!current.isMms && row.date > current.date)) latest[row.threadId] = mmsMessage(row, "")
         }
         val recipients = threadRecipients(context)
-        return latest.values.sortedByDescending { it.date }.map { m0 ->
-            val m = if (m0.isMms) mmsMessage(mms.rows("${Telephony.Mms._ID} = ${m0.id}", null).first(), null) else m0
+        return latest.values.sortedByDescending { it.date }.mapNotNull { m0 ->
+            // The MMS may have been deleted since the scan above: drop the row rather than crash.
+            val m = if (m0.isMms) mms.rows("${Telephony.Mms._ID} = ${m0.id}", null).firstOrNull()?.let { mmsMessage(it, null) } ?: return@mapNotNull null else m0
             val address = recipients[m.threadId]?.takeIf { it.isNotEmpty() }?.joinToString(", ") ?: m.address
             Conversation(
                 threadId = m.threadId,
@@ -208,7 +209,7 @@ class MessageStore(private val context: Context) {
     /** Threads that contain [text] in any SMS or MMS. */
     fun searchThreads(text: String, limit: Int = 1000): Set<Long> {
         val out = HashSet<Long>()
-        query("${Telephony.Sms.BODY} LIKE ?", arrayOf("%$text%"), "${Telephony.Sms.DATE} DESC", limit) { out += it.threadId }
+        query("${Telephony.Sms.BODY} LIKE ? ESCAPE '\\'", arrayOf(likePattern(text)), "${Telephony.Sms.DATE} DESC", limit) { out += it.threadId }
         val ids = mms.searchText(text)
         if (ids.isNotEmpty()) {
             mms.rows("${Telephony.Mms._ID} IN (${ids.joinToString(",")})", null).forEach { out += it.threadId }
@@ -219,7 +220,7 @@ class MessageStore(private val context: Context) {
     /** Messages (SMS and MMS) containing [text], newest first. */
     fun searchMessages(text: String, limit: Int = 300): List<Message> {
         val out = ArrayList<Message>()
-        query("${Telephony.Sms.BODY} LIKE ?", arrayOf("%$text%"), "${Telephony.Sms.DATE} DESC", limit) { out += it }
+        query("${Telephony.Sms.BODY} LIKE ? ESCAPE '\\'", arrayOf(likePattern(text)), "${Telephony.Sms.DATE} DESC", limit) { out += it }
         val ids = mms.searchText(text)
         if (ids.isNotEmpty()) {
             mms.rows("${Telephony.Mms._ID} IN (${ids.joinToString(",")})", null, limit = 100).forEach { out += mmsMessage(it, null) }
@@ -335,7 +336,7 @@ class MessageStore(private val context: Context) {
             "${Telephony.Sms.DATE} DESC",
         ) { m ->
             // Only real codes: a sender the user moved into OTPs never loses other messages.
-            if (overrides.classify(m.address, m.body) == Category.OTP && OtpExtractor.looksLikeOtp(m.body)) old += m
+            if (overrides.classify(m.address, m.body) == Category.OTP && OtpExtractor.isSurelyOtp(m.body)) old += m
         }
         deleteMessages(old)
         return old.size
@@ -345,6 +346,14 @@ class MessageStore(private val context: Context) {
         // Deletes the thread's SMS and MMS together.
         resolver.delete(Uri.withAppendedPath(Telephony.Threads.CONTENT_URI, threadId.toString()), null, null)
     }
+
+    /**
+     * Everyone in a thread, joined by ", " for a group, as the inbox shows it. Falls back to the
+     * newest incoming message's sender when Android has no recipient list for the thread.
+     */
+    fun addressOf(threadId: Long): String =
+        threadRecipients(context)[threadId]?.filter { it.isNotBlank() }?.takeIf { it.isNotEmpty() }?.joinToString(", ")
+            ?: messages(threadId).lastOrNull { it.address.isNotBlank() }?.address.orEmpty()
 
     /** Thread for one address, or for a group when [address] lists several ("a, b"). */
     fun threadIdFor(address: String): Long =
@@ -385,6 +394,10 @@ class MessageStore(private val context: Context) {
         }
     }
 }
+
+/** A LIKE pattern that matches [text] literally: "50%" must not mean "50 then anything". Use with ESCAPE '\'. */
+fun likePattern(text: String): String =
+    "%" + text.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%"
 
 /** "98111 11111, +91 98222 22222" -> two recipients. */
 fun splitRecipients(address: String): List<String> =

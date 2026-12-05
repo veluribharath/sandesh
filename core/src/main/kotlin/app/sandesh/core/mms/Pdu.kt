@@ -95,6 +95,7 @@ object PduParser {
     private fun readFrom(r: WspReader): String? {
         val len = r.valueLength()
         val stop = r.pos + len
+        if (len == 0) return null
         val token = r.u8()
         val addr = if (token == 0x80) cleanAddress(r.encodedString()) else null // 0x81 = "insert my number"
         r.pos = stop
@@ -102,11 +103,13 @@ object PduParser {
     }
 
     private fun parseMultipart(r: WspReader): List<MmsPart> {
-        val count = r.uintvar().toInt()
-        val parts = ArrayList<MmsPart>(count)
+        // Counts and lengths come from the network: check them against what's actually there.
+        val count = r.length()
+        val parts = ArrayList<MmsPart>(minOf(count, 64))
         repeat(count) {
-            val headersLen = r.uintvar().toInt()
-            val dataLen = r.uintvar().toInt()
+            val headersLen = r.length()
+            val dataLen = r.length()
+            require(headersLen.toLong() + dataLen <= r.remaining) { "MMS part past end of PDU" }
             val headersEnd = r.pos + headersLen
             val ct = ContentTypes.read(r)
             var name = ct.name

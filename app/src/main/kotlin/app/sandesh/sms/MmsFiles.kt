@@ -15,6 +15,12 @@ object MmsFiles {
     fun newFile(context: Context, name: String): File =
         File(context.cacheDir, "mms").apply { mkdirs() }.resolve(name)
 
+    /** Deletes leftover files older than a day: a receiver that never fired leaves its file behind. */
+    fun pruneOld(context: Context) {
+        val cutoff = System.currentTimeMillis() - 24 * 60 * 60 * 1000L
+        File(context.cacheDir, "mms").listFiles()?.forEach { if (it.lastModified() < cutoff) it.delete() }
+    }
+
     fun uriFor(context: Context, file: File): Uri =
         FileProvider.getUriForFile(context, context.packageName + AUTHORITY_SUFFIX, file)
 }

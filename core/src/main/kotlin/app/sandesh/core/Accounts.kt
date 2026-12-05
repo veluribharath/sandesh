@@ -33,6 +33,11 @@ object AccountParser {
     private val creditCard = Regex("""\b(credit\s*card|cc\s+(?:no|xx|ending)|amex|american\s+express|avl\.?\s*(?:credit\s*)?l(?:i)?mi?t|available\s+(?:credit\s+)?limit|total\s+(?:amount\s+)?due|min(?:imum)?\.?\s+(?:amount\s+)?due)\b""", RegexOption.IGNORE_CASE)
     private val cardIssuerHeader = Regex("""(CRD|CARD|CC)$""")
     private val wallet = Regex("""\bwallet\b""", RegexOption.IGNORE_CASE)
+    // Telecom headers that also run a wallet or payments bank send far more plan updates
+    // ("data bal 1.5 GB", "talktime balance 25") than money updates.
+    private val telecoms = setOf("AIRTEL")
+    private val moneyWords = Regex("""\b(wallet|airtel money|payments?\s+bank|added|debited|credited|paid|received)\b""", RegexOption.IGNORE_CASE)
+    private val planWords = Regex("""\b(\d+(?:\.\d+)?\s*(?:gb|mb)|data|talk\s*time|validity|sms(?:es)?\s+left|recharge|pack)\b""", RegexOption.IGNORE_CASE)
 
     private val accountDigits = Regex(
         """(?:a/c|acct|account|ac)\s*(?:no\.?|number)?\s*(?:ending\s*(?:with|in)?)?\s*[:.]?\s*[x*.]*\s*(\d{3,6})\b""", RegexOption.IGNORE_CASE,
@@ -56,6 +61,7 @@ object AccountParser {
     fun parse(address: String, body: String): AccountUpdate? {
         val entity = (SenderParser.parse(address) as? Sender.Business)?.entity ?: return null
         if (OtpExtractor.looksLikeOtp(body)) return null
+        if (entity in telecoms && !moneyWords.containsMatchIn(body)) return null
         val kind = when {
             entity in wallets || (wallet.containsMatchIn(body) && accountDigits.find(body) == null) -> AccountKind.WALLET
             creditCard.containsMatchIn(body) || cardIssuerHeader.containsMatchIn(entity) -> AccountKind.CARD
@@ -77,7 +83,10 @@ object AccountParser {
                     ?: return null
                 AccountUpdate(kind, entity, digits.takeLast(4), balance = num(balance))
             }
-            AccountKind.WALLET -> AccountUpdate(kind, entity, null, balance = num(balance))
+            AccountKind.WALLET -> {
+                if (planWords.containsMatchIn(body) && !wallet.containsMatchIn(body)) return null
+                AccountUpdate(kind, entity, null, balance = num(balance))
+            }
         }
     }
 }
