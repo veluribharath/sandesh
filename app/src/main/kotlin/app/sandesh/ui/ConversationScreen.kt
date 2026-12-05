@@ -96,8 +96,10 @@ fun ConversationScreen(
     onBlock: () -> Unit,
     onDeleteMessages: (List<Message>) -> Unit = {},
     initialSelection: Set<String> = emptySet(),
-    onReportSpam: () -> Unit = {},
-    starred: Set<String> = emptySet(),
+    /** Null hides "Report spam" (the Spam feature is off). */
+    onReportSpam: (() -> Unit)? = null,
+    /** Null hides starring (the feature is off). */
+    starred: Set<String>? = null,
     onStar: (List<Message>) -> Unit = {},
     /** A message to scroll to and highlight, e.g. one picked from search or Starred. */
     focusKey: String? = null,
@@ -151,11 +153,11 @@ fun ConversationScreen(
                     selected = emptySet()
                 },
                 onDelete = { confirmDeleteSelected = true },
-                onStar = {
+                onStar = if (starred == null) null else ({
                     onStar(messages.filter { it.key in selected })
                     selected = emptySet()
-                },
-                allStarred = messages.filter { it.key in selected }.all { it.starKey in starred },
+                }),
+                allStarred = starred != null && messages.filter { it.key in selected }.all { it.starKey in starred },
             ) else TopAppBar(
                 title = {
                     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -192,7 +194,7 @@ fun ConversationScreen(
                                 leadingIcon = { Sym(R.drawable.sym_block, null) },
                                 onClick = { menu = false; confirmBlock = true },
                             )
-                            if (!isGroup && !Contacts.isSaved(context, address)) DropdownMenuItem(
+                            if (onReportSpam != null && !isGroup && !Contacts.isSaved(context, address)) DropdownMenuItem(
                                 text = { Text("Report spam") },
                                 leadingIcon = { Sym(R.drawable.sym_report, null) },
                                 onClick = { menu = false; onReportSpam() },
@@ -236,7 +238,7 @@ fun ConversationScreen(
                         row,
                         showSender = isGroup,
                         selected = row.key in selected || row.key == focused,
-                        starred = row.m.starKey in starred,
+                        starred = starred?.contains(row.m.starKey) == true,
                         onClick = { if (selecting) selected = selected.toggle(row.key) },
                         onLongClick = { selected = selected.toggle(row.key) },
                     )

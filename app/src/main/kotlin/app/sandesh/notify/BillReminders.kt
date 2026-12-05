@@ -48,7 +48,7 @@ object BillReminders {
     fun schedule(context: Context) {
         val am = context.getSystemService(AlarmManager::class.java) ?: return
         val pi = checkIntent(context)
-        if (Prefs.get(context).billReminder.days <= 0) { am.cancel(pi); return }
+        if (days(context) <= 0) { am.cancel(pi); return }
         val now = LocalDateTime.now()
         val next = now.toLocalDate().atTime(checkAt).let { if (it.isAfter(now)) it else it.plusDays(1) }
         val at = next.atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
@@ -60,7 +60,7 @@ object BillReminders {
      * nothing, so opening the app at night doesn't wake anyone with a bill.
      */
     fun check(context: Context, now: LocalDateTime = LocalDateTime.now()) {
-        val days = Prefs.get(context).billReminder.days
+        val days = days(context)
         if (days <= 0 || now.toLocalTime().isBefore(LocalTime.of(8, 0))) return
         val today = now.toLocalDate()
         val since = today.minusDays(LOOK_BACK_DAYS).atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli()
@@ -77,6 +77,9 @@ object BillReminders {
         }
         sent.edit().putStringSet("sent", done).apply()
     }
+
+    /** 0 when reminders are off, or the feature isn't switched on yet. */
+    private fun days(context: Context): Int = Prefs.get(context).let { if (it.isOn(app.sandesh.settings.Feature.BILL_REMINDERS)) it.billReminder.days else 0 }
 
     fun title(bill: Bill, today: LocalDate): String {
         val card = bill.name + (bill.last4?.let { " card ··$it" } ?: " card")

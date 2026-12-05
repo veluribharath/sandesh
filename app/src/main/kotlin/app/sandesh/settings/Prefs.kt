@@ -22,6 +22,17 @@ enum class NotifyMode(val label: String) { POPUP("Alert"), SILENT("Silent"), OFF
 /** Delete OTP messages once they're this old; codes expire in minutes anyway. */
 enum class OtpCleanup(val label: String, val days: Int) { NEVER("Never", 0), DAY("After 1 day", 1), WEEK("After 7 days", 7) }
 
+/**
+ * New features that start switched off, so they can reach main safely and be turned on per
+ * phone from Settings > Try new features once they've been tried on a real phone.
+ */
+enum class Feature(val title: String, val detail: String) {
+    BILL_REMINDERS("Card bill reminders", "A reminder a few days before a credit card bill is due"),
+    UPCOMING("Upcoming tab", "Card bills, train and flight tickets, and parcels, read from SMS"),
+    SPAM("Spam folder", "Likely scam texts arrive silently in a Spam folder. Nothing is deleted."),
+    STARS("Starred messages and new search", "Star messages to keep them handy; search shows every matching message"),
+}
+
 /** How many days before a card's pay-by date to remind; another reminder comes on the day. */
 enum class BillReminder(val label: String, val days: Int) { OFF("Off", 0), ONE("1 day", 1), THREE("3 days", 3), FIVE("5 days", 5) }
 
@@ -54,6 +65,11 @@ class Prefs private constructor(private val sp: SharedPreferences?) {
         private set
     var billReminder by mutableStateOf(enumOf(sp?.getString(BILL_REMINDER, null), BillReminder.THREE))
         private set
+    private val features = Feature.entries.associateWith { f -> mutableStateOf(sp?.getBoolean(FEATURE + f.name, false) ?: false) }
+
+    fun isOn(f: Feature): Boolean = features.getValue(f).value
+    fun setFeature(f: Feature, on: Boolean) { features.getValue(f).value = on; sp?.edit()?.putBoolean(FEATURE + f.name, on)?.apply() }
+
     private val notifyModes = Category.entries.associateWith { c ->
         // Promotions arrive quietly unless the user asks otherwise.
         val default = if (c == Category.PROMOTIONS) NotifyMode.SILENT else NotifyMode.POPUP
@@ -86,6 +102,7 @@ class Prefs private constructor(private val sp: SharedPreferences?) {
         private const val NOTIFY = "notify_"
         private const val BILL_REMINDER = "bill_reminder"
         private const val HIDE_SPAM = "hide_spam"
+        private const val FEATURE = "feature_"
 
         @Volatile private var instance: Prefs? = null
 
@@ -95,6 +112,9 @@ class Prefs private constructor(private val sp: SharedPreferences?) {
 
         /** Defaults only, nothing saved: for previews and screenshot tests. */
         fun inMemory() = Prefs(null)
+
+        /** In-memory, with every new feature on: for screenshot tests of those features. */
+        fun allFeatures() = Prefs(null).apply { Feature.entries.forEach { setFeature(it, true) } }
 
         private inline fun <reified E : Enum<E>> enumOf(name: String?, default: E): E =
             enumValues<E>().firstOrNull { it.name == name } ?: default

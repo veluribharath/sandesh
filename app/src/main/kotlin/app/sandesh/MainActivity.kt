@@ -37,6 +37,7 @@ import app.sandesh.ui.UpcomingScreen
 import app.sandesh.ui.HomeNavigationBar
 import app.sandesh.ui.activeSims
 import app.sandesh.settings.Prefs
+import app.sandesh.settings.Feature
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import kotlinx.coroutines.Dispatchers
@@ -117,8 +118,12 @@ class MainActivity : FragmentActivity() {
                 BackHandler(enabled = screen != Screen.Inbox) { screen = (screen as? Screen.Thread)?.back ?: Screen.Inbox }
                 val prefs = Prefs.get(this@MainActivity)
                 // Turning scam filtering on or off re-sorts the inbox right away.
-                LaunchedEffect(prefs.hideSpam) { viewModel.reload() }
-                val nav: @Composable () -> Unit = { HomeNavigationBar(screen) { screen = it } }
+                LaunchedEffect(prefs.hideSpam, prefs.isOn(Feature.SPAM)) { viewModel.reload() }
+                // A switched-off feature's screen can't stay open.
+                LaunchedEffect(prefs.isOn(Feature.UPCOMING), prefs.isOn(Feature.SPAM)) {
+                    if ((screen == Screen.Upcoming && !prefs.isOn(Feature.UPCOMING)) || (screen == Screen.Spam && !prefs.isOn(Feature.SPAM))) screen = Screen.Inbox
+                }
+                val nav: @Composable () -> Unit = { HomeNavigationBar(screen, prefs.isOn(Feature.UPCOMING)) { screen = it } }
 
                 when (val s = screen) {
                     Screen.Inbox -> ConversationListScreen(
@@ -135,6 +140,7 @@ class MainActivity : FragmentActivity() {
                         onOpenSpam = { screen = Screen.Spam },
                         found = found,
                         starred = starred,
+                        newSearch = prefs.isOn(Feature.STARS),
                         onOpenMessage = { m ->
                             val chat = conversations.orEmpty().firstOrNull { it.threadId == m.threadId }
                             screen = Screen.Thread(m.threadId, chat?.address ?: m.address, focusKey = m.key)
@@ -181,10 +187,10 @@ class MainActivity : FragmentActivity() {
                             onDelete = { viewModel.delete(s.threadId); viewModel.close(); screen = Screen.Inbox },
                             onDeleteMessages = viewModel::deleteMessages,
                             onBlock = { viewModel.block(s.address, s.threadId); viewModel.close(); screen = Screen.Inbox },
-                            starred = stars.keys,
+                            starred = if (prefs.isOn(Feature.STARS)) stars.keys else null,
                             onStar = viewModel::toggleStar,
                             focusKey = s.focusKey,
-                            onReportSpam = { viewModel.reportSpam(listOf(s.address)); viewModel.close(); screen = Screen.Inbox },
+                            onReportSpam = if (!prefs.isOn(Feature.SPAM)) null else ({ viewModel.reportSpam(listOf(s.address)); viewModel.close(); screen = Screen.Inbox }),
                         )
                     }
                     is Screen.New -> NewMessageScreen(
@@ -211,7 +217,8 @@ class MainActivity : FragmentActivity() {
         val threadFromNotification = intent.getLongExtra(EXTRA_THREAD_ID, -1)
         when {
             threadFromNotification >= 0 -> openThread(threadFromNotification, null, "")
-            intent.getStringExtra(EXTRA_OPEN) == OPEN_UPCOMING -> screen = Screen.Upcoming
+            intent.getStringExtra(EXTRA_OPEN) == OPEN_UPCOMING ->
+                screen = if (Prefs.get(this).isOn(Feature.UPCOMING)) Screen.Upcoming else Screen.Finance
             intent.action == Intent.ACTION_SENDTO || intent.action == Intent.ACTION_VIEW -> {
                 val address = intent.data?.schemeSpecificPart?.substringBefore('?')?.split(',', ';')?.firstOrNull()?.trim()
                 val draft = intent.getStringExtra("sms_body") ?: intent.getStringExtra(Intent.EXTRA_TEXT).orEmpty()

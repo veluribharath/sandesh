@@ -73,11 +73,11 @@ class NewFeaturesScreenshotTest {
     }
 
     @Test fun upcoming() = shot("upcoming") {
-        UpcomingScreen(upcoming, showAmounts = true, onOpenThread = {}, onOpenBill = {}, bottomBar = { HomeNavigationBar(Screen.Upcoming) {} }, today = today)
+        UpcomingScreen(upcoming, showAmounts = true, onOpenThread = {}, onOpenBill = {}, bottomBar = { HomeNavigationBar(Screen.Upcoming, showUpcoming = true) {} }, today = today)
     }
 
     @Test fun upcomingEmpty() = shot("upcoming-empty") {
-        UpcomingScreen(UpcomingData(emptyList(), emptyList()), showAmounts = false, onOpenThread = {}, onOpenBill = {}, bottomBar = { HomeNavigationBar(Screen.Upcoming) {} })
+        UpcomingScreen(UpcomingData(emptyList(), emptyList()), showAmounts = false, onOpenThread = {}, onOpenBill = {}, bottomBar = { HomeNavigationBar(Screen.Upcoming, showUpcoming = true) {} })
     }
 
     private val spam = listOf(
@@ -89,7 +89,7 @@ class NewFeaturesScreenshotTest {
     @Test fun spamFolder() = shot("spam") { SpamScreen(spam, {}, {}, {}, {}) }
 
     @Test fun inboxWithSpamChip() = shot("inbox-spam-chip") {
-        ConversationListScreen(SampleData.conversations + spam, null, {}, {}, {}, { HomeNavigationBar(Screen.Inbox) {} })
+        ConversationListScreen(SampleData.conversations + spam, null, {}, {}, {}, { HomeNavigationBar(Screen.Inbox, showUpcoming = true) {} })
     }
 
     private fun msg(id: Long, thread: Long, address: String, body: String, ago: Long, incoming: Boolean = true) = Message(
@@ -109,11 +109,11 @@ class NewFeaturesScreenshotTest {
     )
 
     @Test fun searchMessages() = shot("search-messages") {
-        ConversationListScreen(SampleData.conversations, null, {}, {}, {}, found = found, starred = starred.take(1), initialQuery = "plumber")
+        ConversationListScreen(SampleData.conversations, null, {}, {}, {}, found = found, starred = starred.take(1), initialQuery = "plumber", newSearch = true)
     }
 
     @Test fun searchStarred() = shot("search-starred") {
-        ConversationListScreen(SampleData.conversations, null, {}, {}, {}, starred = starred, initialQuery = "")
+        ConversationListScreen(SampleData.conversations, null, {}, {}, {}, starred = starred, initialQuery = "", newSearch = true)
     }
 
     @Test fun conversationStarred() = shot("conversation-starred") {
@@ -124,10 +124,10 @@ class NewFeaturesScreenshotTest {
     }
 
     @Test fun conversationStarSelecting() = shot("conversation-star-selecting") {
-        ConversationScreen("+919876543210", SampleData.messages, "", {}, { _, _, _ -> }, {}, {}, initialSelection = setOf("s4"))
+        ConversationScreen("+919876543210", SampleData.messages, "", {}, { _, _, _ -> }, {}, {}, initialSelection = setOf("s4"), starred = emptySet())
     }
 
     @Test fun settingsNewRows() = shot("settings-new") {
-        SettingsScreen(Prefs.inMemory(), true, emptyList(), "0.7.0") { HomeNavigationBar(Screen.Settings) {} }
+        SettingsScreen(Prefs.allFeatures(), true, emptyList(), "0.7.0") { HomeNavigationBar(Screen.Settings, showUpcoming = true) {} }
     }
 }
