@@ -166,9 +166,10 @@ class RecentlyDeleted private constructor(private val context: Context) {
                     pv.put("text", text.orEmpty())
                 } else {
                     val file = File(files, "p${System.nanoTime()}")
-                    val copied = resolver.openInputStream(partUri)?.use { input -> file.outputStream().use { input.copyTo(it) } }
-                    if (copied == null) continue
                     written += file
+                    val copied = resolver.openInputStream(partUri)?.use { input -> file.outputStream().use { input.copyTo(it) } }
+                    // A photo we can't read would be lost on restore: keep the original instead.
+                    if (copied == null) throw java.io.IOException("Couldn't read MMS part ${c.getLong(0)}")
                     pv.put("file", file.name)
                 }
                 db.insertOrThrow("parts", null, pv)

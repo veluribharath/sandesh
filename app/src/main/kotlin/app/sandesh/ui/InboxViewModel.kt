@@ -23,6 +23,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.async
 import kotlinx.coroutines.launch
 
 /**
@@ -59,7 +60,7 @@ class InboxViewModel(app: Application) : AndroidViewModel(app) {
     private val _deleted = MutableStateFlow<List<DeletedChat>>(emptyList())
     val deleted: StateFlow<List<DeletedChat>> = _deleted
     /** Batches the last delete put in Recently deleted, so the snackbar can undo it. */
-    private var lastDelete: List<Long> = emptyList()
+    private var lastDelete: kotlinx.coroutines.Deferred<List<Long>>? = null
 
     private var openThread: Long? = null
     private var reloadJob: Job? = null
@@ -174,14 +175,15 @@ class InboxViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun deleteThreads(ids: Collection<Long>) {
-        viewModelScope.launch(Dispatchers.IO) { removeThreads(ids) }
+        // Undo waits for this very move, however long copying a big chat takes.
+        lastDelete = viewModelScope.async(Dispatchers.IO) { removeThreads(ids) }
     }
 
     fun deleteMessages(messages: Collection<Message>) {
         val thread = openThread
         viewModelScope.launch(Dispatchers.IO) {
             if (useBin() && thread != null) {
-                if (!toBin { listOfNotNull(bin.moveMessages(store, messages, store.addressOf(thread))) }) return@launch
+                toBin { listOfNotNull(bin.moveMessages(store, messages, store.addressOf(thread))) } ?: return@launch
             } else {
                 store.deleteMessages(messages)
             }
@@ -192,22 +194,24 @@ class InboxViewModel(app: Application) : AndroidViewModel(app) {
     private fun useBin() = prefs.isOn(app.sandesh.settings.Feature.RECENTLY_DELETED)
 
     /** Deletes whole chats: into Recently deleted when that's on, otherwise for good. */
-    private suspend fun removeThreads(ids: Collection<Long>) {
-        if (useBin()) toBin { bin.moveThreads(store, ids) } else ids.forEach { store.deleteThread(it) }
+    /** Returns the Recently deleted batches it made (none when deleting for good, or on failure). */
+    private suspend fun removeThreads(ids: Collection<Long>): List<Long> {
+        if (useBin()) return toBin { bin.moveThreads(store, ids) }.orEmpty()
+        ids.forEach { store.deleteThread(it) }
+        return emptyList()
     }
 
     /** Runs a move into Recently deleted. If the copy fails nothing is deleted, and the user is told. */
-    private suspend fun toBin(move: () -> List<Long>): Boolean {
+    private suspend fun toBin(move: () -> List<Long>): List<Long>? {
         val batches = runCatching(move).getOrElse {
             android.util.Log.w("SandeshBin", "couldn't move to Recently deleted", it)
             kotlinx.coroutines.withContext(Dispatchers.Main) {
                 android.widget.Toast.makeText(getApplication(), "Couldn't delete: there may not be enough space on the phone", android.widget.Toast.LENGTH_LONG).show()
             }
-            return false
+            return null
         }
-        lastDelete = batches
         loadDeleted()
-        return true
+        return batches
     }
 
     fun loadDeleted() {
@@ -230,9 +234,12 @@ class InboxViewModel(app: Application) : AndroidViewModel(app) {
 
     /** Undoes the last delete, from the snackbar. */
     fun undoDelete() {
-        val batches = lastDelete.takeIf { it.isNotEmpty() } ?: return
-        lastDelete = emptyList()
-        restoreDeleted(batches)
+        val pending = lastDelete ?: return
+        lastDelete = null
+        viewModelScope.launch(Dispatchers.IO) {
+            val batches = pending.await()
+            if (batches.isNotEmpty()) restoreDeleted(batches)
+        }
     }
 
     fun deleteForever(batches: Collection<Long>) {
