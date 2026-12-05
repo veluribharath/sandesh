@@ -32,6 +32,10 @@ enum class Feature(val title: String, val detail: String) {
     SPAM("Spam folder", "Likely scam texts arrive silently in a Spam folder. Nothing is deleted."),
     STARS("Starred messages and new search", "Star messages to keep them handy; search shows every matching message"),
     RECENTLY_DELETED("Recently deleted", "Deleted chats wait 30 days in Recently deleted, so you can put them back"),
+    PINS("Pin chats", "Keep chosen chats at the top of their tab"),
+    KEEP_PLACE("Come back to where you were", "Back from a chat returns to the same tab, search and scroll position"),
+    TIPS("Tips and Mark all read", "A one-time tip about press and hold, and a Mark all read button on each tab"),
+    HAPTICS("Vibration feedback", "A short buzz when you copy an OTP, pin, move, delete or mark chats read"),
 }
 
 /** How many days before a card's pay-by date to remind; another reminder comes on the day. */
@@ -66,6 +70,11 @@ class Prefs private constructor(private val sp: SharedPreferences?) {
         private set
     var billReminder by mutableStateOf(enumOf(sp?.getString(BILL_REMINDER, null), BillReminder.THREE))
         private set
+    /** The one-time "press and hold a chat" tip was closed (or the user found long-press on their own). */
+    var longPressTipSeen by mutableStateOf(sp?.getBoolean(TIP_LONG_PRESS, false) ?: false)
+        private set
+    fun markLongPressTipSeen() { if (!longPressTipSeen) { longPressTipSeen = true; sp?.edit()?.putBoolean(TIP_LONG_PRESS, true)?.apply() } }
+
     private val features = Feature.entries.associateWith { f -> mutableStateOf(sp?.getBoolean(FEATURE + f.name, false) ?: false) }
 
     fun isOn(f: Feature): Boolean = features.getValue(f).value
@@ -104,6 +113,7 @@ class Prefs private constructor(private val sp: SharedPreferences?) {
         private const val BILL_REMINDER = "bill_reminder"
         private const val HIDE_SPAM = "hide_spam"
         private const val FEATURE = "feature_"
+        private const val TIP_LONG_PRESS = "tip_long_press_seen"
 
         @Volatile private var instance: Prefs? = null
 

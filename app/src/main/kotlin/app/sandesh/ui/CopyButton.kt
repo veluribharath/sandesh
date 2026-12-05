@@ -18,6 +18,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import app.sandesh.R
 import app.sandesh.otp.copySensitive
@@ -27,18 +30,24 @@ import kotlinx.coroutines.delay
 @Composable
 fun CopyButton(code: String, modifier: Modifier = Modifier, label: String = "OTP") {
     val context = LocalContext.current
+    val haptics = rememberHaptics()
     var copied by remember { mutableStateOf(false) }
     LaunchedEffect(copied) { if (copied) { delay(2000); copied = false } }
     FilledTonalButton(
         onClick = {
             copySensitive(context, label, code)
             copied = true
+            haptics.confirm()
         },
         modifier = modifier.heightIn(min = 48.dp),
         contentPadding = PaddingValues(horizontal = 16.dp),
     ) {
         AnimatedContent(copied, label = "copy") { done ->
-            Row(verticalAlignment = Alignment.CenterVertically) {
+            // With feedback on, TalkBack also says "Copied" when the label changes.
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = if (haptics.on) Modifier.semantics { liveRegion = LiveRegionMode.Polite } else Modifier,
+            ) {
                 Sym(if (done) R.drawable.sym_check else R.drawable.sym_content_copy, null, Modifier.size(20.dp))
                 Spacer(Modifier.width(8.dp))
                 Text(if (done) "Copied" else "Copy")
