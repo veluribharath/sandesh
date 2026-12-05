@@ -32,9 +32,12 @@ import app.sandesh.ui.NewMessageScreen
 import app.sandesh.ui.SandeshTheme
 import app.sandesh.ui.SetupScreen
 import app.sandesh.ui.SettingsScreen
+import app.sandesh.ui.SpamScreen
+import app.sandesh.ui.UpcomingScreen
 import app.sandesh.ui.HomeNavigationBar
 import app.sandesh.ui.activeSims
 import app.sandesh.settings.Prefs
+import app.sandesh.settings.Feature
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import kotlinx.coroutines.Dispatchers
@@ -44,10 +47,12 @@ import kotlinx.coroutines.withContext
 /** Which screen is showing. Kept tiny on purpose: three screens don't need a navigation library. */
 sealed interface Screen {
     data object Inbox : Screen
-    data class Thread(val threadId: Long, val address: String, val draft: String = "") : Screen
+    data class Thread(val threadId: Long, val address: String, val draft: String = "", val focusKey: String? = null, val back: Screen = Inbox) : Screen
     data class New(val draft: String = "") : Screen
     data object Finance : Screen
+    data object Upcoming : Screen
     data object Settings : Screen
+    data object Spam : Screen
 }
 
 // FragmentActivity (a ComponentActivity) so the fingerprint / PIN prompt can attach to it.
@@ -66,6 +71,7 @@ class MainActivity : FragmentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         Notifications.createChannels(this)
+        app.sandesh.notify.BillReminders.createChannel(this)
         isDefault = DefaultSmsApp.isDefault(this)
         handleIntent(intent)
 
@@ -92,7 +98,7 @@ class MainActivity : FragmentActivity() {
                     isDefault = DefaultSmsApp.isDefault(this@MainActivity)
                     // The role may have gone away and come back while we were paused, emptying
                     // the list while we had no access, so read it again on every return.
-                    if (isDefault) { viewModel.reload(); viewModel.cleanUpOldOtps() }
+                    if (isDefault) { viewModel.reload(); viewModel.cleanUpOldOtps(); viewModel.checkBills() }
                 }
 
                 if (!isDefault) {
@@ -104,10 +110,20 @@ class MainActivity : FragmentActivity() {
                 val conversations by viewModel.conversations.collectAsState()
                 val messages by viewModel.messages.collectAsState()
                 val searchHits by viewModel.searchHits.collectAsState()
+                val found by viewModel.found.collectAsState()
+                val starred by viewModel.starred.collectAsState()
+                val upcoming by viewModel.upcoming.collectAsState()
+                val stars = remember { app.sandesh.data.Starred.get(this@MainActivity) }
 
-                BackHandler(enabled = screen != Screen.Inbox) { screen = Screen.Inbox }
+                BackHandler(enabled = screen != Screen.Inbox) { screen = (screen as? Screen.Thread)?.back ?: Screen.Inbox }
                 val prefs = Prefs.get(this@MainActivity)
-                val nav: @Composable () -> Unit = { HomeNavigationBar(screen) { screen = it } }
+                // Turning scam filtering on or off re-sorts the inbox right away.
+                LaunchedEffect(prefs.hideSpam, prefs.isOn(Feature.SPAM)) { viewModel.reload() }
+                // A switched-off feature's screen can't stay open.
+                LaunchedEffect(prefs.isOn(Feature.UPCOMING), prefs.isOn(Feature.SPAM)) {
+                    if ((screen == Screen.Upcoming && !prefs.isOn(Feature.UPCOMING)) || (screen == Screen.Spam && !prefs.isOn(Feature.SPAM))) screen = Screen.Inbox
+                }
+                val nav: @Composable () -> Unit = { HomeNavigationBar(screen, prefs.isOn(Feature.UPCOMING)) { screen = it } }
 
                 when (val s = screen) {
                     Screen.Inbox -> ConversationListScreen(
@@ -121,18 +137,49 @@ class MainActivity : FragmentActivity() {
                         onMarkRead = viewModel::markRead,
                         onMoveToCategory = viewModel::moveToCategory,
                         onUndoMove = viewModel::undoMove,
+                        onOpenSpam = { screen = Screen.Spam },
+                        found = found,
+                        starred = starred,
+                        newSearch = prefs.isOn(Feature.STARS),
+                        spamSeenAt = app.sandesh.data.SpamFilter.get(this@MainActivity).seenAt,
+                        onOpenMessage = { m ->
+                            val chat = conversations.orEmpty().firstOrNull { it.threadId == m.threadId }
+                            screen = Screen.Thread(m.threadId, chat?.address ?: m.address, focusKey = m.key)
+                        },
                     )
+                    Screen.Spam -> {
+                        LaunchedEffect(Unit) { app.sandesh.data.SpamFilter.get(this@MainActivity).markSeen() }
+                        SpamScreen(
+                        chats = conversations.orEmpty().filter { it.isSpam },
+                        onBack = { screen = Screen.Inbox },
+                        onOpen = { screen = Screen.Thread(it.threadId, it.address, back = Screen.Spam) },
+                        onNotSpam = { viewModel.markNotSpam(listOf(it.address)) },
+                        onDeleteAll = viewModel::deleteThreads,
+                    )
+                    }
                     Screen.Finance -> FinanceScreen(
-                        onOpenThread = { id, address -> screen = Screen.Thread(id, address) },
+                        onOpenThread = { id, address -> screen = Screen.Thread(id, address, back = Screen.Finance) },
                         askBeforeShowing = prefs.balanceLock,
                         bottomBar = nav,
                     )
+                    Screen.Upcoming -> {
+                        LaunchedEffect(Unit) { viewModel.loadUpcoming() }
+                        UpcomingScreen(
+                            data = upcoming,
+                            showAmounts = !prefs.balanceLock || app.sandesh.security.BalanceLock.unlocked,
+                            onOpenThread = { id -> openThread(id, null, "", back = Screen.Upcoming) },
+                            // The statement SMS, in its bank chat, scrolled to and highlighted.
+                            onOpenBill = { b -> if (b.threadId >= 0) openThread(b.threadId, null, "", back = Screen.Upcoming, focusKey = "s${b.messageId}") else screen = Screen.Finance },
+                            bottomBar = nav,
+                        )
+                    }
                     Screen.Settings -> SettingsScreen(
                         prefs = prefs,
                         isDefaultSmsApp = isDefault,
                         sims = remember { activeSims(this@MainActivity) },
                         versionName = BuildConfig.VERSION_NAME,
                         bottomBar = nav,
+                        onOpenSpam = { screen = Screen.Spam },
                     )
                     is Screen.Thread -> {
                         LaunchedEffect(s.threadId) { viewModel.open(s.threadId) }
@@ -140,11 +187,15 @@ class MainActivity : FragmentActivity() {
                             address = s.address,
                             messages = messages,
                             initialText = s.draft,
-                            onBack = { viewModel.close(); screen = Screen.Inbox },
+                            onBack = { viewModel.close(); screen = s.back },
                             onSend = { text, sub, image -> viewModel.send(s.address, text, sub, image) },
                             onDelete = { viewModel.delete(s.threadId); viewModel.close(); screen = Screen.Inbox },
                             onDeleteMessages = viewModel::deleteMessages,
                             onBlock = { viewModel.block(s.address, s.threadId); viewModel.close(); screen = Screen.Inbox },
+                            starred = if (prefs.isOn(Feature.STARS)) stars.keys else null,
+                            onStar = viewModel::toggleStar,
+                            focusKey = s.focusKey,
+                            onReportSpam = if (!prefs.isOn(Feature.SPAM)) null else ({ viewModel.reportSpam(listOf(s.address)); viewModel.close(); screen = Screen.Inbox }),
                         )
                     }
                     is Screen.New -> NewMessageScreen(
@@ -162,6 +213,7 @@ class MainActivity : FragmentActivity() {
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
+        setIntent(intent)
         handleIntent(intent)
     }
 
@@ -171,6 +223,8 @@ class MainActivity : FragmentActivity() {
         val threadFromNotification = intent.getLongExtra(EXTRA_THREAD_ID, -1)
         when {
             threadFromNotification >= 0 -> openThread(threadFromNotification, null, "")
+            intent.action == ACTION_OPEN_UPCOMING || intent.getStringExtra(EXTRA_OPEN) == OPEN_UPCOMING ->
+                screen = if (Prefs.get(this).isOn(Feature.UPCOMING)) Screen.Upcoming else Screen.Finance
             intent.action == Intent.ACTION_SENDTO || intent.action == Intent.ACTION_VIEW -> {
                 val address = intent.data?.schemeSpecificPart?.substringBefore('?')?.split(',', ';')?.firstOrNull()?.trim()
                 val draft = intent.getStringExtra("sms_body") ?: intent.getStringExtra(Intent.EXTRA_TEXT).orEmpty()
@@ -181,7 +235,7 @@ class MainActivity : FragmentActivity() {
         }
     }
 
-    private fun openThread(threadId: Long?, address: String?, draft: String) {
+    private fun openThread(threadId: Long?, address: String?, draft: String, back: Screen = Screen.Inbox, focusKey: String? = null) {
         val store = MessageStore(this)
         lifecycleScope.launch {
             val (id, addr) = withContext(Dispatchers.IO) {
@@ -190,11 +244,15 @@ class MainActivity : FragmentActivity() {
                     else -> store.threadIdFor(address!!) to address
                 }
             }
-            if (addr.isNotBlank()) screen = Screen.Thread(id, addr, draft)
+            if (addr.isNotBlank()) screen = Screen.Thread(id, addr, draft, back = back, focusKey = focusKey)
         }
     }
 
     companion object {
         const val EXTRA_THREAD_ID = "thread_id"
+        const val EXTRA_OPEN = "open"
+        const val OPEN_UPCOMING = "upcoming"
+        const val ACTION_OPEN_UPCOMING = "app.sandesh.action.OPEN_UPCOMING"
+        const val ACTION_OPEN_THREAD = "app.sandesh.action.OPEN_THREAD"
     }
 }

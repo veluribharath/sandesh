@@ -41,7 +41,10 @@ data class Conversation(
     val category: Category,
     /** True when the user picked this chat's tab with "Move to category". */
     val overridden: Boolean = false,
+    /** Why this chat is in the Spam folder, or null when it isn't. */
+    val spamReason: String? = null,
 ) {
+    val isSpam get() = spamReason != null
     val recipients get() = address.split(", ").filter { it.isNotBlank() }
     val isGroup get() = recipients.size > 1
 }
@@ -69,6 +72,7 @@ class MessageStore(private val context: Context) {
 
     private val mms = MmsStore(context)
     private val overrides = SavedOverrides.get(context)
+    private val spam = SpamFilter.get(context)
 
     /** Newest message of each conversation (SMS or MMS), sorted newest first. */
     fun conversations(scanLimit: Int = 8000): List<Conversation> {
@@ -98,6 +102,8 @@ class MessageStore(private val context: Context) {
                 // unless the user moved this sender to a tab of their choice.
                 category = overrides.classify(address, m.body),
                 overridden = overrides.forAddress(address) != null,
+                // Detection reads only what the sender wrote; a sender the user reported stays in Spam either way.
+                spamReason = spam.verdict(address, m.body, incoming = m.isIncoming)?.reason,
             )
         }
     }
@@ -157,6 +163,48 @@ class MessageStore(private val context: Context) {
         return out
     }
 
+    /** Credit card bills from statement SMS since [from], each marked paid if a card payment came later. */
+    fun bills(from: Long): List<app.sandesh.core.Bill> {
+        val statements = ArrayList<app.sandesh.core.Bills.Statement>()
+        val payments = ArrayList<app.sandesh.core.Bills.Payment>()
+        val zone = java.time.ZoneId.systemDefault()
+        query(
+            "${Telephony.Sms.TYPE} = ? AND ${Telephony.Sms.DATE} >= ?",
+            arrayOf(Telephony.Sms.MESSAGE_TYPE_INBOX.toString(), from.toString()),
+            "${Telephony.Sms.DATE} DESC",
+        ) { m ->
+            if (overrides.classify(m.address, m.body) == Category.TRANSACTIONS) {
+                app.sandesh.core.AccountParser.parse(m.address, m.body)?.let { u ->
+                    if (u.dueDate != null && u.totalDue != null) {
+                        val day = java.time.Instant.ofEpochMilli(m.date).atZone(zone).toLocalDate()
+                        statements += app.sandesh.core.Bills.Statement(u, m.date, day, m.threadId, m.id)
+                    }
+                }
+                FinanceParser.parse(m.address, m.body)?.let { tx ->
+                    if (tx.direction == app.sandesh.core.Direction.TRANSFER) payments += app.sandesh.core.Bills.Payment(tx, m.date, m.body)
+                }
+            }
+        }
+        return app.sandesh.core.Bills.from(statements, payments)
+    }
+
+    /** Train and flight bookings and parcels from SMS since [from], folded per booking. */
+    fun trips(from: Long, today: java.time.LocalDate): List<app.sandesh.core.UpcomingTrip> {
+        val seen = ArrayList<app.sandesh.core.Upcoming.Sighting>()
+        val zone = java.time.ZoneId.systemDefault()
+        query(
+            "${Telephony.Sms.TYPE} = ? AND ${Telephony.Sms.DATE} >= ?",
+            arrayOf(Telephony.Sms.MESSAGE_TYPE_INBOX.toString(), from.toString()),
+            "${Telephony.Sms.DATE} DESC",
+            5000,
+        ) { m ->
+            if (overrides.classify(m.address, m.body) == Category.PROMOTIONS) return@query
+            val day = java.time.Instant.ofEpochMilli(m.date).atZone(zone).toLocalDate()
+            app.sandesh.core.TripParser.parse(m.address, m.body, day)?.let { seen += app.sandesh.core.Upcoming.Sighting(it, m.date, day, m.threadId) }
+        }
+        return app.sandesh.core.Upcoming.collect(seen, today)
+    }
+
     /** Threads that contain [text] in any SMS or MMS. */
     fun searchThreads(text: String, limit: Int = 1000): Set<Long> {
         val out = HashSet<Long>()
@@ -166,6 +214,29 @@ class MessageStore(private val context: Context) {
             mms.rows("${Telephony.Mms._ID} IN (${ids.joinToString(",")})", null).forEach { out += it.threadId }
         }
         return out
+    }
+
+    /** Messages (SMS and MMS) containing [text], newest first. */
+    fun searchMessages(text: String, limit: Int = 300): List<Message> {
+        val out = ArrayList<Message>()
+        query("${Telephony.Sms.BODY} LIKE ?", arrayOf("%$text%"), "${Telephony.Sms.DATE} DESC", limit) { out += it }
+        val ids = mms.searchText(text)
+        if (ids.isNotEmpty()) {
+            mms.rows("${Telephony.Mms._ID} IN (${ids.joinToString(",")})", null, limit = 100).forEach { out += mmsMessage(it, null) }
+        }
+        return out.sortedByDescending { it.date }.take(limit)
+    }
+
+    /** The starred messages that still exist, newest first. Keys look like "s123@date" (see [starKey]). */
+    fun starredMessages(keys: Set<String>): List<Message> {
+        if (keys.isEmpty()) return emptyList()
+        val ids = keys.map { it.substringBefore('@') }
+        val sms = ids.filter { it.startsWith("s") }.mapNotNull { it.drop(1).toLongOrNull() }
+        val mmsIds = ids.filter { it.startsWith("m") }.mapNotNull { it.drop(1).toLongOrNull() }
+        val out = ArrayList<Message>()
+        if (sms.isNotEmpty()) query("${Telephony.Sms._ID} IN (${sms.joinToString(",")})", null, "${Telephony.Sms.DATE} DESC") { out += it }
+        if (mmsIds.isNotEmpty()) mms.rows("${Telephony.Mms._ID} IN (${mmsIds.joinToString(",")})", null).forEach { out += mmsMessage(it, null) }
+        return out.filter { it.starKey in keys }.sortedByDescending { it.date }
     }
 
     /** Builds a [Message] from an MMS row. [bodyOverride] skips loading the parts. */

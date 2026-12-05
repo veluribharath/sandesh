@@ -26,6 +26,10 @@ object Contacts {
         return name
     }
 
+    /** True when this number is saved in the phone's contacts. */
+    fun isSaved(context: Context, address: String): Boolean =
+        SenderParser.parse(address) is Sender.Person && displayName(context, address) != address
+
     fun clearCache() = cache.clear()
 
     /** Fixed names, for screenshot tests that have no contacts database. */

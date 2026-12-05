@@ -56,6 +56,9 @@ object Notifications {
         ) return
         createChannels(context)
 
+        // Likely scams go to the Spam folder without a sound or a notification.
+        if (!group && app.sandesh.data.SpamFilter.get(context).verdict(chatAddress, body) != null) return
+
         // The tab the user moved this sender to wins, so its channel (and sound) follows.
         val category = app.sandesh.data.SavedOverrides.get(context).classify(chatAddress, body)
         val prefs = app.sandesh.settings.Prefs.get(context)
@@ -67,9 +70,9 @@ object Notifications {
 
         val open = PendingIntent.getActivity(
             context, id,
-            Intent(context, MainActivity::class.java)
+            Intent(MainActivity.ACTION_OPEN_THREAD, android.net.Uri.parse("sandesh://thread/$threadId"), context, MainActivity::class.java)
                 .putExtra(MainActivity.EXTRA_THREAD_ID, threadId)
-                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP),
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
 

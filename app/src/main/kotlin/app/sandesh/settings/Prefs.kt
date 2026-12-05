@@ -23,6 +23,20 @@ enum class NotifyMode(val label: String) { POPUP("Alert"), SILENT("Silent"), OFF
 enum class OtpCleanup(val label: String, val days: Int) { NEVER("Never", 0), DAY("After 1 day", 1), WEEK("After 7 days", 7) }
 
 /**
+ * New features that start switched off, so they can reach main safely and be turned on per
+ * phone from Settings > Try new features once they've been tried on a real phone.
+ */
+enum class Feature(val title: String, val detail: String) {
+    BILL_REMINDERS("Card bill reminders", "A reminder a few days before a credit card bill is due"),
+    UPCOMING("Upcoming tab", "Card bills, train and flight tickets, and parcels, read from SMS"),
+    SPAM("Spam folder", "Likely scam texts arrive silently in a Spam folder. Nothing is deleted."),
+    STARS("Starred messages and new search", "Star messages to keep them handy; search shows every matching message"),
+}
+
+/** How many days before a card's pay-by date to remind; another reminder comes on the day. */
+enum class BillReminder(val label: String, val days: Int) { OFF("Off", 0), ONE("1 day", 1), THREE("3 days", 3), FIVE("5 days", 5) }
+
+/**
  * The user's choices, kept on this phone only. Each value is Compose state, so
  * screens redraw as soon as a setting changes.
  */
@@ -46,6 +60,16 @@ class Prefs private constructor(private val sp: SharedPreferences?) {
         private set
     var otpCleanup by mutableStateOf(enumOf(sp?.getString(OTP_CLEANUP, null), OtpCleanup.NEVER))
         private set
+    /** Move likely scam texts to the Spam folder, silently. */
+    var hideSpam by mutableStateOf(sp?.getBoolean(HIDE_SPAM, true) ?: true)
+        private set
+    var billReminder by mutableStateOf(enumOf(sp?.getString(BILL_REMINDER, null), BillReminder.THREE))
+        private set
+    private val features = Feature.entries.associateWith { f -> mutableStateOf(sp?.getBoolean(FEATURE + f.name, false) ?: false) }
+
+    fun isOn(f: Feature): Boolean = features.getValue(f).value
+    fun setFeature(f: Feature, on: Boolean) { features.getValue(f).value = on; sp?.edit()?.putBoolean(FEATURE + f.name, on)?.apply() }
+
     private val notifyModes = Category.entries.associateWith { c ->
         // Promotions arrive quietly unless the user asks otherwise.
         val default = if (c == Category.PROMOTIONS) NotifyMode.SILENT else NotifyMode.POPUP
@@ -57,6 +81,8 @@ class Prefs private constructor(private val sp: SharedPreferences?) {
     fun updateHideOnLockScreen(v: Boolean) { hideOnLockScreen = v; sp?.edit()?.putBoolean(LOCK, v)?.apply() }
     fun updateOtpCleanup(v: OtpCleanup) { otpCleanup = v; sp?.edit()?.putString(OTP_CLEANUP, v.name)?.apply() }
 
+    fun updateHideSpam(v: Boolean) { hideSpam = v; sp?.edit()?.putBoolean(HIDE_SPAM, v)?.apply() }
+    fun updateBillReminder(v: BillReminder) { billReminder = v; sp?.edit()?.putString(BILL_REMINDER, v.name)?.apply() }
     fun updateThemeMode(v: ThemeMode) { themeMode = v; sp?.edit()?.putString(THEME, v.name)?.apply() }
     fun updateTextSize(v: TextSize) { textSize = v; sp?.edit()?.putString(TEXT_SIZE, v.name)?.apply() }
     fun updateDynamicColor(v: Boolean) { dynamicColor = v; sp?.edit()?.putBoolean(DYNAMIC, v)?.apply() }
@@ -74,6 +100,9 @@ class Prefs private constructor(private val sp: SharedPreferences?) {
         private const val LOCK = "hide_on_lock_screen"
         private const val OTP_CLEANUP = "otp_cleanup"
         private const val NOTIFY = "notify_"
+        private const val BILL_REMINDER = "bill_reminder"
+        private const val HIDE_SPAM = "hide_spam"
+        private const val FEATURE = "feature_"
 
         @Volatile private var instance: Prefs? = null
 
@@ -83,6 +112,9 @@ class Prefs private constructor(private val sp: SharedPreferences?) {
 
         /** Defaults only, nothing saved: for previews and screenshot tests. */
         fun inMemory() = Prefs(null)
+
+        /** In-memory, with every new feature on: for screenshot tests of those features. */
+        fun allFeatures() = Prefs(null).apply { Feature.entries.forEach { setFeature(it, true) } }
 
         private inline fun <reified E : Enum<E>> enumOf(name: String?, default: E): E =
             enumValues<E>().firstOrNull { it.name == name } ?: default
