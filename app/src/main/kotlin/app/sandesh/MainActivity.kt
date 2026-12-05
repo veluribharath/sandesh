@@ -213,6 +213,7 @@ class MainActivity : FragmentActivity() {
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
+        setIntent(intent)
         handleIntent(intent)
     }
 
@@ -222,7 +223,7 @@ class MainActivity : FragmentActivity() {
         val threadFromNotification = intent.getLongExtra(EXTRA_THREAD_ID, -1)
         when {
             threadFromNotification >= 0 -> openThread(threadFromNotification, null, "")
-            intent.getStringExtra(EXTRA_OPEN) == OPEN_UPCOMING ->
+            intent.action == ACTION_OPEN_UPCOMING || intent.getStringExtra(EXTRA_OPEN) == OPEN_UPCOMING ->
                 screen = if (Prefs.get(this).isOn(Feature.UPCOMING)) Screen.Upcoming else Screen.Finance
             intent.action == Intent.ACTION_SENDTO || intent.action == Intent.ACTION_VIEW -> {
                 val address = intent.data?.schemeSpecificPart?.substringBefore('?')?.split(',', ';')?.firstOrNull()?.trim()
@@ -251,5 +252,7 @@ class MainActivity : FragmentActivity() {
         const val EXTRA_THREAD_ID = "thread_id"
         const val EXTRA_OPEN = "open"
         const val OPEN_UPCOMING = "upcoming"
+        const val ACTION_OPEN_UPCOMING = "app.sandesh.action.OPEN_UPCOMING"
+        const val ACTION_OPEN_THREAD = "app.sandesh.action.OPEN_THREAD"
     }
 }
