@@ -150,6 +150,8 @@ class FinanceParserTest {
         assertNull(parse("AD-HDFCBK-S", "Transaction of Rs. 499.00 at SWIGGY using Card XX1234 failed."))
         assertNull(parse("AD-ICICIB-S", "Your txn of INR 2,000.00 on card XX1122 was declined due to insufficient balance."))
         assertNull(parse("VM-SBIUPI-S", "UPI payment of Rs 150 to shop@ybl is unsuccessful. Amount debited will be refunded."))
+        assertNull(parse("AD-HDFCBK-S", "Txn of Rs 499.00 failed. Amount has not been credited to the merchant."))
+        assertNull(parse("AD-ICICIB-S", "Payment of INR 300 to shop@ybl failed and will not be credited."))
         // The refund for a failed payment is money back in.
         val refund = assertNotNull(parse("AD-HDFCBK-S", "Rs 499.00 debited for the failed txn has been reversed to your A/c XX1234."))
         assertEquals(Direction.CREDIT, refund.direction)

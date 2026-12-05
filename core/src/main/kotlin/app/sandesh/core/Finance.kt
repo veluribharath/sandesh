@@ -80,7 +80,7 @@ object FinanceParser {
     )
     // ...unless the SMS reports the money coming back: "Rs 499 for the failed txn has been refunded".
     private val moneyBack = Regex(
-        """(?<!will be\s)(?<!to be\s)\b(refunded|reversed|credited)\b""",
+        """\b(?:(?:has|have|is|was)\s+(?:been\s+)?(?:successfully\s+)?|successfully\s+)(refunded|reversed|credited)\b""",
         RegexOption.IGNORE_CASE,
     )
     private val account = Regex(
