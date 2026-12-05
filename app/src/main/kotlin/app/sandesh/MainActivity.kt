@@ -168,7 +168,8 @@ class MainActivity : FragmentActivity() {
                             data = upcoming,
                             showAmounts = !prefs.balanceLock || app.sandesh.security.BalanceLock.unlocked,
                             onOpenThread = { id -> openThread(id, null, "", back = Screen.Upcoming) },
-                            onOpenBill = { screen = Screen.Finance },
+                            // The statement SMS, in its bank chat, scrolled to and highlighted.
+                            onOpenBill = { b -> if (b.threadId >= 0) openThread(b.threadId, null, "", back = Screen.Upcoming, focusKey = "s${b.messageId}") else screen = Screen.Finance },
                             bottomBar = nav,
                         )
                     }
@@ -233,7 +234,7 @@ class MainActivity : FragmentActivity() {
         }
     }
 
-    private fun openThread(threadId: Long?, address: String?, draft: String, back: Screen = Screen.Inbox) {
+    private fun openThread(threadId: Long?, address: String?, draft: String, back: Screen = Screen.Inbox, focusKey: String? = null) {
         val store = MessageStore(this)
         lifecycleScope.launch {
             val (id, addr) = withContext(Dispatchers.IO) {
@@ -242,7 +243,7 @@ class MainActivity : FragmentActivity() {
                     else -> store.threadIdFor(address!!) to address
                 }
             }
-            if (addr.isNotBlank()) screen = Screen.Thread(id, addr, draft, back = back)
+            if (addr.isNotBlank()) screen = Screen.Thread(id, addr, draft, back = back, focusKey = focusKey)
         }
     }
 

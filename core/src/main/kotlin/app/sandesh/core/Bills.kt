@@ -12,6 +12,8 @@ data class Bill(
     val dueDate: LocalDate,
     val statementAt: Long,     // when the statement SMS arrived
     val paidAt: Long? = null,  // a card payment seen after the statement
+    val threadId: Long = -1,   // where the statement SMS is, to open it
+    val messageId: Long = -1,
 ) {
     val paid: Boolean get() = paidAt != null
     fun daysLeft(today: LocalDate): Long = ChronoUnit.DAYS.between(today, dueDate)
@@ -19,7 +21,7 @@ data class Bill(
 
 object Bills {
     /** A statement SMS, as the account parser read it. */
-    data class Statement(val update: AccountUpdate, val receivedAt: Long, val receivedOn: LocalDate)
+    data class Statement(val update: AccountUpdate, val receivedAt: Long, val receivedOn: LocalDate, val threadId: Long = -1, val messageId: Long = -1)
     /** A card bill payment (a TRANSFER) and when it arrived. */
     data class Payment(val tx: Transaction, val receivedAt: Long, val body: String = "")
 
@@ -48,7 +50,7 @@ object Bills {
                         else -> false
                     }
                 }.minOfOrNull { it.receivedAt }
-                Bill(s.update.key, family.ifEmpty { s.update.issuer }, s.update.last4, s.update.totalDue!!, due, s.receivedAt, paid)
+                Bill(s.update.key, family.ifEmpty { s.update.issuer }, s.update.last4, s.update.totalDue!!, due, s.receivedAt, paid, s.threadId, s.messageId)
             }
             .sortedBy { it.dueDate }
     }

@@ -66,6 +66,13 @@ class BillsTest {
         assertEquals(200L, Bills.from(listOf(s), listOf(Bills.Payment(fromSavings, 200, "Rs 12,345 debited from A/c XX5678 towards your HDFC Bank Credit Card XX1234 on 10-12-26."))).single().paidAt)
     }
 
+    @Test fun aBillKnowsWhereItsStatementIs() {
+        val u = AccountParser.parse("AD-SBICRD-S", "Statement for SBI Card ending 5519: Total Amount Due Rs 12,450.00. Due date 15-12-26.")!!
+        val bill = Bills.from(listOf(Bills.Statement(u, 100, dec4, threadId = 7, messageId = 42)), emptyList()).single()
+        assertEquals(7L, bill.threadId)
+        assertEquals(42L, bill.messageId)
+    }
+
     @Test fun onlyTheNewestStatementPerCardCounts() {
         val old = statement("Statement for SBI Card ending 5519: Total Amount Due Rs 9,000. Due date 15-11-26.", at = 1, on = LocalDate.of(2026, 11, 1))
         val new = statement("Statement for SBI Card ending 5519: Total Amount Due Rs 12,450. Due date 15-12-26.", at = 2)
