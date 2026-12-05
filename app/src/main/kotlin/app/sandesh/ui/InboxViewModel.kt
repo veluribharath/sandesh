@@ -215,7 +215,8 @@ class InboxViewModel(app: Application) : AndroidViewModel(app) {
     /** Re-arms the daily bill check and posts any reminder that is due today. */
     fun checkBills() {
         viewModelScope.launch(Dispatchers.IO) {
-            app.sandesh.notify.BillReminders.schedule(getApplication())
+            runCatching { app.sandesh.notify.BillReminders.schedule(getApplication()) }
+                .onFailure { android.util.Log.w("SandeshBills", "couldn't schedule", it) }
             app.sandesh.notify.BillReminders.check(getApplication())
         }
     }

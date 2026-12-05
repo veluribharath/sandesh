@@ -2,6 +2,8 @@ package app.sandesh.data
 
 import android.content.Context
 import android.content.SharedPreferences
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import app.sandesh.core.SpamDetector
 import app.sandesh.core.SpamVerdict
 import app.sandesh.settings.Prefs
@@ -16,6 +18,12 @@ class SpamFilter private constructor(private val context: Context, private val s
     @Volatile private var reported: Set<String> = sp.getStringSet(REPORTED, emptySet()).orEmpty().toSet()
 
     /** [incoming] false (the newest message is the user's own) still honours a report, but skips detection. */
+    /** When the Spam folder was last opened; the inbox banner only counts spam newer than this. */
+    var seenAt by androidx.compose.runtime.mutableLongStateOf(sp.getLong(SEEN_AT, 0L))
+        private set
+
+    fun markSeen(now: Long = System.currentTimeMillis()) { seenAt = now; sp.edit().putLong(SEEN_AT, now).apply() }
+
     fun verdict(address: String, body: String, incoming: Boolean = true): SpamVerdict? {
         if (!Prefs.get(context).isOn(app.sandesh.settings.Feature.SPAM)) return null
         val key = normalize(address)
@@ -42,6 +50,7 @@ class SpamFilter private constructor(private val context: Context, private val s
     companion object {
         private const val NOT_SPAM = "not_spam"
         private const val REPORTED = "reported"
+        private const val SEEN_AT = "seen_at"
         @Volatile private var instance: SpamFilter? = null
 
         fun get(context: Context): SpamFilter = instance ?: synchronized(this) {

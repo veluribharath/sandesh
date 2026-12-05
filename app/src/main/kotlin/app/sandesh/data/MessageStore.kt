@@ -178,7 +178,7 @@ class MessageStore(private val context: Context) {
                 app.sandesh.core.AccountParser.parse(m.address, m.body)?.let { u ->
                     if (u.dueDate != null && u.totalDue != null) {
                         val day = java.time.Instant.ofEpochMilli(m.date).atZone(zone).toLocalDate()
-                        statements += app.sandesh.core.Bills.Statement(u, m.date, day)
+                        statements += app.sandesh.core.Bills.Statement(u, m.date, day, m.threadId, m.id)
                     }
                 }
                 FinanceParser.parse(m.address, m.body)?.let { tx ->

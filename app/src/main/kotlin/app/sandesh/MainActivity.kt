@@ -149,18 +149,22 @@ class MainActivity : FragmentActivity() {
                         found = found,
                         starred = starred,
                         newSearch = prefs.isOn(Feature.STARS),
+                        spamSeenAt = app.sandesh.data.SpamFilter.get(this@MainActivity).seenAt,
                         onOpenMessage = { m ->
                             val chat = conversations.orEmpty().firstOrNull { it.threadId == m.threadId }
                             screen = Screen.Thread(m.threadId, chat?.address ?: m.address, focusKey = m.key)
                         },
                     )
-                    Screen.Spam -> SpamScreen(
+                    Screen.Spam -> {
+                        LaunchedEffect(Unit) { app.sandesh.data.SpamFilter.get(this@MainActivity).markSeen() }
+                        SpamScreen(
                         chats = conversations.orEmpty().filter { it.isSpam },
                         onBack = { screen = Screen.Inbox },
                         onOpen = { screen = Screen.Thread(it.threadId, it.address, back = Screen.Spam) },
                         onNotSpam = { viewModel.markNotSpam(listOf(it.address)) },
                         onDeleteAll = viewModel::deleteThreads,
                     )
+                    }
                     Screen.Finance -> FinanceScreen(
                         onOpenThread = { id, address -> screen = Screen.Thread(id, address, back = Screen.Finance) },
                         askBeforeShowing = prefs.balanceLock,
@@ -172,7 +176,8 @@ class MainActivity : FragmentActivity() {
                             data = upcoming,
                             showAmounts = !prefs.balanceLock || app.sandesh.security.BalanceLock.unlocked,
                             onOpenThread = { id -> openThread(id, null, "", back = Screen.Upcoming) },
-                            onOpenBill = { screen = Screen.Finance },
+                            // The statement SMS, in its bank chat, scrolled to and highlighted.
+                            onOpenBill = { b -> if (b.threadId >= 0) openThread(b.threadId, null, "", back = Screen.Upcoming, focusKey = "s${b.messageId}") else screen = Screen.Finance },
                             bottomBar = nav,
                         )
                     }
@@ -224,6 +229,7 @@ class MainActivity : FragmentActivity() {
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
+        setIntent(intent)
         if (isDefault) handleIntent(intent) else pendingIntent = intent
     }
 
@@ -235,7 +241,7 @@ class MainActivity : FragmentActivity() {
         val threadFromNotification = intent.getLongExtra(EXTRA_THREAD_ID, -1)
         when {
             threadFromNotification >= 0 -> openThread(threadFromNotification, null, "")
-            intent.getStringExtra(EXTRA_OPEN) == OPEN_UPCOMING ->
+            intent.action == ACTION_OPEN_UPCOMING || intent.getStringExtra(EXTRA_OPEN) == OPEN_UPCOMING ->
                 screen = if (Prefs.get(this).isOn(Feature.UPCOMING)) Screen.Upcoming else Screen.Finance
             intent.action == Intent.ACTION_SENDTO || intent.action == Intent.ACTION_VIEW -> {
                 val link = app.sandesh.core.SmsLink.parse(intent.data?.encodedSchemeSpecificPart)
@@ -248,7 +254,7 @@ class MainActivity : FragmentActivity() {
         }
     }
 
-    private fun openThread(threadId: Long?, address: String?, draft: String, back: Screen = Screen.Inbox) {
+    private fun openThread(threadId: Long?, address: String?, draft: String, back: Screen = Screen.Inbox, focusKey: String? = null) {
         val store = MessageStore(this)
         lifecycleScope.launch {
             val (id, addr) = withContext(Dispatchers.IO) {
@@ -261,7 +267,7 @@ class MainActivity : FragmentActivity() {
                     }
                 }.getOrNull() ?: (-1L to "")
             }
-            if (addr.isNotBlank()) screen = Screen.Thread(id, addr, draft, back = back)
+            if (addr.isNotBlank()) screen = Screen.Thread(id, addr, draft, back = back, focusKey = focusKey)
         }
     }
 
@@ -269,5 +275,7 @@ class MainActivity : FragmentActivity() {
         const val EXTRA_THREAD_ID = "thread_id"
         const val EXTRA_OPEN = "open"
         const val OPEN_UPCOMING = "upcoming"
+        const val ACTION_OPEN_UPCOMING = "app.sandesh.action.OPEN_UPCOMING"
+        const val ACTION_OPEN_THREAD = "app.sandesh.action.OPEN_THREAD"
     }
 }

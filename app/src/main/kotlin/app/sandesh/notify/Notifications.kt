@@ -70,9 +70,9 @@ object Notifications {
 
         val open = PendingIntent.getActivity(
             context, id,
-            Intent(context, MainActivity::class.java)
+            Intent(MainActivity.ACTION_OPEN_THREAD, android.net.Uri.parse("sandesh://thread/$threadId"), context, MainActivity::class.java)
                 .putExtra(MainActivity.EXTRA_THREAD_ID, threadId)
-                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP),
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
 
