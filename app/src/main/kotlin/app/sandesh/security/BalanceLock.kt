@@ -54,11 +54,17 @@ private val authenticators =
 private fun authenticate(context: Context, onUnlocked: () -> Unit) {
     val keyguard = context.getSystemService(KeyguardManager::class.java)
     val activity = context.findActivity()
-    if (keyguard?.isDeviceSecure != true || activity == null) {
-        // No screen lock (or no screen to prompt on): the phone itself is unprotected.
+    if (keyguard?.isDeviceSecure != true) {
+        // No screen lock: the phone itself is unprotected, so there is nothing to ask for.
         onUnlocked(); return
     }
-    if (BiometricManager.from(context).canAuthenticate(authenticators) == BiometricManager.BIOMETRIC_ERROR_HW_UNAVAILABLE) return
+    // Stay locked when we can't ask, and say why instead of doing nothing.
+    if (activity == null ||
+        BiometricManager.from(context).canAuthenticate(authenticators) == BiometricManager.BIOMETRIC_ERROR_HW_UNAVAILABLE
+    ) {
+        android.widget.Toast.makeText(context, "Can't check your fingerprint or PIN right now. Try again in a moment.", android.widget.Toast.LENGTH_LONG).show()
+        return
+    }
     val prompt = BiometricPrompt(
         activity,
         ContextCompat.getMainExecutor(context),

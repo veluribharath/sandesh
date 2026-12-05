@@ -482,7 +482,9 @@ private fun linkify(body: String, color: androidx.compose.ui.graphics.Color): An
             val text = body.substring(s, e)
             val target = when (kind) {
                 "tel" -> "tel:" + text.filter { it.isDigit() || it == '+' }
-                else -> if (text.startsWith("http")) text else "https://$text"
+                // "HTTPS://Bank.in" is a full link too; only bare "bank.in/x" needs a scheme.
+                else -> Regex("""^https?://""", RegexOption.IGNORE_CASE).find(text)
+                    ?.let { m -> m.value.lowercase() + text.substring(m.value.length) } ?: "https://$text"
             }
             withLink(LinkAnnotation.Url(target, style)) { append(text) }
             i = e
