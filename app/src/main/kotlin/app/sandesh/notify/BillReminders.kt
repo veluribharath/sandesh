@@ -34,6 +34,7 @@ import java.util.Locale
  */
 object BillReminders {
     const val CHANNEL = "bills"
+    private const val TAG = "SandeshBills"
     private const val ACTION_CHECK = "app.sandesh.action.CHECK_BILLS"
     private val checkAt: LocalTime = LocalTime.of(9, 30)
     /** Statements older than this can't still be due. */
@@ -55,16 +56,27 @@ object BillReminders {
         am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, pi)
     }
 
+    /** Re-arms the daily check and runs it now, off the main thread (after a settings change). */
+    fun refresh(context: Context) {
+        val app = context.applicationContext
+        Thread { schedule(app); check(app) }.start()
+    }
+
     /**
      * Posts today's reminders that haven't been posted yet. Before the morning check time it does
      * nothing, so opening the app at night doesn't wake anyone with a bill.
      */
     fun check(context: Context, now: LocalDateTime = LocalDateTime.now()) {
         val days = days(context)
-        if (days <= 0 || now.toLocalTime().isBefore(LocalTime.of(8, 0))) return
+        if (days <= 0 || now.toLocalTime().isBefore(LocalTime.of(8, 0))) {
+            android.util.Log.d(TAG, "check skipped: days=$days at ${now.toLocalTime()}")
+            return
+        }
         val today = now.toLocalDate()
         val since = today.minusDays(LOOK_BACK_DAYS).atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli()
-        val bills = runCatching { MessageStore(context).bills(since) }.getOrElse { return }
+        val bills = runCatching { MessageStore(context).bills(since) }
+            .getOrElse { android.util.Log.w(TAG, "couldn't read bills", it); return }
+        android.util.Log.d(TAG, "check: ${bills.size} bill(s), today=$today, days=$days")
         val sent = context.getSharedPreferences("bill_reminders", Context.MODE_PRIVATE)
         val done = sent.getStringSet("sent", emptySet()).orEmpty().toMutableSet()
         // Forget reminders for bills that are long past, so the list stays small.
@@ -90,14 +102,16 @@ object BillReminders {
         }
     }
 
-    fun text(bill: Bill): String =
-        "Pay ${bill.amount.inr()} by ${bill.dueDate.format(DateTimeFormatter.ofPattern("EEE, d MMM", Locale.ENGLISH))} to avoid late fees."
+    /** [showAmount] false (balances are locked) leaves the amount out, as the Upcoming card does. */
+    fun text(bill: Bill, showAmount: Boolean = true): String =
+        "Pay ${if (showAmount) bill.amount.inr() + " " else "the bill "}by ${bill.dueDate.format(DateTimeFormatter.ofPattern("EEE, d MMM", Locale.ENGLISH))} to avoid late fees."
 
     private fun notify(context: Context, bill: Bill, kind: Bills.Reminder, today: LocalDate): Boolean {
         if (Build.VERSION.SDK_INT >= 33 &&
             ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
         ) return false
         createChannel(context)
+        val showAmount = !Prefs.get(context).balanceLock
         val id = ("bill" + bill.accountKey).hashCode()
         val open = PendingIntent.getActivity(
             context, id,
@@ -109,8 +123,8 @@ object BillReminders {
         val n = NotificationCompat.Builder(context, CHANNEL)
             .setSmallIcon(app.sandesh.R.drawable.ic_stat_sandesh)
             .setContentTitle(title(bill, today))
-            .setContentText(text(bill))
-            .setStyle(NotificationCompat.BigTextStyle().bigText(text(bill)))
+            .setContentText(text(bill, showAmount))
+            .setStyle(NotificationCompat.BigTextStyle().bigText(text(bill, showAmount)))
             .setCategory(NotificationCompat.CATEGORY_REMINDER)
             .setContentIntent(open)
             .setAutoCancel(true)

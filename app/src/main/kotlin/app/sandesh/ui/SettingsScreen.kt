@@ -183,7 +183,7 @@ fun SettingsScreen(
                         Spacer(Modifier.size(12.dp))
                         Segments(BillReminder.entries, prefs.billReminder, { it.label }) {
                             prefs.updateBillReminder(it)
-                            app.sandesh.notify.BillReminders.schedule(context)
+                            app.sandesh.notify.BillReminders.refresh(context)
                         }
                     }
                     val gate = rememberBalanceGate()
@@ -211,7 +211,7 @@ fun SettingsScreen(
                         }
                         SwitchRow(icon, f.title, f.detail, prefs.isOn(f)) { on ->
                             prefs.setFeature(f, on)
-                            if (f == Feature.BILL_REMINDERS) app.sandesh.notify.BillReminders.schedule(context)
+                            if (f == Feature.BILL_REMINDERS) app.sandesh.notify.BillReminders.refresh(context)
                         }
                     }
                 }

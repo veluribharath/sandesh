@@ -141,18 +141,22 @@ class MainActivity : FragmentActivity() {
                         found = found,
                         starred = starred,
                         newSearch = prefs.isOn(Feature.STARS),
+                        spamSeenAt = app.sandesh.data.SpamFilter.get(this@MainActivity).seenAt,
                         onOpenMessage = { m ->
                             val chat = conversations.orEmpty().firstOrNull { it.threadId == m.threadId }
                             screen = Screen.Thread(m.threadId, chat?.address ?: m.address, focusKey = m.key)
                         },
                     )
-                    Screen.Spam -> SpamScreen(
+                    Screen.Spam -> {
+                        LaunchedEffect(Unit) { app.sandesh.data.SpamFilter.get(this@MainActivity).markSeen() }
+                        SpamScreen(
                         chats = conversations.orEmpty().filter { it.isSpam },
                         onBack = { screen = Screen.Inbox },
                         onOpen = { screen = Screen.Thread(it.threadId, it.address, back = Screen.Spam) },
                         onNotSpam = { viewModel.markNotSpam(listOf(it.address)) },
                         onDeleteAll = viewModel::deleteThreads,
                     )
+                    }
                     Screen.Finance -> FinanceScreen(
                         onOpenThread = { id, address -> screen = Screen.Thread(id, address, back = Screen.Finance) },
                         askBeforeShowing = prefs.balanceLock,

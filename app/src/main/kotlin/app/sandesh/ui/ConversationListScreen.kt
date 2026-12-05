@@ -96,6 +96,8 @@ fun ConversationListScreen(
     initialQuery: String? = null,
     /** Message-level search with Starred; when off, search lists matching chats as before. */
     newSearch: Boolean = false,
+    /** When the Spam folder was last opened: older spam no longer shows the banner. */
+    spamSeenAt: Long = 0L,
 ) {
     val context = LocalContext.current
     var searching by rememberSaveable { mutableStateOf(initialQuery != null) }
@@ -116,7 +118,7 @@ fun ConversationListScreen(
     // Likely scams stay out of the tabs; they wait in the Spam folder.
     val inbox = remember(conversations) { conversations.orEmpty().filterNot { it.isSpam } }
     val spamCount = remember(conversations) { conversations.orEmpty().count { it.isSpam } }
-    val newSpam = remember(conversations) { conversations.orEmpty().count { it.isSpam && it.unread > 0 } }
+    val newSpam = remember(conversations, spamSeenAt) { conversations.orEmpty().count { it.isSpam && it.unread > 0 && it.date > spamSeenAt } }
     val unreadByTab = remember(inbox) {
         inbox.filter { it.unread > 0 }.groupingBy { it.category }.eachCount()
     }

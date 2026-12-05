@@ -77,8 +77,8 @@ fun SpamScreen(
         ) {
             item {
                 Text(
-                    "Sandesh moved these here because they look like scams: fake KYC or electricity warnings, prizes, job offers. " +
-                        "They arrived silently. Never share an OTP or click their links.",
+                    "These look like scams (fake KYC or electricity warnings, prizes, job offers), or come from senders you reported. " +
+                        "They arrive silently. Never share an OTP or click their links.",
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(bottom = 4.dp),

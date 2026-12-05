@@ -66,10 +66,9 @@ fun UpcomingScreen(
     bottomBar: @Composable () -> Unit = {},
     today: LocalDate = LocalDate.now(),
 ) {
-    val scroll = TopAppBarDefaults.exitUntilCollapsedScrollBehavior(rememberTopAppBarState())
+    // A small pinned title, so the first card starts right at the top instead of under a tall header.
     Scaffold(
-        modifier = Modifier.nestedScroll(scroll.nestedScrollConnection),
-        topBar = { LargeTopAppBar(title = { Text("Upcoming") }, scrollBehavior = scroll) },
+        topBar = { androidx.compose.material3.TopAppBar(title = { Text("Upcoming") }) },
         bottomBar = bottomBar,
     ) { padding ->
         val entries = data?.let { d ->
