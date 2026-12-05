@@ -43,6 +43,7 @@ import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
@@ -102,11 +103,23 @@ fun ConversationListScreen(
     deleteToBin: Boolean = false,
     initialConfirmDelete: Boolean = false,
     onUndoDelete: () -> Unit = {},
+    /** Pinned chats' thread ids, kept at the top of their tab; null when pinning is switched off. */
+    pinned: Set<Long>? = null,
+    onTogglePin: (Set<Long>) -> Unit = {},
+    /** Where the inbox was left, to come back to it; null keeps the old behaviour (Personal, top, no search). */
+    place: InboxPlace? = null,
+    /** Show the one-time "press and hold" tip. */
+    longPressTip: Boolean = false,
+    onDismissTip: () -> Unit = {},
+    /** A Mark all read button at the top of a tab that has unread chats. */
+    markAllRead: Boolean = false,
 ) {
     val context = LocalContext.current
-    var searching by rememberSaveable { mutableStateOf(initialQuery != null) }
-    var query by rememberSaveable { mutableStateOf(initialQuery.orEmpty()) }
-    val pager = rememberPagerState(initialPage = initialTab.ordinal) { Category.entries.size }
+    val haptics = rememberHaptics()
+    val restoredQuery = initialQuery ?: place?.query
+    var searching by rememberSaveable { mutableStateOf(restoredQuery != null) }
+    var query by rememberSaveable { mutableStateOf(restoredQuery.orEmpty()) }
+    val pager = rememberPagerState(initialPage = (place?.tab ?: initialTab).ordinal) { Category.entries.size }
     val scope = rememberCoroutineScope()
     val tab = Category.entries[pager.currentPage]
     // Long-press a chat to select it; tap others to add them. Back clears the selection.
@@ -116,7 +129,11 @@ fun ConversationListScreen(
     val snackbar = remember { SnackbarHostState() }
     val selecting = selected.isNotEmpty()
     androidx.activity.compose.BackHandler(enabled = selecting) { selected = emptySet() }
-    val toggle: (Conversation) -> Unit = { c -> selected = if (c.threadId in selected) selected - c.threadId else selected + c.threadId }
+    val toggle: (Conversation) -> Unit = { c ->
+        // Someone who found press-and-hold on their own doesn't need the tip.
+        if (selected.isEmpty() && longPressTip) onDismissTip()
+        selected = if (c.threadId in selected) selected - c.threadId else selected + c.threadId
+    }
     val open: (Conversation) -> Unit = { c -> if (selecting) toggle(c) else onOpen(c) }
 
     // Likely scams stay out of the tabs; they wait in the Spam folder.
@@ -126,7 +143,10 @@ fun ConversationListScreen(
     val unreadByTab = remember(inbox) {
         inbox.filter { it.unread > 0 }.groupingBy { it.category }.eachCount()
     }
-    val byTab = remember(inbox) { inbox.groupBy { it.category } }
+    // Pinned chats first, newest first among them; the rest keep their order by date.
+    val byTab = remember(inbox, pinned) {
+        inbox.groupBy { it.category }.mapValues { (_, list) -> pinnedFirst(list, pinned) }
+    }
     // The original search: chats with a matching name, or any message with the words.
     val searchResults = remember(conversations, query, searchHits) {
         if (query.isBlank()) emptyList()
@@ -144,7 +164,21 @@ fun ConversationListScreen(
         }
     }
     // The FAB shrinks to an icon while scrolling down a long list.
-    val listStates = Category.entries.associateWith { rememberLazyListState() }
+    val listStates = Category.entries.associateWith { c ->
+        val at = place?.scroll?.get(c)
+        rememberLazyListState(at?.first ?: 0, at?.second ?: 0)
+    }
+    // Coming back to a search: run it again, so the results reflect any new messages.
+    LaunchedEffect(Unit) { if (place != null && !restoredQuery.isNullOrBlank()) onSearch(restoredQuery) }
+    // Leaving for a chat (or another tab of the app): remember where we were.
+    DisposableEffect(place) {
+        onDispose {
+            place?.tab = Category.entries[pager.currentPage]
+            place?.query = if (searching) query else null
+            place?.scroll?.clear()
+            listStates.forEach { (c, st) -> place?.scroll?.set(c, st.firstVisibleItemIndex to st.firstVisibleItemScrollOffset) }
+        }
+    }
     val expandedFab by remember { derivedStateOf { listStates.getValue(tab).firstVisibleItemIndex == 0 } }
 
     Scaffold(
@@ -155,6 +189,8 @@ fun ConversationListScreen(
                 onDelete = { confirmDelete = true },
                 onMarkRead = { onMarkRead(selected); selected = emptySet() },
                 onMove = { picking = true },
+                onPin = if (pinned == null) null else ({ onTogglePin(selected); haptics.confirm(); selected = emptySet() }),
+                allPinned = pinned != null && selected.all { it in pinned },
             ) else Column(Modifier.statusBarsPadding()) {
                 SearchPill(
                     searching = searching,
@@ -174,6 +210,7 @@ fun ConversationListScreen(
                 }
                 // New scam texts arrive silently, so say so where it can't be missed.
                 AnimatedVisibility(!searching && newSpam > 0) { SpamBanner(newSpam, onOpenSpam) }
+                AnimatedVisibility(!searching && longPressTip && inbox.isNotEmpty()) { LongPressTip(onDismissTip) }
             }
         },
         bottomBar = bottomBar,
@@ -199,6 +236,7 @@ fun ConversationListScreen(
                     confirmDelete = false
                     val n = selected.size
                     onDeleteThreads(selected); selected = emptySet()
+                    haptics.confirm()
                     if (deleteToBin) scope.launch {
                         snackbar.currentSnackbarData?.dismiss()
                         val what = if (n == 1) "Chat" else "$n chats"
@@ -219,6 +257,7 @@ fun ConversationListScreen(
                     selected = emptySet()
                     if (chats.isEmpty()) return@MoveToCategoryDialog
                     onMoveToCategory(chats, to)
+                    haptics.confirm()
                     val what = if (chats.size == 1) "Chat" else "${chats.size} chats"
                     val message = if (to == null) "$what back to automatic sorting" else "$what moved to ${to.label}"
                     scope.launch {
@@ -246,8 +285,22 @@ fun ConversationListScreen(
                 ) { page ->
                     val category = Category.entries[page]
                     val list = byTab[category].orEmpty()
+                    val unreadHere = list.filter { it.unread > 0 }
                     if (list.isEmpty()) EmptyForCategory(category)
-                    else ConversationList(list, listStates.getValue(category), showCategory = false, selected, open, toggle)
+                    else ConversationList(
+                        list, listStates.getValue(category), showCategory = false, selected, open, toggle, pinned.orEmpty(),
+                        header = if (!markAllRead || unreadHere.isEmpty() || selecting) null else ({
+                            MarkAllReadRow(unreadHere.size) {
+                                onMarkRead(unreadHere.map { it.threadId }.toSet())
+                                haptics.confirm()
+                                val what = if (unreadHere.size == 1) "1 chat" else "${unreadHere.size} chats"
+                                scope.launch {
+                                    snackbar.currentSnackbarData?.dismiss()
+                                    snackbar.showSnackbar("$what marked as read")
+                                }
+                            }
+                        }),
+                    )
                 }
             }
         }
@@ -405,11 +458,14 @@ private fun ConversationList(
     selected: Set<Long>,
     onOpen: (Conversation) -> Unit,
     onLongPress: (Conversation) -> Unit,
+    pinned: Set<Long> = emptySet(),
+    header: (@Composable () -> Unit)? = null,
 ) {
     LazyColumn(Modifier.fillMaxSize(), state = state, contentPadding = PaddingValues(top = 4.dp, bottom = 96.dp)) {
+        if (header != null) item(key = "header") { header() }
         items(list, key = { it.threadId }) { conv ->
             ConversationRow(
-                conv, showCategory, conv.threadId in selected, Modifier.animateItem(),
+                conv, showCategory, conv.threadId in selected, Modifier.animateItem(), pinned = conv.threadId in pinned,
                 onClick = { onOpen(conv) }, onLongClick = { onLongPress(conv) },
             )
         }
@@ -423,6 +479,7 @@ private fun ConversationRow(
     showCategory: Boolean,
     selected: Boolean,
     modifier: Modifier = Modifier,
+    pinned: Boolean = false,
     onClick: () -> Unit,
     onLongClick: () -> Unit,
 ) {
@@ -459,6 +516,10 @@ private fun ConversationRow(
                     overflow = TextOverflow.Ellipsis,
                 )
                 Spacer(Modifier.width(8.dp))
+                if (pinned) {
+                    Sym(R.drawable.sym_push_pin, "Pinned", Modifier.size(18.dp), colors.onSurfaceVariant)
+                    Spacer(Modifier.width(4.dp))
+                }
                 Text(
                     shortTime(conv.date),
                     style = MaterialTheme.typography.labelMedium,
@@ -716,6 +777,62 @@ private fun highlight(text: String, query: String, bg: androidx.compose.ui.graph
             i = text.indexOf(query, i + query.length, ignoreCase = true)
         }
     }
+
+/** Pinned chats on top; sortedBy is stable, so both groups stay newest first. */
+internal fun pinnedFirst(list: List<Conversation>, pinned: Set<Long>?): List<Conversation> =
+    if (pinned.isNullOrEmpty()) list else list.sortedByDescending { it.threadId in pinned }
+
+/** Where the inbox was left: tab, search and scroll, so coming back from a chat lands in the same place. */
+class InboxPlace {
+    var tab: Category = Category.PERSONAL
+    /** The search that was open, or null when there wasn't one. */
+    var query: String? = null
+    /** First visible row and its offset, per tab. */
+    val scroll = mutableMapOf<Category, Pair<Int, Int>>()
+}
+
+/** Press-and-hold has no visible sign, so say once what it does. */
+@Composable
+private fun LongPressTip(onDismiss: () -> Unit) {
+    Surface(
+        color = MaterialTheme.colorScheme.secondaryContainer,
+        shape = MaterialTheme.shapes.large,
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
+    ) {
+        Row(Modifier.padding(start = 16.dp, end = 8.dp, top = 12.dp, bottom = 4.dp), verticalAlignment = Alignment.Top) {
+            Sym(R.drawable.sym_lightbulb, null, Modifier.padding(top = 2.dp), MaterialTheme.colorScheme.onSecondaryContainer)
+            Spacer(Modifier.width(12.dp))
+            Column(Modifier.weight(1f)) {
+                Text(
+                    "Tip: press and hold a chat to pick it. Then you can pin it, move it to another tab, mark it read or delete it.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSecondaryContainer,
+                )
+                androidx.compose.material3.TextButton(onClick = onDismiss, modifier = Modifier.align(Alignment.End)) { Text("Got it") }
+            }
+        }
+    }
+}
+
+@Composable
+private fun MarkAllReadRow(count: Int, onClick: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().padding(start = 20.dp, end = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            if (count == 1) "1 unread chat" else "$count unread chats",
+            style = MaterialTheme.typography.labelLarge,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.weight(1f),
+        )
+        androidx.compose.material3.TextButton(onClick = onClick, modifier = Modifier.heightIn(min = 48.dp)) {
+            Sym(R.drawable.sym_done_all, null, Modifier.size(20.dp))
+            Spacer(Modifier.width(8.dp))
+            Text("Mark all read")
+        }
+    }
+}
 
 @Composable
 private fun SpamBanner(count: Int, onClick: () -> Unit) {

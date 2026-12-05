@@ -345,11 +345,16 @@ fun SelectionBar(
     onMove: (() -> Unit)? = null,
     onStar: (() -> Unit)? = null,
     allStarred: Boolean = false,
+    onPin: (() -> Unit)? = null,
+    allPinned: Boolean = false,
 ) {
     TopAppBar(
         title = { Text("$count selected") },
         navigationIcon = { IconButton(onClick = onClose) { Sym(R.drawable.sym_close, "Clear selection") } },
         actions = {
+            if (onPin != null) IconButton(onClick = onPin) {
+                if (allPinned) Sym(R.drawable.sym_keep_off, "Unpin") else Sym(R.drawable.sym_push_pin, "Pin to top")
+            }
             if (onMarkRead != null) IconButton(onClick = onMarkRead) { Sym(R.drawable.sym_mark_chat_read, "Mark as read") }
             if (onStar != null) IconButton(onClick = onStar) {
                 if (allStarred) Sym(R.drawable.sym_star_fill, "Remove star") else Sym(R.drawable.sym_star, "Star")
