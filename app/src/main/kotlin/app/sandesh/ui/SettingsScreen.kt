@@ -68,6 +68,7 @@ fun SettingsScreen(
     sims: List<Sim>,
     versionName: String,
     onOpenSpam: () -> Unit = {},
+    onOpenRecentlyDeleted: () -> Unit = {},
     bottomBar: @Composable () -> Unit = {},
 ) {
     val context = LocalContext.current
@@ -161,6 +162,9 @@ fun SettingsScreen(
                         )
                         LinkRow(R.drawable.sym_report, "Spam", "See what was moved, or put it back", onOpenSpam)
                     }
+                    if (prefs.isOn(Feature.RECENTLY_DELETED)) {
+                        LinkRow(R.drawable.sym_restore_from_trash, "Recently deleted", "Put back chats deleted in the last 30 days", onOpenRecentlyDeleted)
+                    }
                     LinkRow(R.drawable.sym_block, "Blocked numbers", "Review or unblock numbers") {
                         Blocking.manageIntent(context)?.let { context.startSafely(it) }
                     }
@@ -208,6 +212,7 @@ fun SettingsScreen(
                             Feature.UPCOMING -> R.drawable.sym_event_upcoming
                             Feature.SPAM -> R.drawable.sym_report
                             Feature.STARS -> R.drawable.sym_star
+                            Feature.RECENTLY_DELETED -> R.drawable.sym_restore_from_trash
                         }
                         SwitchRow(icon, f.title, f.detail, prefs.isOn(f)) { on ->
                             prefs.setFeature(f, on)

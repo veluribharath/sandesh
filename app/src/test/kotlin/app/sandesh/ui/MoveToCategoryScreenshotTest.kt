@@ -67,6 +67,10 @@ class MoveToCategoryScreenshotTest {
         ConversationListScreen(inbox, null, {}, {}, {}, nav, initialTab = Category.PROMOTIONS, initialSelection = setOf(40L))
     }
 
+    @Test fun deleteToRecentlyDeleted() = screenShot("delete-to-bin") {
+        ConversationListScreen(inbox, null, {}, {}, {}, nav, initialSelection = setOf(SampleData.conversations.first().threadId), initialConfirmDelete = true, deleteToBin = true)
+    }
+
     @Test fun picker() = screenShot("move-picker") {
         ConversationListScreen(
             inbox, null, {}, {}, {}, nav,

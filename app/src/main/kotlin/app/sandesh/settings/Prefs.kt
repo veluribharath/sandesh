@@ -31,6 +31,7 @@ enum class Feature(val title: String, val detail: String) {
     UPCOMING("Upcoming tab", "Card bills, train and flight tickets, and parcels, read from SMS"),
     SPAM("Spam folder", "Likely scam texts arrive silently in a Spam folder. Nothing is deleted."),
     STARS("Starred messages and new search", "Star messages to keep them handy; search shows every matching message"),
+    RECENTLY_DELETED("Recently deleted", "Deleted chats wait 30 days in Recently deleted, so you can put them back"),
 }
 
 /** How many days before a card's pay-by date to remind; another reminder comes on the day. */

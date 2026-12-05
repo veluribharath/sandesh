@@ -35,6 +35,7 @@ class SmsDeliverReceiver : BroadcastReceiver() {
                 store.insertIncoming(address, body, sentAt, subId)
                 Notifications.showIncoming(context, address, body, store.threadIdFor(address))
                 app.sandesh.data.OtpCleanupTask.run(context)
+                app.sandesh.data.RecentlyDeleted.purge(context)
                 // A new card statement may already be due within the reminder window.
                 if (app.sandesh.core.AccountParser.parse(address, body)?.dueDate != null) app.sandesh.notify.BillReminders.check(context)
             } finally {

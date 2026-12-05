@@ -24,6 +24,12 @@ class Starred private constructor(private val sp: SharedPreferences?) {
         sp?.edit()?.putStringSet(KEY, keys)?.apply()
     }
 
+    /** Stars these keys (used when Recently deleted puts a starred message back). */
+    fun add(ks: Set<String>) {
+        keys = keys + ks
+        sp?.edit()?.putStringSet(KEY, keys)?.apply()
+    }
+
     /** Drops stars whose messages were deleted. */
     fun retain(existing: Set<String>) {
         if (keys.all { it in existing }) return
