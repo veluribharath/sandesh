@@ -19,14 +19,14 @@ import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
-/** "Move to category": a bank alert the rules put in Promotions, moved where it belongs. */
+/** "Move to category": a bank alert the rules put in Deals, moved where it belongs. */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [35], qualifiers = "w411dp-h914dp-xxhdpi")
 class MoveToCategoryScreenshotTest {
     private val now = System.currentTimeMillis()
 
-    // An HDFC message full of offer words lands in Promotions by the rules.
+    // An HDFC message full of offer words lands in Deals by the rules.
     private val misfiled = Conversation(
         40, "VM-HDFCBK", "Your credit card statement is ready. Get 5% cashback offer on bill payment, pay now.",
         now - 20 * 60_000L, 1, Category.PROMOTIONS,
@@ -78,7 +78,7 @@ class MoveToCategoryScreenshotTest {
         )
     }
 
-    /** Once moved, the chat lives in Transactions and the picker offers "Automatic". */
+    /** Once moved, the chat lives in Bank and the picker offers "Automatic". */
     @Test fun pickerAfterMove() = screenShot("move-picker-moved") {
         val moved = misfiled.copy(category = Category.TRANSACTIONS, overridden = true)
         ConversationListScreen(

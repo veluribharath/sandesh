@@ -56,7 +56,7 @@ fun SetupScreen(onMakeDefault: () -> Unit) {
             )
             Spacer(Modifier.height(32.dp))
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Feature(R.drawable.sym_inbox, "Sorted automatically", "Personal, Transactions, OTPs and Promotions each get their own tab.")
+                Feature(R.drawable.sym_inbox, "Sorted automatically", "Personal, Bank, OTPs and Deals each get their own tab.")
                 Feature(R.drawable.sym_password, "OTPs at a glance", "Copy the code straight from the notification.")
                 Feature(R.drawable.sym_currency_rupee, "Know where money goes", "Bank and UPI messages add up to a monthly summary.")
                 Feature(R.drawable.sym_shield_lock, "Stays on this phone", "Sandesh has no internet access at all.")

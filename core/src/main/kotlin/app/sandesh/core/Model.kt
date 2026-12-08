@@ -11,7 +11,7 @@ data class Sms(
 /** The four inbox tabs. */
 enum class Category(val label: String) {
     PERSONAL("Personal"),
-    TRANSACTIONS("Transactions"),
+    TRANSACTIONS("Bank"),
     OTP("OTPs"),
-    PROMOTIONS("Promotions"),
+    PROMOTIONS("Deals"),
 }

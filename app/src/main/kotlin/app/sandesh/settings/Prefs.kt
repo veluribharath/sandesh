@@ -36,7 +36,7 @@ enum class Feature(val title: String, val detail: String) {
     KEEP_PLACE("Come back to where you were", "Back from a chat returns to the same tab, search and scroll position"),
     TIPS("Tips and Mark all read", "A one-time tip about press and hold, and a Mark all read button on each tab"),
     HAPTICS("Vibration feedback", "A short buzz when you copy an OTP, pin, move, delete or mark chats read"),
-    FIXED_TABS("Four fixed inbox tabs", "Personal, Money, OTPs and Offers always fit on screen, even with large text. Spam moves to the search bar."),
+    FIXED_TABS("Four fixed inbox tabs", "Personal, Bank, OTPs and Deals always fit on screen, even with large text. Spam moves to the search bar."),
 }
 
 /** How many days before a card's pay-by date to remind; another reminder comes on the day. */
@@ -82,7 +82,7 @@ class Prefs private constructor(private val sp: SharedPreferences?) {
     fun setFeature(f: Feature, on: Boolean) { features.getValue(f).value = on; sp?.edit()?.putBoolean(FEATURE + f.name, on)?.apply() }
 
     private val notifyModes = Category.entries.associateWith { c ->
-        // Promotions arrive quietly unless the user asks otherwise.
+        // Deals arrive quietly unless the user asks otherwise.
         val default = if (c == Category.PROMOTIONS) NotifyMode.SILENT else NotifyMode.POPUP
         mutableStateOf(enumOf(sp?.getString(NOTIFY + c.name, null), default))
     }

@@ -397,18 +397,10 @@ private fun SandeshMark() {
 
 /**
  * How the four inbox tabs sit under the search bar. SCROLL is the original sideways-scrolling row,
- * which hides OTPs and Promotions off the edge at larger text; FIXED gives each tab a quarter of
- * the width, with a short name, so all four always show.
+ * which hides OTPs and Deals off the edge at larger text; FIXED gives each tab a quarter of
+ * the width, so all four always show.
  */
 enum class TabStyle { SCROLL, FIXED }
-
-/** A shorter name for the fixed tabs, so four fit side by side even with Extra large text. */
-private val Category.shortLabel: String get() = when (this) {
-    Category.PERSONAL -> "Personal"
-    Category.TRANSACTIONS -> "Money"
-    Category.OTP -> "OTPs"
-    Category.PROMOTIONS -> "Offers"
-}
 
 @Composable
 private fun CategoryChips(
@@ -506,7 +498,7 @@ private fun FixedTab(c: Category, isSelected: Boolean, count: Int, modifier: Mod
         }
         Spacer(Modifier.height(4.dp))
         Text(
-            c.shortLabel,
+            c.label,
             style = MaterialTheme.typography.labelLarge,
             color = if (isSelected) colors.onSurface else colors.onSurfaceVariant,
             fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
@@ -680,7 +672,7 @@ private fun EmptyForCategory(c: Category) = when (c) {
     Category.PERSONAL -> EmptyState(R.drawable.sym_chat, "No messages yet", "Messages from family and friends will show up here.")
     Category.TRANSACTIONS -> EmptyState(R.drawable.sym_account_balance, "No bank messages", "Bank, UPI and card alerts are sorted here automatically.")
     Category.OTP -> EmptyState(R.drawable.sym_password, "No OTPs right now", "New codes appear here and in the notification, with a Copy button.")
-    Category.PROMOTIONS -> EmptyState(R.drawable.sym_sell, "No offers", "Promotional messages are kept here, out of your way, and arrive silently.")
+    Category.PROMOTIONS -> EmptyState(R.drawable.sym_sell, "No deals", "Offers and promotional messages are kept here, out of your way, and arrive silently.")
 }
 
 /**
