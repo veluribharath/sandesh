@@ -25,7 +25,9 @@ object Classifier {
     // Money that has actually moved. A real alert wins over footer words like "Not you? Click
     // here" unless it also pushes a sale or a loan.
     private val amount = Regex("""(rs\.?|inr|₹)\s?[\d,]+(\.\d+)?""", RegexOption.IGNORE_CASE)
-    private val moneyMoved = Regex("""\b(debited|credited|withdrawn|spent)\b""", RegexOption.IGNORE_CASE)
+    private val moneyMoved = Regex("""\b(debited|credited|withdrawn|spent|paid|deducted|charged|refunded)\b""", RegexOption.IGNORE_CASE)
+    // SBI-style alerts with no currency sign: "A/C X9012 debited by 349.00".
+    private val verbAmount = Regex("""\b(?:debited|credited)\s+(?:by|for|with)\s+\d[\d,]*(?:\.\d{1,2})?""", RegexOption.IGNORE_CASE)
     private val notMovedYet = Regex("""\bwill be (debited|credited)\b|\bget (rs\.?|inr|₹)""", RegexOption.IGNORE_CASE)
     private val hardPromo = Regex(
         """\b(sale|% ?off|flat \d+|shop now|buy now|apply now|pre-?approved|loan offer|limited time|hurry|offer)\b""",
@@ -37,14 +39,13 @@ object Classifier {
     /** Like [classify], but the user's [override] for this sender wins over the rules. */
     fun classify(address: String, body: String, override: CategoryOverride?): Category {
         if (override == null) return classify(address, body)
-        if (override.keepOtps && OtpExtractor.looksLikeOtp(body)) return Category.OTP
+        if (override.keepOtps && looksLikeOtp(SenderParser.parse(address), body)) return Category.OTP
         return override.category
     }
 
     fun classify(address: String, body: String): Category {
         val sender = SenderParser.parse(address)
-        val otp = if (sender is Sender.Person) OtpExtractor.looksLikeOtpFromPerson(body) else OtpExtractor.looksLikeOtp(body)
-        if (otp) return Category.OTP
+        if (looksLikeOtp(sender, body)) return Category.OTP
 
         return when (sender) {
             is Sender.Person -> Category.PERSONAL
@@ -60,10 +61,15 @@ object Classifier {
         }
     }
 
+    /** From a phone number (most likely a person) only service-style code words count. */
+    private fun looksLikeOtp(sender: Sender, body: String): Boolean =
+        if (sender is Sender.Person) OtpExtractor.looksLikeOtpFromPerson(body) else OtpExtractor.looksLikeOtp(body)
+
     private fun byContent(body: String, default: Category): Category {
         val isMoney = money.containsMatchIn(body)
         val isPromo = promo.containsMatchIn(body)
-        val moved = amount.containsMatchIn(body) && moneyMoved.containsMatchIn(body) && !notMovedYet.containsMatchIn(body)
+        val moved = (amount.containsMatchIn(body) && moneyMoved.containsMatchIn(body) || verbAmount.containsMatchIn(body)) &&
+            !notMovedYet.containsMatchIn(body)
         return when {
             moved && !hardPromo.containsMatchIn(body) -> Category.TRANSACTIONS
             isMoney && !isPromo -> Category.TRANSACTIONS

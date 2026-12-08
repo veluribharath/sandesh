@@ -70,8 +70,9 @@ object FinanceParser {
         """\b(otp|will be debited|will be credited|is due|due on|due date|has requested|is requesting|requested (?:rs|inr|₹)|collect request|payment request|money request|pre-?approved|loan offer|eligible|apply)\b""",
         RegexOption.IGNORE_CASE,
     )
+    private const val CREDENTIAL = """(?:otp|(?:(?:upi|atm|card)\s+)?m?pin|cvv|password)"""
     private val shareWarning = Regex(
-        """\b(?:never|do\s*not|don'?t|pls\s+do\s*not|please\s+do\s*not)\s+(?:share|disclose|tell)\s+(?:your\s+|the\s+)?(?:otp|pin|cvv|password)(?:\s*(?:[/,&]|\bor\b|\band\b)\s*(?:your\s+)?(?:otp|pin|cvv|password))*""",
+        """\b(?:never|do\s*not|don'?t|pls\s+do\s*not|please\s+do\s*not)\s+(?:share|disclose|tell)\s+(?:your\s+|the\s+|any\s+)?$CREDENTIAL(?:\s*(?:[/,&]\s*(?:or\b|and\b)?|\bor\b|\band\b)\s*(?:your\s+)?$CREDENTIAL)*""",
         RegexOption.IGNORE_CASE,
     )
     // Statement and bill notices quote amounts that haven't moved. A payment confirmation

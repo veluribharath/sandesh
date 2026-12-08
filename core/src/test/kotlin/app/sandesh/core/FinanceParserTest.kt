@@ -181,6 +181,9 @@ class FinanceParserTest {
         assertEquals(350.0, sbi.amount)
         val hdfc = assertNotNull(parse("VM-HDFCBK", "Rs 410.00 debited from a/c XX4321 on 08-12-26 to VPA zomato@hdfc. UPI Ref 512345678902. Do not share your PIN or OTP with anyone"))
         assertEquals(410.0, hdfc.amount)
+        assertNotNull(parse("AD-HDFCBK-S", "Rs 220 debited from A/c XX1234 to VPA a@ybl. Do not share your PIN, CVV, or OTP"))
+        assertNotNull(parse("AD-HDFCBK-S", "Rs 220 debited from A/c XX1234 to VPA a@ybl. Never share UPI PIN/OTP"))
+        assertNotNull(parse("AD-HDFCBK-S", "Rs 220 debited from A/c XX1234 to VPA a@ybl. Do not share MPIN or OTP"))
         val icici = assertNotNull(parse("AX-ICICIB-S", "INR 649.00 debited from ICICI Bank Acct XX7788 on 08-Dec-26 towards Netflix. Not you? Call toll-free 18001080"))
         assertEquals("Netflix", icici.counterparty)
     }

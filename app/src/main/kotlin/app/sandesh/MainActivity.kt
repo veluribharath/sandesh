@@ -57,13 +57,25 @@ sealed interface Screen {
     data object RecentlyDeleted : Screen
 }
 
+/**
+ * Which screen is showing, and a link that arrived during setup. Kept in a view model so turning
+ * the phone, a dark-mode switch or a font change (which rebuild the activity) don't send you back
+ * to the inbox. Separate from InboxViewModel, which must not start before Sandesh is the default.
+ */
+class NavState : androidx.lifecycle.ViewModel() {
+    var screen by mutableStateOf<Screen>(Screen.Inbox)
+    var pendingIntent: Intent? = null
+}
+
 // FragmentActivity (a ComponentActivity) so the fingerprint / PIN prompt can attach to it.
 class MainActivity : FragmentActivity() {
     private val viewModel: InboxViewModel by viewModels()
-    // Lives in the view model, so it outlasts the activity being rebuilt (see InboxViewModel.screen).
+    // Created during setup too, unlike InboxViewModel, which reads SMS as soon as it starts.
+    private val nav: NavState by viewModels()
+    // Lives in a view model, so it outlasts the activity being rebuilt (see NavState).
     private var screen: Screen
-        get() = viewModel.screen
-        set(value) { viewModel.screen = value }
+        get() = nav.screen
+        set(value) { nav.screen = value }
     private var isDefault by mutableStateOf(false)
 
     private val extraPermissions = buildList {
@@ -267,8 +279,8 @@ class MainActivity : FragmentActivity() {
     }
 
     private var pendingIntent: Intent?
-        get() = viewModel.pendingIntent
-        set(value) { viewModel.pendingIntent = value }
+        get() = nav.pendingIntent
+        set(value) { nav.pendingIntent = value }
 
     /** Opened from a notification, a "send SMS" link in another app, or a share. */
     private fun handleIntent(intent: Intent?) {

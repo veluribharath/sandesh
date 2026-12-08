@@ -6,10 +6,6 @@ import android.net.Uri
 import android.os.Handler
 import android.os.Looper
 import android.provider.Telephony
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.setValue
-import androidx.compose.runtime.mutableStateOf
-import app.sandesh.Screen
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import app.sandesh.data.Conversation
@@ -35,16 +31,6 @@ import kotlinx.coroutines.launch
  * (new message arrives, a send finishes, another app deletes something...).
  */
 class InboxViewModel(app: Application) : AndroidViewModel(app) {
-    /**
-     * Which screen is showing. Kept here rather than in MainActivity so turning the phone,
-     * a dark-mode switch or a font change (which rebuild the activity) don't send you back
-     * to the inbox.
-     */
-    var screen by mutableStateOf<Screen>(Screen.Inbox)
-
-    /** A link or notification that arrived before Sandesh was the default SMS app. */
-    var pendingIntent: android.content.Intent? = null
-
     private val store = MessageStore(app)
 
     private val _conversations = MutableStateFlow<List<Conversation>?>(null)

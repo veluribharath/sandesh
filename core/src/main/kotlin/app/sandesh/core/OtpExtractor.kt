@@ -57,7 +57,7 @@ object OtpExtractor {
     // From a phone number, only words that services use for one-time codes count. "code is" and a
     // bare "code" are left out: people text each other gate codes, PINs and booking numbers.
     private val serviceOtpKeyword = Regex(
-        """\b(otp|one[\s-]?time[\s-]?pass(word|code)?|verification code|auth(entication)? code|login code|is your (?:\w+ )?code)\b""",
+        """\b(otp|one[\s-]?time[\s-]?pass(word|code)?|verification code|auth(entication)? code|login code|is your (?:verification |login |one[\s-]?time |security )?code)\b""",
         RegexOption.IGNORE_CASE,
     )
 

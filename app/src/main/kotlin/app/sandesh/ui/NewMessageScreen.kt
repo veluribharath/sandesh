@@ -59,6 +59,7 @@ fun NewMessageScreen(
     // contact with several) and Android lets us read just that one, even without Contacts access.
     val scope = rememberCoroutineScope()
     val pickNumber = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+        if (result.resultCode != android.app.Activity.RESULT_OK) return@rememberLauncherForActivityResult
         val uri = result.data?.data ?: return@rememberLauncherForActivityResult
         scope.launch {
             val number = withContext(Dispatchers.IO) {

@@ -69,8 +69,8 @@ class OtpExtractorTest {
         assertNull(OtpExtractor.extract("OTP requested for amount ₹ 4500"))
     }
 
-    @Test fun longerPhrasesBeforeTheNumber() =
-        assertEquals("552211", OtpExtractor.extract("OTP 552211 for your account ending with 1234"))
+    @Test fun cardEndingIsNeverTheCode() =
+        assertNull(OtpExtractor.extract("OTP was sent for your account ending with 1234"))
 
     @Test fun nothingFromAPersonIsDeletedAutomatically() {
         assertFalse(OtpExtractor.mayAutoDelete("+919812345678", "My gate code is 4582"))
@@ -111,6 +111,7 @@ class ClassifierTest {
     @Test fun friendsCodeStaysPersonal() {
         assertEquals(Category.PERSONAL, cat("+919812345678", "My gate code is 4582"))
         assertEquals(Category.PERSONAL, cat("+919812345678", "Locker code is 1947, see you at 6"))
+        assertEquals(Category.PERSONAL, cat("+919812345678", "4582 is your gate code"))
     }
 
     @Test fun serviceOtpFromAPhoneNumberIsStillAnOtp() {
@@ -126,6 +127,18 @@ class ClassifierTest {
 
     @Test fun oldHeaderBankAlertWithTollFreeIsTransaction() =
         assertEquals(Category.TRANSACTIONS, cat("VM-SBIINB", "Rs 1,200 credited to your A/c X9012. Queries? Call toll free 1800 1234"))
+
+    @Test fun movedFriendStillNotAnOtp() {
+        val moved = CategoryOverride(Category.TRANSACTIONS) // keeps OTPs by default
+        assertEquals(Category.TRANSACTIONS, Classifier.classify("+919812345678", "My gate code is 4582", moved))
+        assertEquals(Category.OTP, Classifier.classify("AX-HDFCBK-S", "482913 is your OTP for login", moved))
+    }
+
+    @Test fun sbiAlertWithoutCurrencyAndClickIsTransaction() =
+        assertEquals(Category.TRANSACTIONS, cat("VM-SBIINB", "A/C X9012 debited by 349.00 on 04Dec26 trf to Swiggy. Not you? Click https://sbi.co.in/x"))
+
+    @Test fun paidAlertWithClickFooterIsTransaction() =
+        assertEquals(Category.TRANSACTIONS, cat("AD-KOTAKB-S", "Rs.500 paid to Ramesh from Kotak A/c X1234. Click to dispute: https://kotak.com/x"))
 
     @Test fun cashbackOfferIsStillPromotion() =
         assertEquals(Category.PROMOTIONS, cat("AX-PAYTMB-S", "Get Rs 100 cashback! Flat offer, Rs 100 will be credited on your first UPI payment. Click now"))
