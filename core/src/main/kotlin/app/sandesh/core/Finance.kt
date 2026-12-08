@@ -100,6 +100,8 @@ object FinanceParser {
         """\b(?:at|to|towards|from|by|trf to|transfer to|paid to|info:?)\s+(?:vpa\s+|merchant\s+)?([A-Za-z][A-Za-z0-9&.' _-]{1,38}?)(?=\s+(?:on|ref|refno|ref\.?\s*no|via|upi|avl|bal|for|from|thru|using|dated|at|is|has|was)\b|[.,;(]|\s*$)""",
         RegexOption.IGNORE_CASE,
     )
+    // "from ICICI Bank Acct XX7788" names your own account, not who was paid.
+    private val accountRef = Regex("""\b(a/c|acct|account|ac)\b|\bx{2,}\d""", RegexOption.IGNORE_CASE)
     private val ignoreCounterparty = Regex("""^(a/c|acct|account|card|your|you|xx|rs|inr|bank|beneficiary)\b""", RegexOption.IGNORE_CASE)
 
     fun parse(address: String, body: String): Transaction? {
@@ -159,7 +161,7 @@ object FinanceParser {
         vpa.find(body)?.let { return it.groupValues[1].lowercase() }
         return counterpartyAfter.findAll(body)
             .map { it.groupValues[1].trim() }
-            .firstOrNull { it.length >= 2 && !ignoreCounterparty.containsMatchIn(it) && it.any(Char::isLetter) }
+            .firstOrNull { it.length >= 2 && !ignoreCounterparty.containsMatchIn(it) && !accountRef.containsMatchIn(it) && it.any(Char::isLetter) }
     }
 
     private fun toNumber(s: String): Double? = s.replace(",", "").toDoubleOrNull()
