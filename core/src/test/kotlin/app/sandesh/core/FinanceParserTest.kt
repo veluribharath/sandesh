@@ -172,5 +172,7 @@ class FinanceParserTest {
         assertEquals(500.0, t?.amount)
         assertEquals(Direction.DEBIT, t?.direction)
         assertNotNull(parse("AX-ICICIB-S", "INR 1,250 spent on ICICI Bank Card XX9876 at AMAZON. Do not share your OTP, PIN or CVV"))
+        assertNotNull(parse("AD-HDFCBK-S", "Rs 300 debited from A/c XX1234 to VPA zomato@hdfc. Do not share your PIN or OTP"))
+        assertNotNull(parse("AD-SBIINB-S", "Rs 300 debited from A/c XX1234 to VPA zomato@sbi. Never share PIN and OTP with anyone"))
     }
 }

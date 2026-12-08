@@ -71,7 +71,7 @@ object FinanceParser {
         RegexOption.IGNORE_CASE,
     )
     private val shareWarning = Regex(
-        """\b(?:never|do\s*not|don'?t|pls\s+do\s*not|please\s+do\s*not)\s+(?:share|disclose|tell)\s+(?:your\s+|the\s+)?(?:otp|pin|cvv|password)(?:\s*[/,]\s*(?:otp|pin|cvv|password))*""",
+        """\b(?:never|do\s*not|don'?t|pls\s+do\s*not|please\s+do\s*not)\s+(?:share|disclose|tell)\s+(?:your\s+|the\s+)?(?:otp|pin|cvv|password)(?:\s*(?:[/,&]|\bor\b|\band\b)\s*(?:your\s+)?(?:otp|pin|cvv|password))*""",
         RegexOption.IGNORE_CASE,
     )
     // Statement and bill notices quote amounts that haven't moved. A payment confirmation
