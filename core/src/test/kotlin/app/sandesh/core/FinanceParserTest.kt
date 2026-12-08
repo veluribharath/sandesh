@@ -166,4 +166,25 @@ class FinanceParserTest {
     @Test fun aTimeIsNotASpend() {
         assertTransfer("AD-AMEXIN-T", "We have received your payment of INR 13,054.00 for your AMEX card ** 11005 at 10:30 AM. Thank you.", 13054.0)
     }
+
+    @Test fun debitWithShareOtpFooterStillCounts() {
+        val t = parse("AD-HDFCBK-S", "Rs 500.00 debited from A/c XX1234 to VPA swiggy@icici. Never share OTP/PIN with anyone")
+        assertEquals(500.0, t?.amount)
+        assertEquals(Direction.DEBIT, t?.direction)
+        assertNotNull(parse("AX-ICICIB-S", "INR 1,250 spent on ICICI Bank Card XX9876 at AMAZON. Do not share your OTP, PIN or CVV"))
+        assertNotNull(parse("AD-HDFCBK-S", "Rs 300 debited from A/c XX1234 to VPA zomato@hdfc. Do not share your PIN or OTP"))
+        assertNotNull(parse("AD-SBIINB-S", "Rs 300 debited from A/c XX1234 to VPA zomato@sbi. Never share PIN and OTP with anyone"))
+    }
+
+    @Test fun pinOrOtpFootersAndOwnAccountIsNotTheMerchant() {
+        val sbi = assertNotNull(parse("AD-SBIINB", "Rs.350.00 debited from A/c XX5566 on 08Dec26 to Swiggy. Avl Bal Rs.12,340.50. Do not share your PIN or OTP with anyone - SBI"))
+        assertEquals(350.0, sbi.amount)
+        val hdfc = assertNotNull(parse("VM-HDFCBK", "Rs 410.00 debited from a/c XX4321 on 08-12-26 to VPA zomato@hdfc. UPI Ref 512345678902. Do not share your PIN or OTP with anyone"))
+        assertEquals(410.0, hdfc.amount)
+        assertNotNull(parse("AD-HDFCBK-S", "Rs 220 debited from A/c XX1234 to VPA a@ybl. Do not share your PIN, CVV, or OTP"))
+        assertNotNull(parse("AD-HDFCBK-S", "Rs 220 debited from A/c XX1234 to VPA a@ybl. Never share UPI PIN/OTP"))
+        assertNotNull(parse("AD-HDFCBK-S", "Rs 220 debited from A/c XX1234 to VPA a@ybl. Do not share MPIN or OTP"))
+        val icici = assertNotNull(parse("AX-ICICIB-S", "INR 649.00 debited from ICICI Bank Acct XX7788 on 08-Dec-26 towards Netflix. Not you? Call toll-free 18001080"))
+        assertEquals("Netflix", icici.counterparty)
+    }
 }

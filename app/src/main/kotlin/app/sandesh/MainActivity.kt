@@ -6,6 +6,7 @@ import android.Manifest
 import android.content.Intent
 import android.os.Build
 import android.os.Bundle
+import android.view.WindowManager
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
@@ -56,10 +57,25 @@ sealed interface Screen {
     data object RecentlyDeleted : Screen
 }
 
+/**
+ * Which screen is showing, and a link that arrived during setup. Kept in a view model so turning
+ * the phone, a dark-mode switch or a font change (which rebuild the activity) don't send you back
+ * to the inbox. Separate from InboxViewModel, which must not start before Sandesh is the default.
+ */
+class NavState : androidx.lifecycle.ViewModel() {
+    var screen by mutableStateOf<Screen>(Screen.Inbox)
+    var pendingIntent: Intent? = null
+}
+
 // FragmentActivity (a ComponentActivity) so the fingerprint / PIN prompt can attach to it.
 class MainActivity : FragmentActivity() {
     private val viewModel: InboxViewModel by viewModels()
-    private var screen by mutableStateOf<Screen>(Screen.Inbox)
+    // Created during setup too, unlike InboxViewModel, which reads SMS as soon as it starts.
+    private val nav: NavState by viewModels()
+    // Lives in a view model, so it outlasts the activity being rebuilt (see NavState).
+    private var screen: Screen
+        get() = nav.screen
+        set(value) { nav.screen = value }
     private var isDefault by mutableStateOf(false)
 
     private val extraPermissions = buildList {
@@ -76,7 +92,11 @@ class MainActivity : FragmentActivity() {
         isDefault = DefaultSmsApp.isDefault(this)
         // Until Sandesh is the default SMS app it can't read threads, so a link or
         // notification that arrives during setup waits until setup is done.
-        if (isDefault) handleIntent(intent) else pendingIntent = intent
+        // Only on a fresh start: when the activity is rebuilt (the phone turned, dark mode changed)
+        // the intent it started with has been handled already, and must not reopen that chat.
+        if (savedInstanceState == null) {
+            if (isDefault) handleIntent(intent) else pendingIntent = intent
+        }
 
         setContent {
             SandeshTheme {
@@ -98,6 +118,20 @@ class MainActivity : FragmentActivity() {
                 // Re-check when coming back: the user may have switched SMS apps in Settings.
                 // Balances hide again whenever Sandesh leaves the screen.
                 LifecycleEventEffect(Lifecycle.Event.ON_STOP) { BalanceLock.lock() }
+                // Amounts hide again once the unlock runs out, on whichever tab is open (Finance and
+                // Upcoming both read BalanceLock), so the timer lives here rather than in one screen.
+                LaunchedEffect(BalanceLock.unlocked) {
+                    if (BalanceLock.unlocked) { kotlinx.coroutines.delay(BalanceLock.remaining()); BalanceLock.lock() }
+                }
+                // While balances are on screen, keep them out of the Recents preview and screenshots:
+                // Android takes that preview before ON_STOP, so locking on stop alone is too late.
+                // Only then: chats and the inbox can still be screenshotted while unlocked.
+                val balancesOnScreen = BalanceLock.unlocked && isDefault &&
+                    (screen == Screen.Finance || (screen == Screen.Upcoming && Prefs.get(this@MainActivity).balanceLock))
+                LaunchedEffect(balancesOnScreen) {
+                    if (balancesOnScreen) window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+                    else window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
+                }
                 LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
                     isDefault = DefaultSmsApp.isDefault(this@MainActivity)
                     Contacts.clearCache() // names may have changed in the Contacts app meanwhile
@@ -251,7 +285,9 @@ class MainActivity : FragmentActivity() {
         if (isDefault) handleIntent(intent) else pendingIntent = intent
     }
 
-    private var pendingIntent: Intent? = null
+    private var pendingIntent: Intent?
+        get() = nav.pendingIntent
+        set(value) { nav.pendingIntent = value }
 
     /** Opened from a notification, a "send SMS" link in another app, or a share. */
     private fun handleIntent(intent: Intent?) {

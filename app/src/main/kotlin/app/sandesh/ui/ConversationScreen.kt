@@ -390,7 +390,9 @@ private fun Bubble(row: ChatRow.Bubble, showSender: Boolean, selected: Boolean, 
         mine -> colors.onPrimary
         else -> colors.onSurface
     }
-    val otp = if (m.isIncoming) OtpExtractor.extract(m.body) else null
+    // From a phone number only a service-style code ("OTP", "verification code") gets the
+    // Copy chip, as in the inbox: a friend's "gate code is 4582" is just a message.
+    val otp = if (m.isIncoming && (SenderParser.parse(m.address) !is Sender.Person || OtpExtractor.looksLikeOtpFromPerson(m.body))) OtpExtractor.extract(m.body) else null
     val tx = if (m.isIncoming && SenderParser.parse(m.address) is Sender.Business) FinanceParser.parse(m.address, m.body) else null
 
     Column(

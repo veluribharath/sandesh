@@ -24,9 +24,11 @@ object OtpExtractor {
     // A standalone 4–8 digit number (also allows "123-456" / "123 456" style).
     private val candidate = Regex("""(?<![\dA-Za-z₹.,/:-])(\d{3}[ -]\d{3}|\d{4,8})(?![\d.,/:]\d|[A-Za-z])""")
 
-    // Words right before a number that mean "this is not an OTP".
+    // Words right before a number that mean "this is not an OTP". Whole words only: "for Amazon:"
+    // or "for orders:" end in "on" / "rs" but say nothing about the number. (A lookbehind rather
+    // than \b, so "₹", which isn't a word character, still counts after a space.)
     private val notOtpBefore = Regex(
-        """(rs\.?|inr|₹|amt|amount|a/c|acct|account|card|xx+|ending(?:\s+(?:in|with))?|ends\s+(?:in|with)|ref|txn|upi ref|no\.?|bal|balance|on|dated?)\s*[:#]?\s*$""",
+        """(?<![A-Za-z])(rs\.?|inr|₹|amt|amount|a/c|acct|account|card|xx+|ending(?:\s+(?:in|with))?|ends\s+(?:in|with)|ref|txn|upi ref|no\.?|bal|balance|on|dated?)\s*[:#]?\s*$""",
         RegexOption.IGNORE_CASE,
     )
 
@@ -45,13 +47,31 @@ object OtpExtractor {
     fun isSurelyOtp(body: String): Boolean =
         strongKeyword.containsMatchIn(notOtpCode.replace(body) { " ".repeat(it.value.length) }) && looksLikeOtp(body)
 
+    /**
+     * Whether an OTP-looking message may be deleted automatically. Never one from a phone number:
+     * that may be a friend ("my gate code is 4582"), and a delete can't be undone.
+     */
+    fun mayAutoDelete(address: String, body: String): Boolean =
+        SenderParser.parse(address) !is Sender.Person && isSurelyOtp(body)
+
+    // From a phone number, only words that services use for one-time codes count. "code is" and a
+    // bare "code" are left out: people text each other gate codes, PINs and booking numbers.
+    private val serviceOtpKeyword = Regex(
+        """\b(otp|one[\s-]?time[\s-]?pass(word|code)?|verification code|auth(entication)? code|login code|is your (?:verification |login |one[\s-]?time |security )?code)\b""",
+        RegexOption.IGNORE_CASE,
+    )
+
+    /** [looksLikeOtp] for a message from a phone number, where most messages are from people. */
+    fun looksLikeOtpFromPerson(body: String): Boolean =
+        serviceOtpKeyword.containsMatchIn(notOtpCode.replace(body) { " ".repeat(it.value.length) }) && looksLikeOtp(body)
+
     fun extract(body: String): String? {
         val keywords = keyword.findAll(notOtpCode.replace(body) { " ".repeat(it.value.length) }).map { it.range }.toList()
         if (keywords.isEmpty()) return null
 
         return candidate.findAll(body)
             .filterNot { m ->
-                val before = body.substring(maxOf(0, m.range.first - 16), m.range.first)
+                val before = body.substring(maxOf(0, m.range.first - 32), m.range.first)
                 notOtpBefore.containsMatchIn(before)
             }
             .minByOrNull { m -> keywords.minOf { k -> distance(m.range, k) } }

@@ -70,6 +70,11 @@ object FinanceParser {
         """\b(otp|will be debited|will be credited|is due|due on|due date|has requested|is requesting|requested (?:rs|inr|₹)|collect request|payment request|money request|pre-?approved|loan offer|eligible|apply)\b""",
         RegexOption.IGNORE_CASE,
     )
+    private const val CREDENTIAL = """(?:otp|(?:(?:upi|atm|card)\s+)?m?pin|cvv|password)"""
+    private val shareWarning = Regex(
+        """\b(?:never|do\s*not|don'?t|pls\s+do\s*not|please\s+do\s*not)\s+(?:share|disclose|tell)\s+(?:your\s+|the\s+|any\s+)?$CREDENTIAL(?:\s*(?:[/,&]\s*(?:or\b|and\b)?|\bor\b|\band\b)\s*(?:your\s+)?$CREDENTIAL)*""",
+        RegexOption.IGNORE_CASE,
+    )
     // Statement and bill notices quote amounts that haven't moved. A payment confirmation
     // may still mention them ("payment of Rs 5,000 received towards your card statement").
     private val billNotice = Regex("""\b(minimum amount|min\.? amt|bill generated|statement)\b""", RegexOption.IGNORE_CASE)
@@ -96,10 +101,13 @@ object FinanceParser {
         """\b(?:at|to|towards|from|by|trf to|transfer to|paid to|info:?)\s+(?:vpa\s+|merchant\s+)?([A-Za-z][A-Za-z0-9&.' _-]{1,38}?)(?=\s+(?:on|ref|refno|ref\.?\s*no|via|upi|avl|bal|for|from|thru|using|dated|at|is|has|was)\b|[.,;(]|\s*$)""",
         RegexOption.IGNORE_CASE,
     )
+    // "from ICICI Bank Acct XX7788" names your own account, not who was paid.
+    private val accountRef = Regex("""\b(a/c|acct|account|ac)\b|\bx{2,}\d""", RegexOption.IGNORE_CASE)
     private val ignoreCounterparty = Regex("""^(a/c|acct|account|card|your|you|xx|rs|inr|bank|beneficiary)\b""", RegexOption.IGNORE_CASE)
 
     fun parse(address: String, body: String): Transaction? {
-        if (notATransaction.containsMatchIn(body)) return null
+        // Bank alerts end with "Never share your OTP/PIN with anyone": a warning, not an OTP.
+        if (notATransaction.containsMatchIn(shareWarning.replace(body, " "))) return null
         if (billNotice.containsMatchIn(body) && !paymentReceived.containsMatchIn(body)) return null
         val failed = failedWords.containsMatchIn(body)
         if (failed && !moneyBack.containsMatchIn(body)) return null
@@ -154,7 +162,7 @@ object FinanceParser {
         vpa.find(body)?.let { return it.groupValues[1].lowercase() }
         return counterpartyAfter.findAll(body)
             .map { it.groupValues[1].trim() }
-            .firstOrNull { it.length >= 2 && !ignoreCounterparty.containsMatchIn(it) && it.any(Char::isLetter) }
+            .firstOrNull { it.length >= 2 && !ignoreCounterparty.containsMatchIn(it) && !accountRef.containsMatchIn(it) && it.any(Char::isLetter) }
     }
 
     private fun toNumber(s: String): Double? = s.replace(",", "").toDoubleOrNull()

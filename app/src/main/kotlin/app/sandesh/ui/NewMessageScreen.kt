@@ -1,6 +1,11 @@
 package app.sandesh.ui
 
+import android.content.Intent
 import android.provider.ContactsContract
+import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Column
@@ -50,18 +55,22 @@ fun NewMessageScreen(
     var text by rememberSaveable { mutableStateOf(initialText) }
     var image by remember { mutableStateOf<android.net.Uri?>(null) }
 
-    // Opens the phone's contact picker; we only get the one number the user picks.
-    val pickContact = rememberLauncherForActivityResult(ActivityResultContracts.PickContact()) { uri ->
-        uri ?: return@rememberLauncherForActivityResult
-        context.contentResolver.query(
-            ContactsContract.CommonDataKinds.Phone.CONTENT_URI,
-            arrayOf(ContactsContract.CommonDataKinds.Phone.NUMBER),
-            "${ContactsContract.CommonDataKinds.Phone.CONTACT_ID} = ?",
-            arrayOf(uri.lastPathSegment),
-            null,
-        )?.use { c ->
+    // Opens the phone's picker on phone numbers, so the user chooses the exact number (for a
+    // contact with several) and Android lets us read just that one, even without Contacts access.
+    val scope = rememberCoroutineScope()
+    val pickNumber = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+        if (result.resultCode != android.app.Activity.RESULT_OK) return@rememberLauncherForActivityResult
+        val uri = result.data?.data ?: return@rememberLauncherForActivityResult
+        scope.launch {
+            val number = withContext(Dispatchers.IO) {
+                runCatching {
+                    context.contentResolver.query(uri, arrayOf(ContactsContract.CommonDataKinds.Phone.NUMBER), null, null, null)
+                        ?.use { c -> if (c.moveToFirst()) c.getString(0) else null }
+                }.getOrNull()
+            }
             // Add to the list, so several contacts make a group message.
-            if (c.moveToFirst()) to = listOf(to.trim().trimEnd(','), c.getString(0)).filter { it.isNotBlank() }.joinToString(", ")
+            if (!number.isNullOrBlank()) to = listOf(to.trim().trimEnd(','), number).filter { it.isNotBlank() }.joinToString(", ")
+            else android.widget.Toast.makeText(context, "Couldn't read that contact's number", android.widget.Toast.LENGTH_SHORT).show()
         }
     }
 
@@ -101,7 +110,10 @@ fun NewMessageScreen(
             )
             Spacer(Modifier.height(8.dp))
             FilledTonalButton(
-                onClick = { pickContact.launch(null) },
+                onClick = {
+                    runCatching { pickNumber.launch(Intent(Intent.ACTION_PICK, ContactsContract.CommonDataKinds.Phone.CONTENT_URI)) }
+                        .onFailure { android.widget.Toast.makeText(context, "No contacts app on this phone", android.widget.Toast.LENGTH_SHORT).show() }
+                },
                 modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp),
             ) {
                 Sym(app.sandesh.R.drawable.sym_group, null)

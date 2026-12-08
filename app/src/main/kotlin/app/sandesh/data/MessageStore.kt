@@ -335,8 +335,9 @@ class MessageStore(private val context: Context) {
             arrayOf(Telephony.Sms.MESSAGE_TYPE_INBOX.toString(), before.toString()),
             "${Telephony.Sms.DATE} DESC",
         ) { m ->
-            // Only real codes: a sender the user moved into OTPs never loses other messages.
-            if (overrides.classify(m.address, m.body) == Category.OTP && OtpExtractor.isSurelyOtp(m.body)) old += m
+            // Only real codes: a sender the user moved into OTPs never loses other messages,
+            // and nothing from a phone number (a person) is ever deleted automatically.
+            if (overrides.classify(m.address, m.body) == Category.OTP && OtpExtractor.mayAutoDelete(m.address, m.body)) old += m
         }
         deleteMessages(old)
         return old.size
