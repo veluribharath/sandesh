@@ -31,7 +31,6 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import kotlinx.coroutines.delay
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.produceState
@@ -98,10 +97,6 @@ fun FinanceScreen(
         }
     }
     val gate = rememberBalanceGate()
-    // Hide balances again once the unlock runs out.
-    LaunchedEffect(BalanceLock.unlocked) {
-        if (BalanceLock.unlocked) { delay(BalanceLock.remaining()); BalanceLock.lock() }
-    }
     val yearAgo = remember { System.currentTimeMillis() - 365L * 86_400_000L }
     val accounts by produceState<List<AccountSummary>?>(null) {
         value = withContext(Dispatchers.IO) {

@@ -118,11 +118,18 @@ class MainActivity : FragmentActivity() {
                 // Re-check when coming back: the user may have switched SMS apps in Settings.
                 // Balances hide again whenever Sandesh leaves the screen.
                 LifecycleEventEffect(Lifecycle.Event.ON_STOP) { BalanceLock.lock() }
-                // While balances are showing, keep them out of the Recents preview and screenshots:
+                // Amounts hide again once the unlock runs out, on whichever tab is open (Finance and
+                // Upcoming both read BalanceLock), so the timer lives here rather than in one screen.
+                LaunchedEffect(BalanceLock.unlocked) {
+                    if (BalanceLock.unlocked) { kotlinx.coroutines.delay(BalanceLock.remaining()); BalanceLock.lock() }
+                }
+                // While balances are on screen, keep them out of the Recents preview and screenshots:
                 // Android takes that preview before ON_STOP, so locking on stop alone is too late.
-                val balancesShowing = BalanceLock.unlocked
-                LaunchedEffect(balancesShowing) {
-                    if (balancesShowing) window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+                // Only then: chats and the inbox can still be screenshotted while unlocked.
+                val balancesOnScreen = BalanceLock.unlocked && isDefault &&
+                    (screen == Screen.Finance || (screen == Screen.Upcoming && Prefs.get(this@MainActivity).balanceLock))
+                LaunchedEffect(balancesOnScreen) {
+                    if (balancesOnScreen) window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
                     else window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
                 }
                 LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {

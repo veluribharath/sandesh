@@ -29,11 +29,12 @@ object BalanceLock {
         private set
     private var unlockedAt = 0L
 
-    fun unlock(now: Long = System.currentTimeMillis()) { unlockedAt = now; unlocked = true }
+    // Time since boot, not the wall clock: changing the phone's time can't stretch an unlock.
+    fun unlock(now: Long = android.os.SystemClock.elapsedRealtime()) { unlockedAt = now; unlocked = true }
     fun lock() { unlocked = false }
 
     /** Time left before the unlock runs out, in milliseconds. */
-    fun remaining(now: Long = System.currentTimeMillis()): Long =
+    fun remaining(now: Long = android.os.SystemClock.elapsedRealtime()): Long =
         if (unlocked) (unlockedAt + TIMEOUT_MS - now).coerceAtLeast(0) else 0
 }
 
