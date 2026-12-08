@@ -65,6 +65,8 @@ sealed interface Screen {
 class NavState : androidx.lifecycle.ViewModel() {
     var screen by mutableStateOf<Screen>(Screen.Inbox)
     var pendingIntent: Intent? = null
+    /** Where the inbox was left (tab, search, scroll), for "Come back to where you were"; outlasts turning the phone too. */
+    val inboxPlace = app.sandesh.ui.InboxPlace()
 }
 
 // FragmentActivity (a ComponentActivity) so the fingerprint / PIN prompt can attach to it.
@@ -154,7 +156,6 @@ class MainActivity : FragmentActivity() {
                 val upcoming by viewModel.upcoming.collectAsState()
                 val stars = remember { app.sandesh.data.Starred.get(this@MainActivity) }
                 val pins = remember { app.sandesh.data.Pinned.get(this@MainActivity) }
-                val inboxPlace = remember { app.sandesh.ui.InboxPlace() }
                 // A deleted chat's thread id can be reused by a new chat; it shouldn't arrive pinned.
                 LaunchedEffect(conversations) { conversations?.let { list -> pins.retain(list.map { it.threadId }.toSet()) } }
 
@@ -194,7 +195,7 @@ class MainActivity : FragmentActivity() {
                         onUndoDelete = viewModel::undoDelete,
                         pinned = if (prefs.isOn(Feature.PINS)) pins.ids else null,
                         onTogglePin = pins::toggle,
-                        place = if (prefs.isOn(Feature.KEEP_PLACE)) inboxPlace else null,
+                        place = if (prefs.isOn(Feature.KEEP_PLACE)) this@MainActivity.nav.inboxPlace else null,
                         longPressTip = prefs.isOn(Feature.TIPS) && !prefs.longPressTipSeen,
                         onDismissTip = prefs::markLongPressTipSeen,
                         markAllRead = prefs.isOn(Feature.TIPS),
