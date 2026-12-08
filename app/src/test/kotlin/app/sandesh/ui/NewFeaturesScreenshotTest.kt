@@ -147,6 +147,22 @@ class NewFeaturesScreenshotTest {
             pinned = emptySet(), initialSelection = setOf(5L))
     }
 
+    // Option B: four fixed tabs, at Normal and Extra large text, with Spam in the search bar.
+    @Test fun inboxFixedTabs() = shot("inbox-fixed-tabs") {
+        ConversationListScreen(SampleData.conversations + spam, null, {}, {}, {}, { HomeNavigationBar(Screen.Inbox, showUpcoming = true) {} },
+            spamSeenAt = now, tabStyle = TabStyle.FIXED)
+    }
+
+    @Test fun inboxFixedTabsExtraLarge() = listOf("light" to "+notnight").forEach { (mode, q) ->
+        RuntimeEnvironment.setQualifiers(q)
+        captureRoboImage("build/outputs/roborazzi/inbox-fixed-tabs-xl-$mode.png") {
+            SandeshTheme(Prefs.inMemory().apply { updateDynamicColor(false); updateTextSize(app.sandesh.settings.TextSize.EXTRA_LARGE) }) {
+                ConversationListScreen(SampleData.conversations + spam, null, {}, {}, {}, { HomeNavigationBar(Screen.Inbox, showUpcoming = true) {} },
+                    spamSeenAt = now, tabStyle = TabStyle.FIXED)
+            }
+        }
+    }
+
     private val deleted = listOf(
         app.sandesh.data.DeletedChat(1, "+919876543210", "Ok, see you at 7 then. I'll bring the keys.", 14, now - 2 * hour, Category.PERSONAL),
         app.sandesh.data.DeletedChat(2, "JD-AMAZON-S", "Your order of Prestige pressure cooker has been delivered.", 3, now - 4 * day, Category.PROMOTIONS),

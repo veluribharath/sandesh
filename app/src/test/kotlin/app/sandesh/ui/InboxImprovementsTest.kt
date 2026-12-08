@@ -97,6 +97,7 @@ class InboxImprovementsTest {
         place.query = "Hyderabad" // as if left while searching
         shown = true; compose.waitForIdle()
         assertEquals("Hyderabad", lastSearch)
+        assertEquals(0 to 0, place.searchScroll)
         compose.onNodeWithText("Hyderabad").assertIsDisplayed()
     }
 
@@ -109,6 +110,26 @@ class InboxImprovementsTest {
         shown = false; compose.waitForIdle()
         shown = true; compose.waitForIdle()
         compose.onNodeWithText("Reached Hyderabad", substring = true).assertIsDisplayed()
+    }
+
+    @Test fun fixedTabsShowAllFourAndSpamInTheSearchBar() {
+        val spam = chats.first().copy(threadId = 99, spamReason = "x")
+        var openedSpam = false
+        var tab: String? = null
+        compose.setContent {
+            SandeshTheme(Prefs.inMemory().apply { updateTextSize(app.sandesh.settings.TextSize.EXTRA_LARGE) }) {
+                ConversationListScreen(chats + spam, null, {}, {}, {}, onOpenSpam = { openedSpam = true }, tabStyle = TabStyle.FIXED)
+            }
+        }
+        listOf("Personal, 2 unread", "Transactions, 1 unread", "OTPs, 1 unread", "Promotions, 1 unread").forEach {
+            compose.onNodeWithContentDescription(it).assertIsDisplayed()
+        }
+        compose.onNodeWithText("Money").assertIsDisplayed()
+        compose.onNodeWithText("Offers").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Promotions, 1 unread").performClick()
+        compose.onNodeWithText("Flat 60% off", substring = true).assertIsDisplayed()
+        compose.onNodeWithContentDescription("Spam, 1 chats").performClick()
+        assertTrue(openedSpam)
     }
 
     @Test fun pressAndHoldClosesTheTip() {

@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -113,6 +114,7 @@ fun ConversationListScreen(
     onDismissTip: () -> Unit = {},
     /** A Mark all read button at the top of a tab that has unread chats. */
     markAllRead: Boolean = false,
+    tabStyle: TabStyle = TabStyle.SCROLL,
 ) {
     val context = LocalContext.current
     val haptics = rememberHaptics()
@@ -168,6 +170,7 @@ fun ConversationListScreen(
         val at = place?.scroll?.get(c)
         rememberLazyListState(at?.first ?: 0, at?.second ?: 0)
     }
+    val searchList = rememberLazyListState(place?.searchScroll?.first ?: 0, place?.searchScroll?.second ?: 0)
     // Coming back to a search: run it again, so the results reflect any new messages.
     LaunchedEffect(Unit) { if (place != null && !restoredQuery.isNullOrBlank()) onSearch(restoredQuery) }
     // Leaving for a chat (or another tab of the app): remember where we were.
@@ -175,6 +178,7 @@ fun ConversationListScreen(
         onDispose {
             place?.tab = Category.entries[pager.currentPage]
             place?.query = if (searching) query else null
+            place?.searchScroll = if (searching) searchList.firstVisibleItemIndex to searchList.firstVisibleItemScrollOffset else 0 to 0
             place?.scroll?.clear()
             listStates.forEach { (c, st) -> place?.scroll?.set(c, st.firstVisibleItemIndex to st.firstVisibleItemScrollOffset) }
         }
@@ -198,6 +202,8 @@ fun ConversationListScreen(
                     onStart = { searching = true },
                     onQuery = { query = it; onSearch(it) },
                     onClose = { searching = false; query = ""; onSearch("") },
+                    spamCount = if (tabStyle == TabStyle.FIXED) spamCount else 0,
+                    onOpenSpam = onOpenSpam,
                 )
                 AnimatedVisibility(!searching, enter = fadeIn(), exit = fadeOut()) {
                     CategoryChips(
@@ -206,6 +212,7 @@ fun ConversationListScreen(
                         onSelect = { scope.launch { pager.animateScrollToPage(it.ordinal) } },
                         spamCount = spamCount,
                         onOpenSpam = onOpenSpam,
+                        style = tabStyle,
                     )
                 }
                 // New scam texts arrive silently, so say so where it can't be missed.
@@ -271,11 +278,11 @@ fun ConversationListScreen(
         Box(Modifier.fillMaxSize().padding(padding)) {
             when {
                 conversations == null -> CircularProgressIndicator(Modifier.align(Alignment.Center))
-                searching && newSearch -> SearchResults(query, chatsByName, found, starred, conversations, selected, open, toggle, onOpenMessage)
+                searching && newSearch -> SearchResults(query, chatsByName, found, starred, conversations, selected, open, toggle, onOpenMessage, searchList)
                 searching -> when {
                     query.isBlank() -> EmptyState(R.drawable.sym_search, "Search your messages", "Type a name, a number or any word from a message.")
                     searchResults.isEmpty() -> EmptyState(R.drawable.sym_search, "No matches", "Nothing found for \u201c$query\u201d.")
-                    else -> ConversationList(searchResults, rememberLazyListState(), showCategory = true, selected, open, toggle)
+                    else -> ConversationList(searchResults, searchList, showCategory = true, selected, open, toggle)
                 }
                 else -> HorizontalPager(
                     pager,
@@ -314,6 +321,8 @@ private fun SearchPill(
     onStart: () -> Unit,
     onQuery: (String) -> Unit,
     onClose: () -> Unit,
+    spamCount: Int = 0,
+    onOpenSpam: () -> Unit = {},
 ) {
     val focus = remember { FocusRequester() }
     LaunchedEffect(searching) { if (searching) runCatching { focus.requestFocus() } }
@@ -355,6 +364,12 @@ private fun SearchPill(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.weight(1f),
                 )
+                // With fixed tabs there's no room in the row for Spam, so it waits up here.
+                if (spamCount > 0) Box(contentAlignment = Alignment.Center) {
+                    IconButton(onClick = onOpenSpam) { Sym(R.drawable.sym_report, "Spam, $spamCount chats", tint = MaterialTheme.colorScheme.error) }
+                    Box(Modifier.align(Alignment.TopEnd).offset(x = (-2).dp, y = 2.dp)) { CountBadge(spamCount) }
+                }
+                if (spamCount > 0) Spacer(Modifier.width(4.dp))
                 SandeshMark()
             }
         }
@@ -372,6 +387,21 @@ private fun SandeshMark() {
     }
 }
 
+/**
+ * How the four inbox tabs sit under the search bar. SCROLL is the original sideways-scrolling row,
+ * which hides OTPs and Promotions off the edge at larger text; FIXED gives each tab a quarter of
+ * the width, with a short name, so all four always show.
+ */
+enum class TabStyle { SCROLL, FIXED }
+
+/** A shorter name for the fixed tabs, so four fit side by side even with Extra large text. */
+private val Category.shortLabel: String get() = when (this) {
+    Category.PERSONAL -> "Personal"
+    Category.TRANSACTIONS -> "Money"
+    Category.OTP -> "OTPs"
+    Category.PROMOTIONS -> "Offers"
+}
+
 @Composable
 private fun CategoryChips(
     selected: Category,
@@ -379,58 +409,102 @@ private fun CategoryChips(
     onSelect: (Category) -> Unit,
     spamCount: Int = 0,
     onOpenSpam: () -> Unit = {},
+    style: TabStyle = TabStyle.SCROLL,
 ) {
-    val rowState = rememberLazyListState()
-    LaunchedEffect(selected) { rowState.animateScrollToItem(maxOf(0, selected.ordinal - 1)) }
-    LazyRow(
-        state = rowState,
-        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-        modifier = Modifier.padding(bottom = 4.dp),
+    when (style) {
+        TabStyle.SCROLL -> {
+            val rowState = rememberLazyListState()
+            LaunchedEffect(selected) { rowState.animateScrollToItem(maxOf(0, selected.ordinal - 1)) }
+            LazyRow(
+                state = rowState,
+                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier.padding(bottom = 4.dp),
+            ) {
+                items(Category.entries) { c -> CategoryChip(c, c == selected, unread[c] ?: 0) { onSelect(c) } }
+                if (spamCount > 0) item { SpamChip(spamCount, onOpenSpam) }
+            }
+        }
+        TabStyle.FIXED -> Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp).padding(bottom = 4.dp)) {
+            Category.entries.forEach { c -> FixedTab(c, c == selected, unread[c] ?: 0, Modifier.weight(1f)) { onSelect(c) } }
+        }
+    }
+}
+
+@Composable
+private fun CategoryChip(c: Category, isSelected: Boolean, count: Int, onClick: () -> Unit) {
+    val bg by animateColorAsState(
+        if (isSelected) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surface, label = "chip",
+    )
+    val fg = if (isSelected) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onSurfaceVariant
+    Row(
+        Modifier
+            .heightIn(min = 44.dp)
+            .clip(CircleShape)
+            .background(bg)
+            .then(if (isSelected) Modifier else Modifier.border(1.dp, MaterialTheme.colorScheme.outlineVariant, CircleShape))
+            .clickable(role = Role.Tab, onClick = onClick)
+            .semantics { contentDescription = c.label + if (count > 0) ", $count unread" else "" }
+            .padding(horizontal = 14.dp),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
-        items(Category.entries) { c ->
-            val isSelected = c == selected
-            val bg by animateColorAsState(
-                if (isSelected) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surface, label = "chip",
-            )
-            val fg = if (isSelected) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onSurfaceVariant
-            val count = unread[c] ?: 0
-            Row(
-                Modifier
-                    .heightIn(min = 44.dp)
-                    .clip(CircleShape)
-                    .background(bg)
-                    .then(if (isSelected) Modifier else Modifier.border(1.dp, MaterialTheme.colorScheme.outlineVariant, CircleShape))
-                    .clickable(role = Role.Tab) { onSelect(c) }
-                    .semantics { contentDescription = c.label + if (count > 0) ", $count unread" else "" }
-                    .padding(horizontal = 14.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Sym(c.icon(), null, Modifier.size(20.dp), fg)
-                Spacer(Modifier.width(8.dp))
-                Text(c.label, style = MaterialTheme.typography.labelLarge, color = fg)
-                if (count > 0) {
-                    Spacer(Modifier.width(8.dp))
-                    CountBadge(count)
-                }
-            }
+        Sym(c.icon(), null, Modifier.size(20.dp), fg)
+        Spacer(Modifier.width(8.dp))
+        Text(c.label, style = MaterialTheme.typography.labelLarge, color = fg)
+        if (count > 0) {
+            Spacer(Modifier.width(8.dp))
+            CountBadge(count)
         }
-        if (spamCount > 0) item {
-            Row(
-                Modifier
-                    .heightIn(min = 44.dp)
-                    .clip(CircleShape)
-                    .border(1.dp, MaterialTheme.colorScheme.outlineVariant, CircleShape)
-                    .clickable(role = Role.Button, onClick = onOpenSpam)
-                    .semantics { contentDescription = "Spam, $spamCount chats" }
-                    .padding(horizontal = 14.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Sym(R.drawable.sym_report, null, Modifier.size(20.dp), MaterialTheme.colorScheme.error)
-                Spacer(Modifier.width(8.dp))
-                Text("Spam $spamCount", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
+
+@Composable
+private fun SpamChip(spamCount: Int, onOpenSpam: () -> Unit) {
+    Row(
+        Modifier
+            .heightIn(min = 44.dp)
+            .clip(CircleShape)
+            .border(1.dp, MaterialTheme.colorScheme.outlineVariant, CircleShape)
+            .clickable(role = Role.Button, onClick = onOpenSpam)
+            .semantics { contentDescription = "Spam, $spamCount chats" }
+            .padding(horizontal = 14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Sym(R.drawable.sym_report, null, Modifier.size(20.dp), MaterialTheme.colorScheme.error)
+        Spacer(Modifier.width(8.dp))
+        Text("Spam $spamCount", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
+
+/** One quarter of the width: the icon in a pill (filled when chosen), its unread count on top, the name below. */
+@Composable
+private fun FixedTab(c: Category, isSelected: Boolean, count: Int, modifier: Modifier, onClick: () -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    val pill by animateColorAsState(if (isSelected) colors.secondaryContainer else androidx.compose.ui.graphics.Color.Transparent, label = "tab")
+    val fg = if (isSelected) colors.onSecondaryContainer else colors.onSurfaceVariant
+    Column(
+        modifier
+            .clip(MaterialTheme.shapes.medium)
+            .clickable(role = Role.Tab, onClick = onClick)
+            .semantics { contentDescription = c.label + if (count > 0) ", $count unread" else "" }
+            .padding(vertical = 6.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Box(contentAlignment = Alignment.Center) {
+            Box(Modifier.size(width = 64.dp, height = 36.dp).clip(CircleShape).background(pill), contentAlignment = Alignment.Center) {
+                Sym(c.icon(), null, Modifier.size(24.dp), fg)
             }
+            if (count > 0) Box(Modifier.align(Alignment.TopEnd).offset(x = 6.dp, y = (-4).dp)) { CountBadge(count) }
         }
+        Spacer(Modifier.height(4.dp))
+        Text(
+            c.shortLabel,
+            style = MaterialTheme.typography.labelLarge,
+            color = if (isSelected) colors.onSurface else colors.onSurfaceVariant,
+            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
     }
 }
 
@@ -679,6 +753,7 @@ private fun SearchResults(
     onOpen: (Conversation) -> Unit,
     onLongPress: (Conversation) -> Unit,
     onOpenMessage: (Message) -> Unit,
+    state: androidx.compose.foundation.lazy.LazyListState = rememberLazyListState(),
 ) {
     val byThread = remember(conversations) { conversations.associateBy { it.threadId } }
     if (query.isBlank() && starred.isEmpty()) {
@@ -692,7 +767,7 @@ private fun SearchResults(
         EmptyState(R.drawable.sym_search, "No matches", "Nothing found for \u201c$query\u201d.")
         return
     }
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 96.dp)) {
+    LazyColumn(Modifier.fillMaxSize(), state = state, contentPadding = PaddingValues(bottom = 96.dp)) {
         if (query.isBlank()) {
             item { SectionHeader(R.drawable.sym_star_fill, "Starred") }
             items(starred, key = { "star" + it.key }) { m -> MessageHit(m, byThread[m.threadId], "", starred = true) { onOpenMessage(m) } }
@@ -789,6 +864,8 @@ class InboxPlace {
     var query: String? = null
     /** First visible row and its offset, per tab. */
     val scroll = mutableMapOf<Category, Pair<Int, Int>>()
+    /** First visible row and its offset in the search results. */
+    var searchScroll: Pair<Int, Int> = 0 to 0
 }
 
 /** Press-and-hold has no visible sign, so say once what it does. */

@@ -217,6 +217,7 @@ fun SettingsScreen(
                             Feature.KEEP_PLACE -> R.drawable.sym_arrow_back
                             Feature.TIPS -> R.drawable.sym_lightbulb
                             Feature.HAPTICS -> R.drawable.sym_phone_android
+                            Feature.FIXED_TABS -> R.drawable.sym_inbox
                         }
                         SwitchRow(icon, f.title, f.detail, prefs.isOn(f)) { on ->
                             prefs.setFeature(f, on)

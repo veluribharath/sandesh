@@ -164,6 +164,7 @@ class MainActivity : FragmentActivity() {
                         longPressTip = prefs.isOn(Feature.TIPS) && !prefs.longPressTipSeen,
                         onDismissTip = prefs::markLongPressTipSeen,
                         markAllRead = prefs.isOn(Feature.TIPS),
+                        tabStyle = if (prefs.isOn(Feature.FIXED_TABS)) app.sandesh.ui.TabStyle.FIXED else app.sandesh.ui.TabStyle.SCROLL,
                         onOpenMessage = { m ->
                             val chat = conversations.orEmpty().firstOrNull { it.threadId == m.threadId }
                             screen = Screen.Thread(m.threadId, chat?.address ?: m.address, focusKey = m.key)
