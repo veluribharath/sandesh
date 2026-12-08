@@ -6,6 +6,7 @@ import android.Manifest
 import android.content.Intent
 import android.os.Build
 import android.os.Bundle
+import android.view.WindowManager
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
@@ -59,7 +60,10 @@ sealed interface Screen {
 // FragmentActivity (a ComponentActivity) so the fingerprint / PIN prompt can attach to it.
 class MainActivity : FragmentActivity() {
     private val viewModel: InboxViewModel by viewModels()
-    private var screen by mutableStateOf<Screen>(Screen.Inbox)
+    // Lives in the view model, so it outlasts the activity being rebuilt (see InboxViewModel.screen).
+    private var screen: Screen
+        get() = viewModel.screen
+        set(value) { viewModel.screen = value }
     private var isDefault by mutableStateOf(false)
 
     private val extraPermissions = buildList {
@@ -76,7 +80,11 @@ class MainActivity : FragmentActivity() {
         isDefault = DefaultSmsApp.isDefault(this)
         // Until Sandesh is the default SMS app it can't read threads, so a link or
         // notification that arrives during setup waits until setup is done.
-        if (isDefault) handleIntent(intent) else pendingIntent = intent
+        // Only on a fresh start: when the activity is rebuilt (the phone turned, dark mode changed)
+        // the intent it started with has been handled already, and must not reopen that chat.
+        if (savedInstanceState == null) {
+            if (isDefault) handleIntent(intent) else pendingIntent = intent
+        }
 
         setContent {
             SandeshTheme {
@@ -98,6 +106,13 @@ class MainActivity : FragmentActivity() {
                 // Re-check when coming back: the user may have switched SMS apps in Settings.
                 // Balances hide again whenever Sandesh leaves the screen.
                 LifecycleEventEffect(Lifecycle.Event.ON_STOP) { BalanceLock.lock() }
+                // While balances are showing, keep them out of the Recents preview and screenshots:
+                // Android takes that preview before ON_STOP, so locking on stop alone is too late.
+                val balancesShowing = BalanceLock.unlocked
+                LaunchedEffect(balancesShowing) {
+                    if (balancesShowing) window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+                    else window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
+                }
                 LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
                     isDefault = DefaultSmsApp.isDefault(this@MainActivity)
                     Contacts.clearCache() // names may have changed in the Contacts app meanwhile
@@ -251,7 +266,9 @@ class MainActivity : FragmentActivity() {
         if (isDefault) handleIntent(intent) else pendingIntent = intent
     }
 
-    private var pendingIntent: Intent? = null
+    private var pendingIntent: Intent?
+        get() = viewModel.pendingIntent
+        set(value) { viewModel.pendingIntent = value }
 
     /** Opened from a notification, a "send SMS" link in another app, or a share. */
     private fun handleIntent(intent: Intent?) {

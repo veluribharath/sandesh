@@ -5,6 +5,8 @@ package app.sandesh.core
  *
  * Order matters:
  *  1. OTPs first, whoever sent them (banks sometimes send OTPs from -T or -S headers).
+ *     From a phone number it takes a word only services use ("OTP", "verification code"),
+ *     so a friend's "my gate code is 4582" stays in Personal.
  *  2. Real people (phone numbers) go to Personal.
  *  3. Business headers: the TRAI suffix decides most cases (-P is always a promotion).
  *  4. Headers without a suffix: look at the words in the message.
@@ -15,7 +17,18 @@ object Classifier {
         RegexOption.IGNORE_CASE,
     )
     private val promo = Regex(
-        """\b(offer|sale|discount|% ?off|flat \d+|deal|coupon|voucher|win|winner|free|hurry|limited time|shop now|buy now|click|t&c|apply now|pre-?approved|upgrade|exclusive)\b""",
+        // "toll-free" is a helpline in a bank alert, not an offer.
+        """\b(offer|sale|discount|% ?off|flat \d+|deal|coupon|voucher|win|winner|(?<!toll[- ])free|hurry|limited time|shop now|buy now|click|t&c|apply now|pre-?approved|upgrade|exclusive)\b""",
+        RegexOption.IGNORE_CASE,
+    )
+
+    // Money that has actually moved. A real alert wins over footer words like "Not you? Click
+    // here" unless it also pushes a sale or a loan.
+    private val amount = Regex("""(rs\.?|inr|₹)\s?[\d,]+(\.\d+)?""", RegexOption.IGNORE_CASE)
+    private val moneyMoved = Regex("""\b(debited|credited|withdrawn|spent)\b""", RegexOption.IGNORE_CASE)
+    private val notMovedYet = Regex("""\bwill be (debited|credited)\b|\bget (rs\.?|inr|₹)""", RegexOption.IGNORE_CASE)
+    private val hardPromo = Regex(
+        """\b(sale|% ?off|flat \d+|shop now|buy now|apply now|pre-?approved|loan offer|limited time|hurry|offer)\b""",
         RegexOption.IGNORE_CASE,
     )
 
@@ -29,9 +42,11 @@ object Classifier {
     }
 
     fun classify(address: String, body: String): Category {
-        if (OtpExtractor.looksLikeOtp(body)) return Category.OTP
+        val sender = SenderParser.parse(address)
+        val otp = if (sender is Sender.Person) OtpExtractor.looksLikeOtpFromPerson(body) else OtpExtractor.looksLikeOtp(body)
+        if (otp) return Category.OTP
 
-        return when (val sender = SenderParser.parse(address)) {
+        return when (sender) {
             is Sender.Person -> Category.PERSONAL
             is Sender.Business -> when (sender.type) {
                 MessageType.PROMOTIONAL -> Category.PROMOTIONS
@@ -48,7 +63,9 @@ object Classifier {
     private fun byContent(body: String, default: Category): Category {
         val isMoney = money.containsMatchIn(body)
         val isPromo = promo.containsMatchIn(body)
+        val moved = amount.containsMatchIn(body) && moneyMoved.containsMatchIn(body) && !notMovedYet.containsMatchIn(body)
         return when {
+            moved && !hardPromo.containsMatchIn(body) -> Category.TRANSACTIONS
             isMoney && !isPromo -> Category.TRANSACTIONS
             isPromo -> Category.PROMOTIONS
             else -> default

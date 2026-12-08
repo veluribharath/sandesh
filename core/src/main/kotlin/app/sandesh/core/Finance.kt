@@ -70,6 +70,10 @@ object FinanceParser {
         """\b(otp|will be debited|will be credited|is due|due on|due date|has requested|is requesting|requested (?:rs|inr|₹)|collect request|payment request|money request|pre-?approved|loan offer|eligible|apply)\b""",
         RegexOption.IGNORE_CASE,
     )
+    private val shareWarning = Regex(
+        """\b(?:never|do\s*not|don'?t|pls\s+do\s*not|please\s+do\s*not)\s+(?:share|disclose|tell)\s+(?:your\s+|the\s+)?(?:otp|pin|cvv|password)(?:\s*[/,]\s*(?:otp|pin|cvv|password))*""",
+        RegexOption.IGNORE_CASE,
+    )
     // Statement and bill notices quote amounts that haven't moved. A payment confirmation
     // may still mention them ("payment of Rs 5,000 received towards your card statement").
     private val billNotice = Regex("""\b(minimum amount|min\.? amt|bill generated|statement)\b""", RegexOption.IGNORE_CASE)
@@ -99,7 +103,8 @@ object FinanceParser {
     private val ignoreCounterparty = Regex("""^(a/c|acct|account|card|your|you|xx|rs|inr|bank|beneficiary)\b""", RegexOption.IGNORE_CASE)
 
     fun parse(address: String, body: String): Transaction? {
-        if (notATransaction.containsMatchIn(body)) return null
+        // Bank alerts end with "Never share your OTP/PIN with anyone": a warning, not an OTP.
+        if (notATransaction.containsMatchIn(shareWarning.replace(body, " "))) return null
         if (billNotice.containsMatchIn(body) && !paymentReceived.containsMatchIn(body)) return null
         val failed = failedWords.containsMatchIn(body)
         if (failed && !moneyBack.containsMatchIn(body)) return null

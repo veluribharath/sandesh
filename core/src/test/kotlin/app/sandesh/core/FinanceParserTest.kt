@@ -166,4 +166,11 @@ class FinanceParserTest {
     @Test fun aTimeIsNotASpend() {
         assertTransfer("AD-AMEXIN-T", "We have received your payment of INR 13,054.00 for your AMEX card ** 11005 at 10:30 AM. Thank you.", 13054.0)
     }
+
+    @Test fun debitWithShareOtpFooterStillCounts() {
+        val t = parse("AD-HDFCBK-S", "Rs 500.00 debited from A/c XX1234 to VPA swiggy@icici. Never share OTP/PIN with anyone")
+        assertEquals(500.0, t?.amount)
+        assertEquals(Direction.DEBIT, t?.direction)
+        assertNotNull(parse("AX-ICICIB-S", "INR 1,250 spent on ICICI Bank Card XX9876 at AMAZON. Do not share your OTP, PIN or CVV"))
+    }
 }
