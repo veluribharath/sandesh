@@ -153,6 +153,10 @@ class MainActivity : FragmentActivity() {
                 val starred by viewModel.starred.collectAsState()
                 val upcoming by viewModel.upcoming.collectAsState()
                 val stars = remember { app.sandesh.data.Starred.get(this@MainActivity) }
+                val pins = remember { app.sandesh.data.Pinned.get(this@MainActivity) }
+                val inboxPlace = remember { app.sandesh.ui.InboxPlace() }
+                // A deleted chat's thread id can be reused by a new chat; it shouldn't arrive pinned.
+                LaunchedEffect(conversations) { conversations?.let { list -> pins.retain(list.map { it.threadId }.toSet()) } }
 
                 BackHandler(enabled = screen != Screen.Inbox) {
                     // Same as the arrow at the top: stop following the chat we're leaving.
@@ -188,6 +192,13 @@ class MainActivity : FragmentActivity() {
                         spamSeenAt = app.sandesh.data.SpamFilter.get(this@MainActivity).seenAt,
                         deleteToBin = toBin,
                         onUndoDelete = viewModel::undoDelete,
+                        pinned = if (prefs.isOn(Feature.PINS)) pins.ids else null,
+                        onTogglePin = pins::toggle,
+                        place = if (prefs.isOn(Feature.KEEP_PLACE)) inboxPlace else null,
+                        longPressTip = prefs.isOn(Feature.TIPS) && !prefs.longPressTipSeen,
+                        onDismissTip = prefs::markLongPressTipSeen,
+                        markAllRead = prefs.isOn(Feature.TIPS),
+                        tabStyle = if (prefs.isOn(Feature.FIXED_TABS)) app.sandesh.ui.TabStyle.FIXED else app.sandesh.ui.TabStyle.SCROLL,
                         onOpenMessage = { m ->
                             val chat = conversations.orEmpty().firstOrNull { it.threadId == m.threadId }
                             screen = Screen.Thread(m.threadId, chat?.address ?: m.address, focusKey = m.key)

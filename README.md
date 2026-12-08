@@ -1,6 +1,6 @@
 # Sandesh
 
-A private SMS app for Android that replaces Google Messages. Sandesh sorts your SMS into **Personal**, **Transactions**, **OTPs** and **Promotions**, shows OTPs in the notification bar with a **Copy** button, and builds a monthly finance view (spent, received, balances) from bank and UPI messages.
+A private SMS app for Android that replaces Google Messages. Sandesh sorts your SMS into **Personal**, **Bank**, **OTPs** and **Deals**, shows OTPs in the notification bar with a **Copy** button, and builds a monthly finance view (spent, received, balances) from bank and UPI messages.
 
 **Privacy:** everything happens on the phone. The app has no internet permission, so it cannot send your messages anywhere. CI fails the build if that ever changes.
 

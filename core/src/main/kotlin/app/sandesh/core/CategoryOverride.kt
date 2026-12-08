@@ -4,7 +4,7 @@ package app.sandesh.core
  * The user's own choice of tab for one sender, which beats the rules.
  *
  * [keepOtps]: new messages that look like codes still go to OTPs, so moving a bank
- * from Promotions to Transactions doesn't stop its OTPs from showing with a Copy
+ * from Deals to Bank doesn't stop its OTPs from showing with a Copy
  * button. It's false when the user moved the sender *out of* OTPs, because then the
  * rules were wrong about its codes.
  */

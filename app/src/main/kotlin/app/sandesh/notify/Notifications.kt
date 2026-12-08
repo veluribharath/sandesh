@@ -21,17 +21,19 @@ import app.sandesh.sms.NotificationActionReceiver
 
 /**
  * New-message notifications. Each tab gets its own Android notification channel,
- * so the user can (for example) silence Promotions in system settings while
+ * so the user can (for example) silence Deals in system settings while
  * OTPs still pop up loudly.
  */
 object Notifications {
     const val KEY_REPLY = "reply"
 
+    // Channel ids never change (Android keeps the user's settings by id); re-creating a channel
+    // with a new name just renames it, so the old Transactions/Promotions names update in place.
     private val channels = mapOf(
         Category.PERSONAL to Triple("personal", "Personal messages", NotificationManager.IMPORTANCE_HIGH),
         Category.OTP to Triple("otp", "One-time passwords", NotificationManager.IMPORTANCE_HIGH),
-        Category.TRANSACTIONS to Triple("transactions", "Transactions", NotificationManager.IMPORTANCE_DEFAULT),
-        Category.PROMOTIONS to Triple("promotions", "Promotions", NotificationManager.IMPORTANCE_LOW),
+        Category.TRANSACTIONS to Triple("transactions", "Bank messages", NotificationManager.IMPORTANCE_DEFAULT),
+        Category.PROMOTIONS to Triple("promotions", "Deals", NotificationManager.IMPORTANCE_LOW),
     )
 
     fun idFor(threadId: Long) = threadId.toInt()
