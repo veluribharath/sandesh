@@ -6,6 +6,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotFocused
+import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -98,7 +100,16 @@ class InboxImprovementsTest {
         shown = true; compose.waitForIdle()
         assertEquals("Hyderabad", lastSearch)
         assertEquals(0 to 0, place.searchScroll)
+        // Coming back to the search doesn't pop the keyboard over the results.
+        compose.onNode(androidx.compose.ui.test.hasSetTextAction()).assertIsNotFocused()
         compose.onNodeWithText("Hyderabad").assertIsDisplayed()
+    }
+
+    @Test fun startingASearchOpensTheKeyboard() {
+        compose.setContent { SandeshTheme(Prefs.inMemory()) { ConversationListScreen(chats, null, {}, {}, {}) } }
+        compose.onNodeWithText("Search messages").performClick()
+        compose.waitForIdle()
+        compose.onNode(androidx.compose.ui.test.hasSetTextAction()).assertIsFocused()
     }
 
     @Test fun withoutPlaceItStartsOnPersonal() {

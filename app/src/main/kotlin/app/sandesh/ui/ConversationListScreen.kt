@@ -325,7 +325,15 @@ private fun SearchPill(
     onOpenSpam: () -> Unit = {},
 ) {
     val focus = remember { FocusRequester() }
-    LaunchedEffect(searching) { if (searching) runCatching { focus.requestFocus() } }
+    // Open the keyboard when the user starts a search, but not when coming back to one that was
+    // already open (Back from a result): the keyboard would cover the results they returned to.
+    val openedAlreadySearching = remember { searching }
+    var firstRun by remember { mutableStateOf(true) }
+    LaunchedEffect(searching) {
+        val restored = firstRun && openedAlreadySearching
+        firstRun = false
+        if (searching && !restored) runCatching { focus.requestFocus() }
+    }
     Surface(
         shape = CircleShape,
         color = MaterialTheme.colorScheme.surfaceContainerHigh,
