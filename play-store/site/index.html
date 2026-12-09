@@ -3,150 +3,593 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Sandesh — Private SMS for Android</title>
+  <title>Sandesh — Private SMS, Sorted on Your Phone</title>
+  <meta name="description" content="A private, offline default SMS & MMS app for Android that sorts your inbox into Personal, Bank, OTPs, and Deals—with zero internet permission and no ads." />
+  <meta property="og:title" content="Sandesh — Private SMS for Android" />
+  <meta property="og:description" content="Sorted into Personal, Bank, OTPs, and Deals. 1-tap OTP copy, on-device finance summary, zero internet permission." />
+  <meta property="og:image" content="https://veluribharath.github.io/getsandesh/assets/feature-graphic.png" />
+  <meta property="og:type" content="website" />
+  <link rel="icon" type="image/png" href="./assets/icon-512.png" />
   <style>
     :root {
       --teal: #00796b;
       --teal-dark: #005b4f;
+      --teal-deep: #003d33;
       --teal-soft: #e0f2f1;
+      --teal-tint: #f2f9f8;
       --amber: #ffb300;
-      --ink: #162022;
-      --muted: #4b5d60;
-      --bg: #f8fafa;
-      --card: #ffffff;
-      --border: #d9e6e4;
+      --amber-soft: #fff8e1;
+      --ink: #132022;
+      --muted: #4b5e61;
+      --bg: #ffffff;
+      --surface: #f7fafa;
+      --border: #dce8e6;
+      --radius: 18px;
+      --shadow: 0 12px 32px rgba(0, 61, 51, 0.08);
     }
     * { box-sizing: border-box; }
+    html { scroll-behavior: smooth; }
     body {
       margin: 0;
       font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
       color: var(--ink);
       background: var(--bg);
       line-height: 1.6;
+      -webkit-font-smoothing: antialiased;
     }
-    header {
-      background: linear-gradient(135deg, var(--teal-dark), var(--teal));
-      color: #fff;
-      padding: 3.5rem 1.25rem;
-      text-align: center;
-    }
+    a { color: var(--teal); text-decoration: none; }
+    a:hover { text-decoration: underline; }
+
     .wrap {
-      max-width: 780px;
+      max-width: 1080px;
       margin: 0 auto;
+      padding: 0 1.25rem;
     }
-    header h1 {
-      margin: 0 0 0.5rem;
-      font-size: 2.4rem;
-      letter-spacing: -0.02em;
+
+    /* Navigation */
+    nav {
+      position: sticky;
+      top: 0;
+      z-index: 50;
+      background: rgba(255, 255, 255, 0.92);
+      backdrop-filter: blur(12px);
+      border-bottom: 1px solid var(--border);
     }
-    header p {
-      margin: 0 auto 1.25rem;
+    .nav-inner {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      height: 66px;
+      gap: 1rem;
+    }
+    .brand {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.65rem;
+      font-weight: 700;
+      font-size: 1.15rem;
+      color: var(--ink);
+      text-decoration: none;
+    }
+    .brand:hover { text-decoration: none; }
+    .brand img {
+      width: 34px;
+      height: 34px;
+      border-radius: 9px;
+      display: block;
+    }
+    .nav-links {
+      display: flex;
+      align-items: center;
+      gap: 1.4rem;
+      font-size: 0.94rem;
+      font-weight: 500;
+    }
+    .nav-links a { color: var(--muted); }
+    .nav-links a:hover { color: var(--teal); text-decoration: none; }
+
+    /* Hero */
+    .hero {
+      background: linear-gradient(160deg, var(--teal-tint) 0%, #ffffff 65%);
+      border-bottom: 1px solid var(--border);
+      padding: 4.25rem 0 4.5rem;
+    }
+    .hero-grid {
+      display: grid;
+      grid-template-columns: 1.15fr 0.85fr;
+      gap: 3rem;
+      align-items: center;
+    }
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.45rem;
+      padding: 0.35rem 0.85rem;
+      border-radius: 999px;
+      background: var(--teal-soft);
+      color: var(--teal-dark);
+      font-size: 0.85rem;
+      font-weight: 600;
+      margin-bottom: 1.1rem;
+    }
+    .dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: var(--teal);
+      display: inline-block;
+    }
+    h1 {
+      margin: 0 0 1rem;
+      font-size: clamp(2.2rem, 4.4vw, 3.25rem);
+      line-height: 1.12;
+      letter-spacing: -0.03em;
+      color: var(--ink);
+    }
+    .hero p.lead {
+      margin: 0 0 1.75rem;
+      font-size: 1.12rem;
+      color: var(--muted);
       max-width: 540px;
-      color: var(--teal-soft);
-      font-size: 1.1rem;
     }
-    .pills {
+    .cta-row {
       display: flex;
       flex-wrap: wrap;
+      gap: 0.85rem;
+      margin-bottom: 1.75rem;
+    }
+    .btn {
+      display: inline-flex;
+      align-items: center;
       justify-content: center;
-      gap: 0.55rem;
-    }
-    .pill {
-      padding: 0.35rem 0.9rem;
-      border-radius: 999px;
-      font-size: 0.88rem;
+      gap: 0.5rem;
+      padding: 0.82rem 1.45rem;
+      border-radius: 12px;
       font-weight: 600;
-      background: rgba(255, 255, 255, 0.14);
-      border: 1px solid rgba(255, 255, 255, 0.3);
+      font-size: 0.98rem;
+      transition: transform 0.12s ease, box-shadow 0.12s ease, background 0.12s ease;
+    }
+    .btn:hover { text-decoration: none; transform: translateY(-1px); }
+    .btn-primary {
+      background: var(--teal);
       color: #fff;
+      box-shadow: 0 8px 20px rgba(0, 121, 107, 0.24);
     }
-    .pill.accent {
-      background: rgba(255, 179, 0, 0.2);
-      border-color: rgba(255, 213, 79, 0.7);
-      color: #ffecb3;
+    .btn-primary:hover { background: var(--teal-dark); }
+    .btn-secondary {
+      background: #fff;
+      color: var(--ink);
+      border: 1px solid var(--border);
     }
-    main {
-      padding: 2.25rem 1.25rem 3.5rem;
+    .btn-secondary:hover { background: var(--surface); }
+
+    .trust-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 1.25rem;
+      font-size: 0.9rem;
+      color: var(--muted);
     }
-    .grid {
+    .trust-row span {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.4rem;
+    }
+
+    /* Phone mockup */
+    .hero-visual {
+      display: flex;
+      justify-content: center;
+    }
+    .phone {
+      width: 280px;
+      background: #101718;
+      padding: 10px;
+      border-radius: 36px;
+      box-shadow: 0 24px 55px rgba(0, 61, 51, 0.22);
+      border: 1px solid rgba(0, 0, 0, 0.08);
+    }
+    .phone img {
+      width: 100%;
+      display: block;
+      border-radius: 26px;
+    }
+
+    /* Sections */
+    section {
+      padding: 4.25rem 0;
+    }
+    section.alt {
+      background: var(--surface);
+      border-top: 1px solid var(--border);
+      border-bottom: 1px solid var(--border);
+    }
+    .section-head {
+      max-width: 640px;
+      margin-bottom: 2.4rem;
+    }
+    .eyebrow {
+      font-size: 0.82rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: var(--teal);
+      margin-bottom: 0.45rem;
+    }
+    h2 {
+      margin: 0 0 0.65rem;
+      font-size: clamp(1.65rem, 3vw, 2.15rem);
+      letter-spacing: -0.025em;
+      line-height: 1.2;
+    }
+    .section-head p {
+      margin: 0;
+      color: var(--muted);
+      font-size: 1.03rem;
+    }
+
+    /* Feature cards */
+    .features-grid {
       display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
-      gap: 1rem;
-      margin-bottom: 1.5rem;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 1.25rem;
     }
     .card {
-      background: var(--card);
+      background: #fff;
       border: 1px solid var(--border);
-      border-radius: 14px;
-      padding: 1.35rem;
+      border-radius: var(--radius);
+      padding: 1.5rem;
+      box-shadow: 0 4px 14px rgba(0, 61, 51, 0.03);
     }
-    .card h2 {
-      margin: 0 0 0.4rem;
-      font-size: 1.05rem;
-      color: #004d40;
+    .card-icon {
+      width: 42px;
+      height: 42px;
+      border-radius: 12px;
+      background: var(--teal-soft);
+      color: var(--teal-dark);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      font-weight: 700;
+      font-size: 1.15rem;
+      margin-bottom: 0.9rem;
+    }
+    .card-icon.amber {
+      background: var(--amber-soft);
+      color: #b26a00;
+    }
+    .card h3 {
+      margin: 0 0 0.45rem;
+      font-size: 1.08rem;
+      color: var(--ink);
     }
     .card p {
       margin: 0;
-      font-size: 0.95rem;
+      font-size: 0.94rem;
       color: var(--muted);
     }
-    footer {
+
+    /* Screenshots gallery */
+    .screens-grid {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 1.35rem;
+    }
+    .screen-item {
       text-align: center;
-      color: var(--muted);
-      font-size: 0.9rem;
-      padding: 0 1.25rem 2.5rem;
     }
-    a { color: var(--teal); font-weight: 600; }
+    .screen-frame {
+      background: #101718;
+      padding: 8px;
+      border-radius: 28px;
+      box-shadow: var(--shadow);
+      margin-bottom: 0.85rem;
+    }
+    .screen-frame img {
+      width: 100%;
+      display: block;
+      border-radius: 21px;
+    }
+    .screen-item h3 {
+      margin: 0 0 0.25rem;
+      font-size: 0.98rem;
+    }
+    .screen-item p {
+      margin: 0;
+      font-size: 0.87rem;
+      color: var(--muted);
+    }
+
+    /* Privacy callout */
+    .privacy-box {
+      background: linear-gradient(135deg, var(--teal-dark), var(--teal));
+      color: #fff;
+      border-radius: 24px;
+      padding: 2.5rem;
+      display: grid;
+      grid-template-columns: 1.2fr 0.8fr;
+      gap: 2rem;
+      align-items: center;
+    }
+    .privacy-box h2 { color: #fff; }
+    .privacy-box p { color: var(--teal-soft); margin: 0 0 1.25rem; }
+    .manifest-pill {
+      background: rgba(0, 32, 27, 0.42);
+      border: 1px solid rgba(255, 255, 255, 0.18);
+      border-radius: 14px;
+      padding: 1.2rem;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      font-size: 0.82rem;
+      line-height: 1.65;
+      color: #e0f2f1;
+      overflow-x: auto;
+    }
+    .manifest-pill .comment { color: #80cbc4; }
+    .manifest-pill .remove { color: #ffd54f; font-weight: 600; }
+
+    /* FAQ */
+    .faq-grid {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 1.25rem;
+    }
+    .faq-item {
+      background: #fff;
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 1.4rem;
+    }
+    .faq-item h3 {
+      margin: 0 0 0.45rem;
+      font-size: 1.02rem;
+    }
+    .faq-item p {
+      margin: 0;
+      font-size: 0.94rem;
+      color: var(--muted);
+    }
+
+    /* Footer */
+    footer {
+      border-top: 1px solid var(--border);
+      background: var(--surface);
+      padding: 2.25rem 0;
+      font-size: 0.92rem;
+      color: var(--muted);
+    }
+    .footer-inner {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 1rem;
+    }
+    .footer-links {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 1.35rem;
+    }
+
+    @media (max-width: 900px) {
+      .hero-grid, .privacy-box { grid-template-columns: 1fr; }
+      .features-grid { grid-template-columns: repeat(2, 1fr); }
+      .screens-grid { grid-template-columns: repeat(2, 1fr); }
+      .faq-grid { grid-template-columns: 1fr; }
+      .nav-links { display: none; }
+    }
+    @media (max-width: 560px) {
+      .features-grid, .screens-grid { grid-template-columns: 1fr; }
+      .privacy-box { padding: 1.75rem; }
+      .phone { width: 245px; }
+    }
   </style>
 </head>
 <body>
-  <header>
-    <div class="wrap">
-      <h1>Sandesh</h1>
-      <p>A private SMS app for Android that sorts your inbox into Personal, Bank, OTPs, and Deals—100% offline on your phone.</p>
-      <div class="pills">
-        <span class="pill">No Internet Permission</span>
-        <span class="pill accent">1-Tap Copy OTP</span>
-        <span class="pill">On-Device Finance View</span>
-        <span class="pill">No Ads</span>
+  <nav>
+    <div class="wrap nav-inner">
+      <a class="brand" href="./">
+        <img src="./assets/icon-512.png" alt="Sandesh app icon" />
+        <span>Sandesh</span>
+      </a>
+      <div class="nav-links">
+        <a href="#features">Features</a>
+        <a href="#screenshots">Screenshots</a>
+        <a href="#privacy">Privacy</a>
+        <a href="#faq">FAQ</a>
+        <a href="./privacy.html">Privacy Policy</a>
+      </div>
+    </div>
+  </nav>
+
+  <header class="hero">
+    <div class="wrap hero-grid">
+      <div>
+        <div class="badge"><span class="dot"></span> Android 8.0+ &nbsp;•&nbsp; 100% Offline &nbsp;•&nbsp; Free</div>
+        <h1>Private SMS, sorted on your phone.</h1>
+        <p class="lead">
+          Sandesh replaces your default Android messaging app with a calm, organized inbox for
+          <strong>Personal</strong>, <strong>Bank</strong>, <strong>OTPs</strong>, and <strong>Deals</strong>—without
+          ever connecting to the internet.
+        </p>
+        <div class="cta-row">
+          <a class="btn btn-primary" href="https://play.google.com/store/apps/details?id=io.github.veluribharath.sandesh">
+            Get Sandesh on Google Play
+          </a>
+          <a class="btn btn-secondary" href="./privacy.html">
+            Read Privacy Policy
+          </a>
+        </div>
+        <div class="trust-row">
+          <span>✓ Zero internet permission</span>
+          <span>✓ No ads or trackers</span>
+          <span>✓ Keeps Android's SMS database</span>
+        </div>
+      </div>
+
+      <div class="hero-visual">
+        <div class="phone">
+          <img src="./assets/inbox-light.png" alt="Sandesh organized SMS inbox" />
+        </div>
       </div>
     </div>
   </header>
 
-  <main>
+  <section id="features">
     <div class="wrap">
-      <div class="grid">
-        <div class="card">
-          <h2>Sorted Automatically</h2>
-          <p>Separates chats from real people, bank &amp; UPI updates, OTP codes, and promotional offers automatically—built for Indian DLT headers and everyday SMS.</p>
-        </div>
-        <div class="card">
-          <h2>Instant OTP Copy</h2>
-          <p>Extracts one-time passwords right in your notification bar with a one-tap Copy button and optional auto-cleanup for expired OTPs.</p>
-        </div>
-        <div class="card">
-          <h2>Private Finance Summary</h2>
-          <p>Tracks monthly spending, credits, account balances, and upcoming bill reminders from bank and UPI SMS—with optional fingerprint/PIN lock.</p>
-        </div>
-        <div class="card">
-          <h2>Offline by Design</h2>
-          <p>Sandesh removes the Android internet permission completely. Your messages never leave your device, and switching back to any other SMS app loses nothing.</p>
-        </div>
+      <div class="section-head">
+        <div class="eyebrow">Built for Real Inboxes</div>
+        <h2>Everything a default SMS app should be—minus the clutter.</h2>
+        <p>Designed around how SMS actually works today: real people, bank &amp; UPI alerts, one-time passwords, and endless promotional blasts.</p>
       </div>
 
-      <div class="card">
-        <h2>Support &amp; Privacy</h2>
-        <p>
-          Developed by <strong>Bharath Veluri</strong>. Read the
-          <a href="./privacy.html">Privacy Policy</a> or reach out at
-          <a href="mailto:getsandesh.support@gmail.com">getsandesh.support@gmail.com</a>.
-        </p>
+      <div class="features-grid">
+        <div class="card">
+          <div class="card-icon">✦</div>
+          <h3>Automatic 4-Tab Sorting</h3>
+          <p>Separates Personal chats, Bank &amp; UPI alerts, OTPs, and Deals automatically—built for Indian DLT headers and everyday sender formats. Move any sender to another tab anytime.</p>
+        </div>
+
+        <div class="card">
+          <div class="card-icon amber">⌘</div>
+          <h3>One-Tap Copy OTP</h3>
+          <p>Surfaces incoming verification codes right in your notification bar and OTP tab with an instant Copy button, plus optional auto-cleanup of expired OTPs.</p>
+        </div>
+
+        <div class="card">
+          <div class="card-icon">₹</div>
+          <h3>On-Device Finance View</h3>
+          <p>Builds a monthly summary of spent, received, card bills, and account balances from your bank &amp; UPI SMS—protected by an optional fingerprint or PIN lock.</p>
+        </div>
+
+        <div class="card">
+          <div class="card-icon">⇄</div>
+          <h3>Full Default SMS &amp; MMS</h3>
+          <p>Send and receive SMS and MMS (photos and group texts via your carrier), choose SIMs on dual-SIM phones, see sent/delivered ticks, and quick-reply from notifications.</p>
+        </div>
+
+        <div class="card">
+          <div class="card-icon">⌕</div>
+          <h3>Fast Local Search</h3>
+          <p>Instant on-device full-text search across conversations, senders, and transaction messages—plus pinned chats, starred messages, and spam blocking.</p>
+        </div>
+
+        <div class="card">
+          <div class="card-icon">⛨</div>
+          <h3>Offline by Design</h3>
+          <p>Sandesh strips the Android internet permission completely. Your SMS history, contacts, and balances stay strictly on your phone—never uploaded to any server.</p>
+        </div>
       </div>
     </div>
-  </main>
+  </section>
+
+  <section id="screenshots" class="alt">
+    <div class="wrap">
+      <div class="section-head">
+        <div class="eyebrow">Take a Look</div>
+        <h2>Calm, readable, light and dark.</h2>
+        <p>Clean Material Design with adjustable text sizes and zero ads getting between you and your messages.</p>
+      </div>
+
+      <div class="screens-grid">
+        <div class="screen-item">
+          <div class="screen-frame">
+            <img src="./assets/inbox-light.png" alt="Personal SMS inbox in light mode" />
+          </div>
+          <h3>Clean Personal Inbox</h3>
+          <p>Real conversations stay front and center.</p>
+        </div>
+
+        <div class="screen-item">
+          <div class="screen-frame">
+            <img src="./assets/inbox-otp-light.png" alt="OTP tab with one-tap Copy buttons" />
+          </div>
+          <h3>Instant OTP Copy</h3>
+          <p>Large, readable codes with one-tap copy.</p>
+        </div>
+
+        <div class="screen-item">
+          <div class="screen-frame">
+            <img src="./assets/finance-light.png" alt="On-device monthly finance summary" />
+          </div>
+          <h3>Monthly Finance View</h3>
+          <p>Spending &amp; balances parsed locally.</p>
+        </div>
+
+        <div class="screen-item">
+          <div class="screen-frame">
+            <img src="./assets/inbox-dark.png" alt="Sandesh inbox in dark mode" />
+          </div>
+          <h3>Thoughtful Dark Mode</h3>
+          <p>Easy on the eyes day and night.</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section id="privacy">
+    <div class="wrap">
+      <div class="privacy-box">
+        <div>
+          <div class="eyebrow" style="color: #b2dfdb;">Verifiable Privacy</div>
+          <h2>Your SMS never leaves your phone.</h2>
+          <p>
+            Unlike cloud-synced messaging or expense trackers, Sandesh doesn't even ask Android for
+            internet access. Even if a dependency ever requested it, our manifest removes it at build time.
+          </p>
+          <a class="btn btn-secondary" href="./privacy.html">Read the Full Privacy Policy →</a>
+        </div>
+        <div class="manifest-pill" aria-label="AndroidManifest privacy declaration">
+          <span class="comment">&lt;!-- Privacy promise: zero internet access --&gt;</span><br />
+          &lt;uses-permission<br />
+          &nbsp;&nbsp;android:name="android.permission.INTERNET"<br />
+          &nbsp;&nbsp;<span class="remove">tools:node="remove"</span> /&gt;<br /><br />
+          &lt;uses-permission<br />
+          &nbsp;&nbsp;android:name="android.permission.ACCESS_NETWORK_STATE"<br />
+          &nbsp;&nbsp;<span class="remove">tools:node="remove"</span> /&gt;
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section id="faq" class="alt">
+    <div class="wrap">
+      <div class="section-head">
+        <div class="eyebrow">FAQ</div>
+        <h2>Common questions</h2>
+      </div>
+
+      <div class="faq-grid">
+        <div class="faq-item">
+          <h3>Will I lose my messages if I switch back to Google Messages?</h3>
+          <p>No. Sandesh reads and writes directly to Android's standard shared SMS database. You can switch between Sandesh and Google Messages (or any other SMS app) anytime without losing a single message.</p>
+        </div>
+
+        <div class="faq-item">
+          <h3>How does MMS work if Sandesh has no internet permission?</h3>
+          <p>Photos and group MMS messages are handed off to Android's built-in carrier MMS service over mobile data—just like stock Android—so Sandesh itself never needs internet permission.</p>
+        </div>
+
+        <div class="faq-item">
+          <h3>Does Sandesh support RCS chat (typing indicators / read receipts)?</h3>
+          <p>RCS is currently exclusive to Google Messages on Android. Sandesh handles standard SMS and MMS cleanly; conversations automatically fall back to SMS.</p>
+        </div>
+
+        <div class="faq-item">
+          <h3>How do I get support or share feedback?</h3>
+          <p>Email <a href="mailto:getsandesh.support@gmail.com">getsandesh.support@gmail.com</a> anytime with bug reports, bank SMS format requests, or feature ideas.</p>
+        </div>
+      </div>
+    </div>
+  </section>
 
   <footer>
-    <a href="./privacy.html">Privacy Policy</a> &nbsp;•&nbsp; © 2026 Bharath Veluri
+    <div class="wrap footer-inner">
+      <div>© 2026 Bharath Veluri &nbsp;•&nbsp; Sandesh (<code>io.github.veluribharath.sandesh</code>)</div>
+      <div class="footer-links">
+        <a href="./privacy.html">Privacy Policy</a>
+        <a href="mailto:getsandesh.support@gmail.com">Support</a>
+      </div>
+    </div>
   </footer>
 </body>
 </html>
