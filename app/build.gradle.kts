@@ -1,3 +1,5 @@
+import java.util.Properties
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
@@ -5,27 +7,56 @@ plugins {
     id("io.github.takahirom.roborazzi")
 }
 
+// Release upload signing credentials are never committed to the repo.
+// Provide them either via a gitignored root `keystore.properties` file
+// (storeFile, storePassword, keyAlias, keyPassword) or via environment variables
+// (SANDESH_KEYSTORE_PATH, SANDESH_KEYSTORE_PASSWORD, SANDESH_KEY_ALIAS, SANDESH_KEY_PASSWORD).
+val releaseKeystoreProps = Properties().apply {
+    val file = rootProject.file("keystore.properties")
+    if (file.isFile) file.inputStream().use(::load)
+}
+fun releaseSigningProp(propName: String, envName: String): String? =
+    releaseKeystoreProps.getProperty(propName)?.takeIf { it.isNotBlank() }
+        ?: System.getenv(envName)?.takeIf { it.isNotBlank() }
+
+val releaseStoreFile = releaseSigningProp("storeFile", "SANDESH_KEYSTORE_PATH")
+val releaseStorePassword = releaseSigningProp("storePassword", "SANDESH_KEYSTORE_PASSWORD")
+val releaseKeyAlias = releaseSigningProp("keyAlias", "SANDESH_KEY_ALIAS")
+val releaseKeyPassword = releaseSigningProp("keyPassword", "SANDESH_KEY_PASSWORD")
+val hasReleaseSigning = releaseStoreFile != null &&
+    releaseStorePassword != null &&
+    releaseKeyAlias != null &&
+    releaseKeyPassword != null
+
 android {
     namespace = "app.sandesh"
-    compileSdk = 35
+    compileSdk = 36
 
     defaultConfig {
-        applicationId = "app.sandesh"
+        applicationId = "io.github.veluribharath.sandesh"
         minSdk = 26 // Android 8.0+
-        targetSdk = 35
+        targetSdk = 36
         versionCode = 15
         versionName = "0.9.1"
     }
 
     // One fixed debug key for every build (local and CI), so a new APK installs as an
-    // update over the old one. Debug-only and public on purpose; a release key would be
-    // kept as a CI secret, never in the repo.
+    // update over the old one. Debug-only and public on purpose; the release upload key
+    // is stored outside git (password manager / CI secrets) and loaded above.
     signingConfigs {
         getByName("debug") {
             storeFile = file("debug.keystore")
             storePassword = "android"
             keyAlias = "androiddebugkey"
             keyPassword = "android"
+        }
+        if (hasReleaseSigning) {
+            create("release") {
+                storeFile = rootProject.file(releaseStoreFile!!)
+                storePassword = releaseStorePassword
+                keyAlias = releaseKeyAlias
+                keyPassword = releaseKeyPassword
+            }
         }
     }
 
@@ -37,6 +68,9 @@ android {
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
+            if (hasReleaseSigning) {
+                signingConfig = signingConfigs.getByName("release")
+            }
         }
     }
     compileOptions {
