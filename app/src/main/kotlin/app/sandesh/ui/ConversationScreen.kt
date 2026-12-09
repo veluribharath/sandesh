@@ -105,6 +105,9 @@ fun ConversationScreen(
     focusKey: String? = null,
     /** Deletes go to Recently deleted, so the dialogs say so. */
     deleteToBin: Boolean = false,
+    /** True when opened from the Spam folder: disables clickable links and shows a warning banner. */
+    isSpam: Boolean = false,
+    onNotSpam: (() -> Unit)? = null,
 ) {
     val context = LocalContext.current
     val sims = remember { activeSims(context) }
@@ -112,6 +115,7 @@ fun ConversationScreen(
     var text by rememberSaveable { mutableStateOf(initialText) }
     var confirmDelete by remember { mutableStateOf(false) }
     var confirmBlock by remember { mutableStateOf(false) }
+    var pendingUrl by remember { mutableStateOf<String?>(null) }
     var menu by remember { mutableStateOf(false) }
     var image by remember { mutableStateOf<Uri?>(null) }
     // Long-press a message to select it; then tap more to add them. Back clears the selection.
@@ -119,9 +123,9 @@ fun ConversationScreen(
     var confirmDeleteSelected by remember { mutableStateOf(false) }
     val selecting = selected.isNotEmpty()
     androidx.activity.compose.BackHandler(enabled = selecting) { selected = emptySet() }
-    val recipients = splitRecipients(address)
+    val recipients = remember(address) { splitRecipients(address) }
     val isGroup = recipients.size > 1
-    val sender = SenderParser.parse(address)
+    val sender = remember(address) { SenderParser.parse(address) }
     val isPerson = !isGroup && sender is Sender.Person
     val listState = rememberLazyListState()
     // Businesses' headers (AX-HDFCBK-S) can't receive replies.
@@ -133,13 +137,20 @@ fun ConversationScreen(
     val rows = remember(messages) { chatRows(messages) }
 
     var focused by remember(focusKey) { mutableStateOf(focusKey) }
-    LaunchedEffect(rows.size) {
+    var didInitialScroll by remember { mutableStateOf(false) }
+    LaunchedEffect(rows.size, focusKey) {
         if (rows.isEmpty()) return@LaunchedEffect
         val target = focused?.let { k -> rows.indexOfFirst { it.key == k } }?.takeIf { it >= 0 }
-        listState.scrollToItem(target?.let { maxOf(0, it - 1) } ?: rows.lastIndex)
+        val nearBottom = !didInitialScroll ||
+            (listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0) >= rows.lastIndex - 3
         if (target != null) {
+            listState.scrollToItem(maxOf(0, target - 1))
+            didInitialScroll = true
             kotlinx.coroutines.delay(2500)
             focused = null
+        } else if (nearBottom) {
+            listState.scrollToItem(rows.lastIndex)
+            didInitialScroll = true
         }
     }
 
@@ -149,9 +160,8 @@ fun ConversationScreen(
                 count = selected.size,
                 onClose = { selected = emptySet() },
                 onCopy = {
-                    val text = messages.filter { it.key in selected }.joinToString("\n\n") { it.body }
-                    context.getSystemService(android.content.ClipboardManager::class.java)
-                        ?.setPrimaryClip(android.content.ClipData.newPlainText("Messages", text))
+                    val copied = messages.filter { it.key in selected }.mapNotNull { it.body.takeIf(String::isNotBlank) }.joinToString("\n\n")
+                    if (copied.isNotBlank()) app.sandesh.otp.copySensitive(context, "Messages", copied)
                     selected = emptySet()
                 },
                 onDelete = { confirmDeleteSelected = true },
@@ -159,7 +169,7 @@ fun ConversationScreen(
                     onStar(messages.filter { it.key in selected })
                     selected = emptySet()
                 }),
-                allStarred = starred != null && messages.filter { it.key in selected }.all { it.starKey in starred },
+                allStarred = starred != null && messages.filter { it.key in selected }.let { it.isNotEmpty() && it.all { m -> m.starKey in starred } },
             ) else TopAppBar(
                 title = {
                     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -196,7 +206,11 @@ fun ConversationScreen(
                                 leadingIcon = { Sym(R.drawable.sym_block, null) },
                                 onClick = { menu = false; confirmBlock = true },
                             )
-                            if (onReportSpam != null && !isGroup && !Contacts.isSaved(context, address)) DropdownMenuItem(
+                            if (isSpam && onNotSpam != null) DropdownMenuItem(
+                                text = { Text("Not spam") },
+                                leadingIcon = { Sym(R.drawable.sym_inbox, null) },
+                                onClick = { menu = false; onNotSpam() },
+                            ) else if (onReportSpam != null && !isGroup && !Contacts.isSaved(context, address)) DropdownMenuItem(
                                 text = { Text("Report spam") },
                                 leadingIcon = { Sym(R.drawable.sym_report, null) },
                                 onClick = { menu = false; onReportSpam() },
@@ -228,25 +242,80 @@ fun ConversationScreen(
             ) else NoReplyNote()
         },
     ) { padding ->
-        LazyColumn(
-            state = listState,
-            modifier = Modifier.fillMaxSize().padding(padding),
-            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
-        ) {
-            items(rows, key = { it.key }) { row ->
-                when (row) {
-                    is ChatRow.Day -> DayDivider(row.label)
-                    is ChatRow.Bubble -> Bubble(
-                        row,
-                        showSender = isGroup,
-                        selected = row.key in selected || row.key == focused,
-                        starred = starred?.contains(row.m.starKey) == true,
-                        onClick = { if (selecting) selected = selected.toggle(row.key) },
-                        onLongClick = { selected = selected.toggle(row.key) },
-                    )
+        Column(Modifier.fillMaxSize().padding(padding)) {
+            if (isSpam) {
+                Surface(
+                    color = MaterialTheme.colorScheme.errorContainer,
+                    contentColor = MaterialTheme.colorScheme.onErrorContainer,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Row(
+                        Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Sym(R.drawable.sym_report, null, Modifier.size(20.dp))
+                        Spacer(Modifier.width(12.dp))
+                        Text(
+                            "Suspected spam · links are disabled for your safety",
+                            style = MaterialTheme.typography.bodyMedium,
+                            modifier = Modifier.weight(1f),
+                        )
+                        if (onNotSpam != null) TextButton(onClick = onNotSpam) {
+                            Text("Not spam", color = MaterialTheme.colorScheme.onErrorContainer)
+                        }
+                    }
+                }
+            }
+            LazyColumn(
+                state = listState,
+                modifier = Modifier.fillMaxSize(),
+                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+            ) {
+                items(rows, key = { it.key }) { row ->
+                    when (row) {
+                        is ChatRow.Day -> DayDivider(row.label)
+                        is ChatRow.Bubble -> Bubble(
+                            row,
+                            showSender = isGroup,
+                            selected = row.key in selected || row.key == focused,
+                            starred = starred?.contains(row.m.starKey) == true,
+                            linksEnabled = !isSpam && !selecting,
+                            onOpenLink = { target ->
+                                if (target.startsWith("tel:")) {
+                                    runCatching { context.startActivity(Intent(Intent.ACTION_DIAL, Uri.parse(target))) }
+                                } else {
+                                    pendingUrl = target
+                                }
+                            },
+                            onClick = { if (selecting) selected = selected.toggle(row.key) },
+                            onLongClick = { selected = selected.toggle(row.key) },
+                        )
+                    }
                 }
             }
         }
+    }
+
+    pendingUrl?.let { target ->
+        val host = remember(target) { runCatching { Uri.parse(target).host?.takeIf { it.isNotBlank() } }.getOrNull() ?: target }
+        AlertDialog(
+            onDismissRequest = { pendingUrl = null },
+            icon = { Sym(R.drawable.sym_link, null) },
+            title = { Text("Open link?") },
+            text = {
+                Text("This will open $host in your browser.\n\n$target\n\nOnly open links from senders you trust.")
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    pendingUrl = null
+                    runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(target))) }
+                        .onFailure {
+                            android.widget.Toast.makeText(context, "Couldn't open that link", android.widget.Toast.LENGTH_SHORT).show()
+                        }
+                }) { Text("Open") }
+            },
+            dismissButton = { TextButton(onClick = { pendingUrl = null }) { Text("Cancel") } },
+        )
     }
 
     if (confirmBlock) AlertDialog(
@@ -299,7 +368,7 @@ private fun chatRows(messages: List<Message>): List<ChatRow> {
     messages.forEachIndexed { i, m ->
         val day = dayKey(m.date)
         if (day != lastDay) {
-            out += ChatRow.Day(dayLabel(m.date), "d$day")
+            out += ChatRow.Day(dayLabel(m.date), "d${day}_$i")
             lastDay = day
         }
         val prev = messages.getOrNull(i - 1)
@@ -374,7 +443,16 @@ fun SelectionBar(
 
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
-private fun Bubble(row: ChatRow.Bubble, showSender: Boolean, selected: Boolean, starred: Boolean = false, onClick: () -> Unit, onLongClick: () -> Unit) {
+private fun Bubble(
+    row: ChatRow.Bubble,
+    showSender: Boolean,
+    selected: Boolean,
+    starred: Boolean = false,
+    linksEnabled: Boolean = true,
+    onOpenLink: (String) -> Unit = {},
+    onClick: () -> Unit,
+    onLongClick: () -> Unit,
+) {
     val m = row.m
     val context = LocalContext.current
     val mine = !m.isIncoming
@@ -397,8 +475,17 @@ private fun Bubble(row: ChatRow.Bubble, showSender: Boolean, selected: Boolean, 
     }
     // From a phone number only a service-style code ("OTP", "verification code") gets the
     // Copy chip, as in the inbox: a friend's "gate code is 4582" is just a message.
-    val otp = if (m.isIncoming && (SenderParser.parse(m.address) !is Sender.Person || OtpExtractor.looksLikeOtpFromPerson(m.body))) OtpExtractor.extract(m.body) else null
-    val tx = if (m.isIncoming && SenderParser.parse(m.address) is Sender.Business) FinanceParser.parse(m.address, m.body) else null
+    val otp = remember(m.key, m.body, m.address, m.isIncoming) {
+        if (m.isIncoming && (SenderParser.parse(m.address) !is Sender.Person || OtpExtractor.looksLikeOtpFromPerson(m.body))) {
+            OtpExtractor.extract(m.body)
+        } else null
+    }
+    val tx = remember(m.key, m.body, m.address, m.isIncoming) {
+        if (m.isIncoming && SenderParser.parse(m.address) is Sender.Business) FinanceParser.parse(m.address, m.body) else null
+    }
+    val bodyText = remember(m.key, m.body, fg, linksEnabled) {
+        if (linksEnabled) linkify(m.body, fg, onOpenLink) else AnnotatedString(m.body)
+    }
 
     Column(
         Modifier
@@ -423,7 +510,7 @@ private fun Bubble(row: ChatRow.Bubble, showSender: Boolean, selected: Boolean, 
                     if (a.isImage) AttachmentImage(a.uri)
                     else Text("📎 ${a.contentType}", style = MaterialTheme.typography.bodyMedium)
                 }
-                if (m.body.isNotBlank()) Text(linkify(m.body, fg), style = MaterialTheme.typography.bodyLarge, color = fg)
+                if (m.body.isNotBlank()) Text(bodyText, style = MaterialTheme.typography.bodyLarge, color = fg)
                 if (otp != null) {
                     Spacer(Modifier.height(10.dp))
                     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -477,12 +564,15 @@ private fun status(m: Message): Triple<Int, String, androidx.compose.ui.graphics
     }
 }
 
-/** Web links and phone numbers in a message become tappable. */
-private fun linkify(body: String, color: androidx.compose.ui.graphics.Color): AnnotatedString {
+private val telPattern = Regex("""(?<!\d)((\+91[\s-]?)?[6-9]\d{9}|18[06]0[\s-]?\d{3}[\s-]?\d{4})(?!\d)""")
+private val schemePrefix = Regex("""^https?://""", RegexOption.IGNORE_CASE)
+
+/** Web links and phone numbers in a message become tappable (routed through [onOpenLink] for safe confirmation). */
+private fun linkify(body: String, color: androidx.compose.ui.graphics.Color, onOpenLink: (String) -> Unit): AnnotatedString {
     val style = TextLinkStyles(SpanStyle(color = color, textDecoration = TextDecoration.Underline, fontWeight = FontWeight.Medium))
     val spans = buildList {
         Patterns.WEB_URL.matcher(body).let { mt -> while (mt.find()) add(Triple(mt.start(), mt.end(), "url")) }
-        Regex("""(?<!\d)((\+91[\s-]?)?[6-9]\d{9}|18[06]0[\s-]?\d{3}[\s-]?\d{4})(?!\d)""").findAll(body).forEach { add(Triple(it.range.first, it.range.last + 1, "tel")) }
+        telPattern.findAll(body).forEach { add(Triple(it.range.first, it.range.last + 1, "tel")) }
     }.sortedBy { it.first }
     if (spans.isEmpty()) return AnnotatedString(body)
     return buildAnnotatedString {
@@ -494,10 +584,12 @@ private fun linkify(body: String, color: androidx.compose.ui.graphics.Color): An
             val target = when (kind) {
                 "tel" -> "tel:" + text.filter { it.isDigit() || it == '+' }
                 // "HTTPS://Bank.in" is a full link too; only bare "bank.in/x" needs a scheme.
-                else -> Regex("""^https?://""", RegexOption.IGNORE_CASE).find(text)
+                else -> schemePrefix.find(text)
                     ?.let { m -> m.value.lowercase() + text.substring(m.value.length) } ?: "https://$text"
             }
-            withLink(LinkAnnotation.Url(target, style)) { append(text) }
+            withLink(LinkAnnotation.Clickable(tag = target, styles = style, linkInteractionListener = { onOpenLink(target) })) {
+                append(text)
+            }
             i = e
         }
         append(body.substring(i))
@@ -527,13 +619,14 @@ fun Composer(
     image: Uri?,
     onImageChange: (Uri?) -> Unit,
     onSend: () -> Unit,
+    sendEnabled: Boolean = true,
 ) {
     var simMenu by remember { mutableStateOf(false) }
     // The system photo picker: Sandesh only sees the one photo the user picks.
     val pickPhoto = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
         if (uri != null) onImageChange(uri)
     }
-    val canSend = text.isNotBlank() || image != null
+    val canSend = sendEnabled && (text.isNotBlank() || image != null)
     Surface(color = MaterialTheme.colorScheme.surface) {
         Column(Modifier.navigationBarsPadding().imePadding().padding(horizontal = 8.dp, vertical = 8.dp)) {
             AnimatedVisibility(image != null) {
@@ -606,14 +699,22 @@ fun Composer(
 
 @Composable
 private fun AttachmentImage(uri: Uri) {
-    val bmp by rememberImage(uri)
-    val b = bmp
-    if (b == null) {
-        Box(Modifier.size(200.dp, 150.dp)) { CircularProgressIndicator(Modifier.align(Alignment.Center)) }
-    } else {
-        Image(
-            b, "Photo",
-            Modifier.widthIn(max = 260.dp).heightIn(max = 320.dp).clip(RoundedCornerShape(14.dp)).padding(bottom = 4.dp),
+    val state by rememberImageState(uri)
+    when (val s = state) {
+        ImageLoadState.Loading -> Box(Modifier.size(200.dp, 150.dp)) {
+            CircularProgressIndicator(Modifier.align(Alignment.Center))
+        }
+        ImageLoadState.Failed -> Row(
+            Modifier.padding(vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Sym(R.drawable.sym_image, null, Modifier.size(20.dp))
+            Spacer(Modifier.width(8.dp))
+            Text("Couldn't load photo", style = MaterialTheme.typography.bodyMedium)
+        }
+        is ImageLoadState.Loaded -> Image(
+            s.bitmap, "Photo",
+            Modifier.padding(bottom = 4.dp).widthIn(max = 260.dp).heightIn(max = 320.dp).clip(RoundedCornerShape(14.dp)),
             contentScale = ContentScale.Fit,
         )
     }

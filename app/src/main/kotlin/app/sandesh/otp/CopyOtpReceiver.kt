@@ -11,10 +11,12 @@ import androidx.core.app.NotificationManagerCompat
 class CopyOtpReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         val code = intent.getStringExtra(EXTRA_CODE) ?: return
+        val notificationId = intent.getIntExtra(EXTRA_NOTIFICATION_ID, 0)
         copySensitive(context, "OTP", code)
         // Android 13+ shows its own "copied" confirmation; older phones get a toast, without the code.
         if (Build.VERSION.SDK_INT < 33) Toast.makeText(context, "OTP copied", Toast.LENGTH_SHORT).show()
-        NotificationManagerCompat.from(context).cancel(intent.getIntExtra(EXTRA_NOTIFICATION_ID, 0))
+        NotificationManagerCompat.from(context).cancel(app.sandesh.notify.Notifications.TAG_MESSAGE, notificationId)
+        NotificationManagerCompat.from(context).cancel(notificationId)
     }
 
     companion object {

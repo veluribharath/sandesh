@@ -37,16 +37,18 @@ object Bills {
             .mapNotNull { s ->
                 val due = SmsDates.parse(s.update.dueDate!!, s.receivedOn) ?: return@mapNotNull null
                 val family = AccountUpdate.issuerFamily(s.update.issuer)
+                val card = s.update.last4
+                val cardMentioned = card?.let { Regex("""(?<!(?:rs\.?|inr|₹)\s{0,3})(?<!\d)${Regex.escape(it)}(?!\d)""", RegexOption.IGNORE_CASE) }
                 val paid = payments.filter { p ->
                     val digits = p.tx.account?.takeLast(4)
+                    val sameIssuer = p.tx.bank?.let { AccountUpdate.issuerFamily(it) == family } == true
+                    val issuerCompatible = p.tx.bank == null || sameIssuer
                     p.receivedAt > s.receivedAt && p.tx.direction == Direction.TRANSFER && when {
-                        digits != null && digits == s.update.last4 -> true
+                        // Require issuer compatibility so cards from different banks with the same last 4 don't cross-match.
+                        digits != null && card != null && digits == card && issuerCompatible -> true
                         // Same issuer: the parsed digits may be the bank account the money came from
-                        // ("A/c XX5678 towards your Credit Card XX1234"), so look for the card's digits anywhere.
-                        p.tx.bank?.let { AccountUpdate.issuerFamily(it) == family } == true -> {
-                            val card = s.update.last4
-                            card == null || digits == null || Regex("""(?<!\d)$card(?!\d)""").containsMatchIn(p.body)
-                        }
+                        // ("A/c XX5678 towards your Credit Card XX1234"), so look for the card's digits in the body.
+                        sameIssuer -> card == null || digits == null || cardMentioned!!.containsMatchIn(p.body)
                         else -> false
                     }
                 }.minOfOrNull { it.receivedAt }

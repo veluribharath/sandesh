@@ -26,6 +26,25 @@ data class MmsPart(
     val isText get() = contentType.startsWith("text/plain")
     val isSmil get() = contentType == "application/smil"
     val text: String? get() = if (isText) Charsets.decode(data, charset ?: Charsets.UTF8) else null
+
+    override fun equals(other: Any?): Boolean {
+        if (this === other) return true
+        if (other !is MmsPart) return false
+        return contentType == other.contentType &&
+            data.contentEquals(other.data) &&
+            charset == other.charset &&
+            name == other.name &&
+            contentId == other.contentId
+    }
+
+    override fun hashCode(): Int {
+        var result = contentType.hashCode()
+        result = 31 * result + data.contentHashCode()
+        result = 31 * result + (charset ?: 0)
+        result = 31 * result + (name?.hashCode() ?: 0)
+        result = 31 * result + (contentId?.hashCode() ?: 0)
+        return result
+    }
 }
 
 data class MmsHeaders(
@@ -92,39 +111,41 @@ object PduParser {
         return MmsPdu(h, parts)
     }
 
+    private const val MAX_PARTS = 256
+
     private fun readFrom(r: WspReader): String? {
         val len = r.valueLength()
-        val stop = r.pos + len
         if (len == 0) return null
-        val token = r.u8()
-        val addr = if (token == 0x80) cleanAddress(r.encodedString()) else null // 0x81 = "insert my number"
-        r.pos = stop
-        return addr
+        val sub = r.slice(len)
+        val token = sub.u8()
+        return if (token == 0x80 && sub.hasMore) cleanAddress(sub.encodedString()) else null // 0x81 = "insert my number"
     }
 
     private fun parseMultipart(r: WspReader): List<MmsPart> {
         // Counts and lengths come from the network: check them against what's actually there.
         val count = r.length()
+        require(count <= MAX_PARTS) { "too many MMS parts: $count" }
         val parts = ArrayList<MmsPart>(minOf(count, 64))
         repeat(count) {
             val headersLen = r.length()
             val dataLen = r.length()
+            require(headersLen > 0) { "empty MMS part headers" }
             require(headersLen.toLong() + dataLen <= r.remaining) { "MMS part past end of PDU" }
-            val headersEnd = r.pos + headersLen
-            val ct = ContentTypes.read(r)
+            val hr = r.slice(headersLen)
+            val ct = ContentTypes.read(hr)
             var name = ct.name
             var cid: String? = null
-            while (r.pos < headersEnd) {
-                val field = r.peek()
-                if (field < 0x80) { r.text(); if (r.pos < headersEnd) r.skipValue(); continue }
-                r.pos++
+            while (hr.hasMore) {
+                val field = hr.peek()
+                if (field < 0x80) { hr.text(); if (hr.hasMore) hr.skipValue(); continue }
+                hr.pos++
+                if (!hr.hasMore) break
                 when (field) {
-                    0x8E -> name = name ?: r.text()            // Content-Location
-                    0xC0 -> cid = r.text().trim('<', '>', '"') // Content-ID
-                    else -> r.skipValue()
+                    0x8E -> name = name ?: hr.text()            // Content-Location
+                    0xC0 -> cid = hr.text().trim('<', '>', '"') // Content-ID
+                    else -> hr.skipValue()
                 }
             }
-            r.pos = headersEnd
             parts += MmsPart(ct.mediaType, r.bytes(dataLen), ct.charset, name, cid)
         }
         return parts
@@ -161,6 +182,14 @@ object PduComposer {
         return w.toByteArray()
     }
 
-    private fun formatAddress(a: String): String =
-        if (a.contains('@')) a else a.filter { it.isDigit() || it == '+' } + "/TYPE=PLMN"
+    private fun formatAddress(a: String): String {
+        val trimmed = a.trim()
+        if (trimmed.contains('@')) return trimmed
+        val digits = buildString {
+            trimmed.forEachIndexed { idx, ch ->
+                if (ch.isDigit() || (ch == '+' && idx == 0)) append(ch)
+            }
+        }
+        return if (digits.isNotEmpty()) "$digits/TYPE=PLMN" else trimmed
+    }
 }

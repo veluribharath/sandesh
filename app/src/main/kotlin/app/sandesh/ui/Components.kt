@@ -32,7 +32,14 @@ import app.sandesh.R
 import app.sandesh.core.Category
 import app.sandesh.core.Sender
 import app.sandesh.core.SenderParser
+import java.time.Instant
+import java.time.LocalDate
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import java.time.temporal.ChronoUnit
 import java.util.Calendar
+import java.util.Date
+import java.util.Locale
 
 /** A Material Symbols icon from res/drawable. */
 @Composable
@@ -86,42 +93,51 @@ fun initialsOf(name: String): String? {
     return words.take(2).joinToString("") { it.first().uppercase() }.ifEmpty { null }
 }
 
+private val shortDayFmt = DateTimeFormatter.ofPattern("EEE", Locale.getDefault())
+private val shortDateFmt = DateTimeFormatter.ofPattern("d MMM", Locale.getDefault())
+private val shortDateYearFmt = DateTimeFormatter.ofPattern("d MMM yyyy", Locale.getDefault())
+private val fullDayFmt = DateTimeFormatter.ofPattern("EEEE", Locale.getDefault())
+private val fullDateFmt = DateTimeFormatter.ofPattern("d MMMM", Locale.getDefault())
+private val fullDateYearFmt = DateTimeFormatter.ofPattern("d MMMM yyyy", Locale.getDefault())
+
 /** "4:32 pm" today, "Yesterday", "Mon" this week, "3 Dec" this year, else "3 Dec 2025". */
 @Composable
 fun shortTime(millis: Long): String {
     val context = LocalContext.current
-    val now = Calendar.getInstance()
-    val then = Calendar.getInstance().apply { timeInMillis = millis }
-    val days = daysBetween(then, now)
+    val zone = ZoneId.systemDefault()
+    val now = LocalDate.now(zone)
+    val then = Instant.ofEpochMilli(millis).atZone(zone).toLocalDate()
+    val days = ChronoUnit.DAYS.between(then, now)
     return when {
-        days == 0 -> DateFormat.getTimeFormat(context).format(then.time)
-        days == 1 -> "Yesterday"
-        days in 2..6 -> DateFormat.format("EEE", then).toString()
-        then.get(Calendar.YEAR) == now.get(Calendar.YEAR) -> DateFormat.format("d MMM", then).toString()
-        else -> DateFormat.format("d MMM yyyy", then).toString()
+        days == 0L -> DateFormat.getTimeFormat(context).format(Date(millis))
+        days == 1L -> "Yesterday"
+        days in 2L..6L -> then.format(shortDayFmt)
+        then.year == now.year -> then.format(shortDateFmt)
+        else -> then.format(shortDateYearFmt)
     }
 }
 
 /** "Today", "Yesterday", "Monday", "3 December" or "3 December 2025": for dividers in a chat. */
 fun dayLabel(millis: Long): String {
-    val now = Calendar.getInstance()
-    val then = Calendar.getInstance().apply { timeInMillis = millis }
-    val days = daysBetween(then, now)
+    val zone = ZoneId.systemDefault()
+    val now = LocalDate.now(zone)
+    val then = Instant.ofEpochMilli(millis).atZone(zone).toLocalDate()
+    val days = ChronoUnit.DAYS.between(then, now)
     return when {
-        days == 0 -> "Today"
-        days == 1 -> "Yesterday"
-        days in 2..6 -> DateFormat.format("EEEE", then).toString()
-        then.get(Calendar.YEAR) == now.get(Calendar.YEAR) -> DateFormat.format("d MMMM", then).toString()
-        else -> DateFormat.format("d MMMM yyyy", then).toString()
+        days == 0L -> "Today"
+        days == 1L -> "Yesterday"
+        days in 2L..6L -> then.format(fullDayFmt)
+        then.year == now.year -> then.format(fullDateFmt)
+        else -> then.format(fullDateYearFmt)
     }
 }
 
 /** Calendar days from [a] to [b], ignoring the time of day. */
 fun daysBetween(a: Calendar, b: Calendar): Int {
-    fun midnight(c: Calendar) = (c.clone() as Calendar).apply {
-        set(Calendar.HOUR_OF_DAY, 12); set(Calendar.MINUTE, 0); set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0)
-    }.timeInMillis
-    return Math.round((midnight(b) - midnight(a)) / 86_400_000.0).toInt()
+    val zone = a.timeZone.toZoneId()
+    val da = Instant.ofEpochMilli(a.timeInMillis).atZone(zone).toLocalDate()
+    val db = Instant.ofEpochMilli(b.timeInMillis).atZone(zone).toLocalDate()
+    return ChronoUnit.DAYS.between(da, db).toInt()
 }
 
 /** A friendly, centred message for a list with nothing in it. */

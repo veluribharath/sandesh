@@ -9,11 +9,13 @@ import app.sandesh.core.CategoryOverrides
 /**
  * The tabs the user picked for senders ("Move to category"), saved on this phone only,
  * so they survive restarts and also decide where that sender's future messages and
- * notifications go.
+ * notifications go. Synchronized so rapid move + undo never commit out of order.
  */
 object SavedOverrides {
     @Volatile private var loaded: CategoryOverrides? = null
     private var sp: SharedPreferences? = null
+    @Volatile var revision: Int = 0
+        private set
 
     fun get(context: Context): CategoryOverrides = loaded ?: synchronized(this) {
         loaded ?: run {
@@ -26,17 +28,20 @@ object SavedOverrides {
     }
 
     /** Moves the chats (address and current tab) to [to], or back to automatic. Returns the undo info. */
-    fun move(context: Context, chats: Collection<Pair<String, Category>>, to: Category?): Map<String, CategoryOverride?> {
-        val o = get(context)
-        val before = o.move(chats, to)
-        save(o, before.keys)
-        return before
-    }
+    fun move(context: Context, chats: Collection<Pair<String, Category>>, to: Category?): Map<String, CategoryOverride?> =
+        synchronized(this) {
+            val o = get(context)
+            val before = o.move(chats, to)
+            save(o, before.keys)
+            revision++
+            before
+        }
 
-    fun restore(context: Context, before: Map<String, CategoryOverride?>) {
+    fun restore(context: Context, before: Map<String, CategoryOverride?>) = synchronized(this) {
         val o = get(context)
         o.restore(before)
         save(o, before.keys)
+        revision++
     }
 
     private fun save(o: CategoryOverrides, keys: Collection<String>) {

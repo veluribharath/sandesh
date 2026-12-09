@@ -15,7 +15,8 @@ data class SpamVerdict(val reason: String)
  */
 object SpamDetector {
     private val opt = RegexOption.IGNORE_CASE
-    private val link = Regex("""(https?://|www\.)\S+|\b[a-z0-9-]{2,}\.(?:com|in|net|org|xyz|top|click|link|info|live|online|site|club|buzz|icu|cfd|sbs|shop|vip|me|ly|gy|co|cc|io)(?:/\S*)?\b""", opt)
+    private val multiOpts = setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL)
+    private val link = Regex("""(https?://|www\.)\S+|(?<![@\d.])\b[a-z][a-z0-9-]{1,}\.(?:com|in|net|org|xyz|top|click|link|info|live|online|site|club|buzz|icu|cfd|sbs|shop|vip|me|ly|gy|co|cc|io)(?:/\S*)?\b""", opt)
     private val shortener = Regex("""\b(bit\.ly|tinyurl\.com|cutt\.ly|rb\.gy|t\.ly|is\.gd|shorturl\.at|tiny\.cc|ow\.ly|goo\.gl|rebrand\.ly|s\.id|v\.gd|u\.to|t\.co)\b""", opt)
     private val riskyLink = Regex(
         """https?://\d{1,3}(?:\.\d{1,3}){3}|\.apk\b|\b[a-z0-9-]+\.(?:xyz|top|click|buzz|icu|cfd|sbs|vip|rest|monster|cyou|lat|quest|bond|loan|work)\b""", opt,
@@ -25,18 +26,18 @@ object SpamDetector {
 
     private val kycThreat = Regex(
         """\b(?:kyc|pan(?:\s*card)?|aadhaa?r)\b.{0,50}\b(?:updat|expir|block|suspend|deactivat|verif|link|pending|incomplete)|\b(?:account|a/c|acct|card|sim|wallet|netbanking|yono)\b.{0,40}\b(?:will be|has been|is|are|got)\s+(?:temporarily\s+)?(?:blocked|suspended|deactivated|closed|frozen|on hold|locked)""",
-        opt,
+        multiOpts,
     )
-    private val powerThreat = Regex("""\b(?:electricity|power|bijli)\b.{0,80}\b(?:disconnect|cut|discontinu)""", opt)
+    private val powerThreat = Regex("""\b(?:electricity|power|bijli)\b.{0,80}\b(?:disconnect|cut|discontinu)""", multiOpts)
     private val prize = Regex(
         """\b(?:you(?:'ve| have)? won|won (?:rs|inr|₹)|winner|lottery|lucky draw|kbc|jackpot|prize money|claim (?:your|now|the)|selected for (?:a )?(?:cash )?reward|gift card worth|reward points? (?:expir|worth))""",
         opt,
     )
     private val jobOffer = Regex(
         """\b(?:part[- ]?time|work from home|home based|daily income|earn)\b.{0,60}(?:rs\.?|₹|inr|per day|daily|/day|\d{4,})|\b(?:like (?:youtube )?videos|task based|telegram task|rate hotels)\b""",
-        opt,
+        multiOpts,
     )
-    private val loanBait = Regex("""\b(?:instant loan|loan approved|pre-?approved loan|loan of (?:rs|₹|inr)).{0,60}\b(?:click|download|apply|link|app)""", opt)
+    private val loanBait = Regex("""\b(?:instant loan|loan approved|pre-?approved loan|loan of (?:rs|₹|inr)).{0,60}\b(?:click|download|apply|link|app)""", multiOpts)
     private val urgent = Regex("""\b(?:immediately|urgent(?:ly)?|tonight|today itself|within (?:24|48) ?hrs?|last (?:warning|chance|reminder)|final notice)\b""", opt)
 
     fun check(address: String, body: String): SpamVerdict? {

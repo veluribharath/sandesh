@@ -44,7 +44,7 @@ object MmsSender {
         }
         if (parts.isEmpty()) return
 
-        val sub = subId ?: SubscriptionManager.getDefaultSmsSubscriptionId().takeIf { it >= 0 }
+        val sub = subId?.takeIf { it >= 0 } ?: SubscriptionManager.getDefaultSmsSubscriptionId().takeIf { it >= 0 }
         val transactionId = UUID.randomUUID().toString().replace("-", "").take(16)
         val store = MmsStore(context)
         val row = store.insert(
@@ -57,18 +57,20 @@ object MmsSender {
             subId = sub,
         ) ?: return
 
-        val file = MmsFiles.newFile(context, "send-$transactionId.pdu")
-        file.writeBytes(PduComposer.sendReq(recipients, parts, transactionId))
-        val sent = PendingIntent.getBroadcast(
-            context, transactionId.hashCode(),
-            Intent(MmsSentReceiver.ACTION, row, context, MmsSentReceiver::class.java)
-                .putExtra(MmsSentReceiver.EXTRA_FILE, file.absolutePath),
-            PendingIntent.FLAG_UPDATE_CURRENT or (if (Build.VERSION.SDK_INT >= 31) PendingIntent.FLAG_MUTABLE else 0),
-        )
+        MmsFiles.pruneOld(context)
+        val fileName = "send-$transactionId.pdu"
+        val file = MmsFiles.newFile(context, fileName)
         try {
+            file.writeBytes(PduComposer.sendReq(recipients, parts, transactionId))
+            val sent = PendingIntent.getBroadcast(
+                context, transactionId.hashCode(),
+                Intent(MmsSentReceiver.ACTION, row, context, MmsSentReceiver::class.java)
+                    .putExtra(MmsSentReceiver.EXTRA_FILE, fileName),
+                PendingIntent.FLAG_UPDATE_CURRENT or (if (Build.VERSION.SDK_INT >= 31) PendingIntent.FLAG_MUTABLE else 0),
+            )
             Radio.smsManager(context, sub).sendMultimediaMessage(context, MmsFiles.uriFor(context, file), null, null, sent)
         } catch (e: Exception) {
-            store.setBox(row, MmsStore.BOX_FAILED)
+            runCatching { store.setBox(row, MmsStore.BOX_FAILED) }
             file.delete()
         }
     }

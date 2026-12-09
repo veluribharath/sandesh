@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -61,6 +62,7 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -104,6 +106,8 @@ fun ConversationListScreen(
     deleteToBin: Boolean = false,
     initialConfirmDelete: Boolean = false,
     onUndoDelete: () -> Unit = {},
+    /** Optional callback that invokes its lambda only after moving to Recently deleted succeeds. */
+    onDeleteThreadsToBin: ((Set<Long>, (Int) -> Unit) -> Unit)? = null,
     /** Pinned chats' thread ids, kept at the top of their tab; null when pinning is switched off. */
     pinned: Set<Long>? = null,
     onTogglePin: (Set<Long>) -> Unit = {},
@@ -130,7 +134,10 @@ fun ConversationListScreen(
     var picking by remember { mutableStateOf(initialPicker) }
     val snackbar = remember { SnackbarHostState() }
     val selecting = selected.isNotEmpty()
-    androidx.activity.compose.BackHandler(enabled = selecting) { selected = emptySet() }
+    androidx.activity.compose.BackHandler(enabled = selecting || searching) {
+        if (selecting) selected = emptySet()
+        else { searching = false; query = ""; onSearch("") }
+    }
     val toggle: (Conversation) -> Unit = { c ->
         // Someone who found press-and-hold on their own doesn't need the tip.
         if (selected.isEmpty() && longPressTip) onDismissTip()
@@ -183,7 +190,9 @@ fun ConversationListScreen(
             listStates.forEach { (c, st) -> place?.scroll?.set(c, st.firstVisibleItemIndex to st.firstVisibleItemScrollOffset) }
         }
     }
-    val expandedFab by remember { derivedStateOf { listStates.getValue(tab).firstVisibleItemIndex == 0 } }
+    val expandedFab by remember(listStates, pager) {
+        derivedStateOf { listStates.getValue(Category.entries[pager.currentPage]).firstVisibleItemIndex == 0 }
+    }
 
     Scaffold(
         topBar = {
@@ -226,7 +235,7 @@ fun ConversationListScreen(
             if (!searching && !selecting) ExtendedFloatingActionButton(
                 onClick = onCompose,
                 expanded = expandedFab,
-                icon = { Sym(R.drawable.sym_edit, null) },
+                icon = { Sym(R.drawable.sym_edit, if (expandedFab) null else "New message") },
                 text = { Text("New message") },
                 containerColor = MaterialTheme.colorScheme.primaryContainer,
                 contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
@@ -241,14 +250,22 @@ fun ConversationListScreen(
             confirmButton = {
                 androidx.compose.material3.TextButton(onClick = {
                     confirmDelete = false
-                    val n = selected.size
-                    onDeleteThreads(selected); selected = emptySet()
+                    val ids = selected
+                    selected = emptySet()
+                    val showUndo: (Int) -> Unit = { moved ->
+                        scope.launch {
+                            snackbar.currentSnackbarData?.dismiss()
+                            val what = if (moved == 1) "Chat" else "$moved chats"
+                            val result = snackbar.showSnackbar("$what moved to Recently deleted", actionLabel = "Undo", duration = SnackbarDuration.Long)
+                            if (result == SnackbarResult.ActionPerformed) onUndoDelete()
+                        }
+                    }
                     haptics.confirm()
-                    if (deleteToBin) scope.launch {
-                        snackbar.currentSnackbarData?.dismiss()
-                        val what = if (n == 1) "Chat" else "$n chats"
-                        val result = snackbar.showSnackbar("$what moved to Recently deleted", actionLabel = "Undo", duration = SnackbarDuration.Long)
-                        if (result == SnackbarResult.ActionPerformed) onUndoDelete()
+                    if (deleteToBin && onDeleteThreadsToBin != null) {
+                        onDeleteThreadsToBin(ids, showUndo)
+                    } else {
+                        onDeleteThreads(ids)
+                        if (deleteToBin) showUndo(ids.size)
                     }
                 }) { Text("Delete") }
             },
@@ -388,7 +405,8 @@ private fun SearchPill(
 @Composable
 private fun SandeshMark() {
     Box(
-        Modifier.padding(end = 4.dp).size(40.dp).clip(CircleShape).background(MaterialTheme.colorScheme.primary),
+        Modifier.padding(end = 4.dp).size(40.dp).clip(CircleShape).background(MaterialTheme.colorScheme.primary)
+            .clearAndSetSemantics { },
         contentAlignment = Alignment.Center,
     ) {
         Text("स", color = MaterialTheme.colorScheme.onPrimary, style = MaterialTheme.typography.titleMedium)
@@ -767,7 +785,12 @@ private fun SearchResults(
         EmptyState(R.drawable.sym_search, "No matches", "Nothing found for \u201c$query\u201d.")
         return
     }
-    LazyColumn(Modifier.fillMaxSize(), state = state, contentPadding = PaddingValues(bottom = 96.dp)) {
+    val starredKeys = remember(starred) { starred.map { it.key }.toHashSet() }
+    LazyColumn(
+        Modifier.fillMaxSize().imePadding(),
+        state = state,
+        contentPadding = PaddingValues(bottom = 96.dp),
+    ) {
         if (query.isBlank()) {
             item { SectionHeader(R.drawable.sym_star_fill, "Starred") }
             items(starred, key = { "star" + it.key }) { m -> MessageHit(m, byThread[m.threadId], "", starred = true) { onOpenMessage(m) } }
@@ -782,7 +805,7 @@ private fun SearchResults(
         if (found.isNotEmpty()) {
             item { SectionHeader(R.drawable.sym_chat, if (found.size == 1) "1 message" else "${found.size} messages") }
             items(found, key = { "m" + it.key }) { m ->
-                MessageHit(m, byThread[m.threadId], query, starred = starred.any { s -> s.key == m.key }) { onOpenMessage(m) }
+                MessageHit(m, byThread[m.threadId], query, starred = m.key in starredKeys) { onOpenMessage(m) }
             }
         }
     }

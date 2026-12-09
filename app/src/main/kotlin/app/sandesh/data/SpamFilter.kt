@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.SharedPreferences
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
+import app.sandesh.core.SenderKey
 import app.sandesh.core.SpamDetector
 import app.sandesh.core.SpamVerdict
 import app.sandesh.settings.Prefs
@@ -16,19 +17,22 @@ import app.sandesh.settings.Prefs
 class SpamFilter private constructor(private val context: Context, private val sp: SharedPreferences) {
     @Volatile private var notSpam: Set<String> = sp.getStringSet(NOT_SPAM, emptySet()).orEmpty().toSet()
     @Volatile private var reported: Set<String> = sp.getStringSet(REPORTED, emptySet()).orEmpty().toSet()
+    @Volatile var revision: Int = 0
+        private set
 
-    /** [incoming] false (the newest message is the user's own) still honours a report, but skips detection. */
     /** When the Spam folder was last opened; the inbox banner only counts spam newer than this. */
     var seenAt by androidx.compose.runtime.mutableLongStateOf(sp.getLong(SEEN_AT, 0L))
         private set
 
     fun markSeen(now: Long = System.currentTimeMillis()) { seenAt = now; sp.edit().putLong(SEEN_AT, now).apply() }
 
+    /** [incoming] false (the newest message is the user's own) still honours a report, but skips detection. */
     fun verdict(address: String, body: String, incoming: Boolean = true): SpamVerdict? {
         if (!Prefs.get(context).isOn(app.sandesh.settings.Feature.SPAM)) return null
         val key = normalize(address)
-        if (key in notSpam) return null
-        if (key in reported) return SpamVerdict("You reported this sender as spam")
+        val legacy = legacyNormalize(address)
+        if (key in notSpam || legacy in notSpam) return null
+        if (key in reported || legacy in reported) return SpamVerdict("You reported this sender as spam")
         if (!incoming) return null
         if (!Prefs.get(context).hideSpam) return null
         if (address.contains(',')) return null // group chats
@@ -37,13 +41,22 @@ class SpamFilter private constructor(private val context: Context, private val s
     }
 
     /** Back to the inbox, and never flagged again. */
-    fun markNotSpam(addresses: Collection<String>) = update { n, r -> (n + addresses.map(::normalize)) to (r - addresses.map(::normalize).toSet()) }
+    fun markNotSpam(addresses: Collection<String>) = update { n, r ->
+        val keys = addresses.map(::normalize).toSet()
+        val legacy = addresses.map(::legacyNormalize).toSet()
+        (n + keys) to (r - keys - legacy)
+    }
 
-    fun report(addresses: Collection<String>) = update { n, r -> (n - addresses.map(::normalize).toSet()) to (r + addresses.map(::normalize)) }
+    fun report(addresses: Collection<String>) = update { n, r ->
+        val keys = addresses.map(::normalize).toSet()
+        val legacy = addresses.map(::legacyNormalize).toSet()
+        (n - keys - legacy) to (r + keys)
+    }
 
     private fun update(change: (Set<String>, Set<String>) -> Pair<Set<String>, Set<String>>) = synchronized(this) {
         val (n, r) = change(notSpam, reported)
         notSpam = n; reported = r
+        revision++
         sp.edit().putStringSet(NOT_SPAM, n).putStringSet(REPORTED, r).apply()
     }
 
@@ -57,8 +70,10 @@ class SpamFilter private constructor(private val context: Context, private val s
             instance ?: SpamFilter(context.applicationContext, context.applicationContext.getSharedPreferences("spam", Context.MODE_PRIVATE)).also { instance = it }
         }
 
-        /** "+91 98111-11111" and "9811111111" are the same sender. */
-        fun normalize(address: String): String {
+        /** Uses [SenderKey] so DLT prefixes ("AX-SCAMMR-P" and "VM-SCAMMR-P") and phone formats match consistently. */
+        fun normalize(address: String): String = SenderKey.of(address)
+
+        private fun legacyNormalize(address: String): String {
             val digits = address.filter { it.isDigit() }
             return if (digits.length >= 10 && address.none { it.isLetter() }) digits.takeLast(10) else address.trim().uppercase()
         }

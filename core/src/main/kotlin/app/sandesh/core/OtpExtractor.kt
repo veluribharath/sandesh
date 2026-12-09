@@ -28,7 +28,7 @@ object OtpExtractor {
     // or "for orders:" end in "on" / "rs" but say nothing about the number. (A lookbehind rather
     // than \b, so "₹", which isn't a word character, still counts after a space.)
     private val notOtpBefore = Regex(
-        """(?<![A-Za-z])(rs\.?|inr|₹|amt|amount|a/c|acct|account|card|xx+|ending(?:\s+(?:in|with))?|ends\s+(?:in|with)|ref|txn|upi ref|no\.?|bal|balance|on|dated?)\s*[:#]?\s*$""",
+        """(?<![A-Za-z])(rs\.?|inr|₹|amt|amount|a/c|acct|account|card|xx+|ending(?:\s+(?:in|with))?|ends\s+(?:in|with)|ref|txn|upi ref|no\.?|number|bal|balance|on|dated?)\s*[:#]?\s*$""",
         RegexOption.IGNORE_CASE,
     )
 
@@ -51,8 +51,12 @@ object OtpExtractor {
      * Whether an OTP-looking message may be deleted automatically. Never one from a phone number:
      * that may be a friend ("my gate code is 4582"), and a delete can't be undone.
      */
-    fun mayAutoDelete(address: String, body: String): Boolean =
-        SenderParser.parse(address) !is Sender.Person && isSurelyOtp(body)
+    fun mayAutoDelete(address: String, body: String): Boolean {
+        val sender = SenderParser.parse(address)
+        if (sender is Sender.Person) return false
+        if (sender is Sender.Unknown && address.count { it.isDigit() } >= 10 && address.none { it.isLetter() }) return false
+        return isSurelyOtp(body)
+    }
 
     // From a phone number, only words that services use for one-time codes count. "code is" and a
     // bare "code" are left out: people text each other gate codes, PINs and booking numbers.
