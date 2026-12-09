@@ -111,22 +111,13 @@ Record your phone screen showing these exact steps in one continuous clip:
 
 ---
 
-## 6. Host `play-store/site/` on GitHub Pages (Keeping Your Code Private)
+## 6. Public Website & Privacy Policy (GitHub Pages)
 
-Your Android codebase (`veluribharath/sandesh`) stays **100% private**.
+Your Android codebase (`veluribharath/sandesh`) stays **100% private**. The static website lives in the separate public repo `veluribharath/getsandesh`:
 
-1. Create a new **public** GitHub repository named **`sandesh-site`** (or **`veluribharath.github.io`**).
-2. Copy **only** the two HTML files (`index.html` and `privacy.html`) into that new public repo and push to `main`.
-3. In that public repo, open **Settings → Pages → Build and deployment**:
-   - Source: **Deploy from a branch**
-   - Branch: `main` / `/ (root)` → **Save**
-4. After ~1 minute, your public HTTPS URLs will be live:
-   - If repo is `sandesh-site`:
-     - Website: `https://veluribharath.github.io/sandesh-site/`
-     - Privacy Policy: `https://veluribharath.github.io/sandesh-site/privacy.html`
-   - If repo is `veluribharath.github.io` (placed under `/sandesh/`):
-     - Website: `https://veluribharath.github.io/sandesh/`
-     - Privacy Policy: `https://veluribharath.github.io/sandesh/privacy.html`
+- **Website:** `https://veluribharath.github.io/getsandesh/`
+- **Privacy Policy:** `https://veluribharath.github.io/getsandesh/privacy.html`
+- **Public repo:** `https://github.com/veluribharath/getsandesh`
 
 ---
 
