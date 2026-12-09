@@ -33,7 +33,7 @@ android {
     compileSdk = 36
 
     defaultConfig {
-        applicationId = "app.sandesh"
+        applicationId = "io.github.veluribharath.sandesh"
         minSdk = 26 // Android 8.0+
         targetSdk = 36
         versionCode = 15

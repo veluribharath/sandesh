@@ -1,0 +1,152 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Sandesh — Private SMS for Android</title>
+  <style>
+    :root {
+      --teal: #00796b;
+      --teal-dark: #005b4f;
+      --teal-soft: #e0f2f1;
+      --amber: #ffb300;
+      --ink: #162022;
+      --muted: #4b5d60;
+      --bg: #f8fafa;
+      --card: #ffffff;
+      --border: #d9e6e4;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      color: var(--ink);
+      background: var(--bg);
+      line-height: 1.6;
+    }
+    header {
+      background: linear-gradient(135deg, var(--teal-dark), var(--teal));
+      color: #fff;
+      padding: 3.5rem 1.25rem;
+      text-align: center;
+    }
+    .wrap {
+      max-width: 780px;
+      margin: 0 auto;
+    }
+    header h1 {
+      margin: 0 0 0.5rem;
+      font-size: 2.4rem;
+      letter-spacing: -0.02em;
+    }
+    header p {
+      margin: 0 auto 1.25rem;
+      max-width: 540px;
+      color: var(--teal-soft);
+      font-size: 1.1rem;
+    }
+    .pills {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: center;
+      gap: 0.55rem;
+    }
+    .pill {
+      padding: 0.35rem 0.9rem;
+      border-radius: 999px;
+      font-size: 0.88rem;
+      font-weight: 600;
+      background: rgba(255, 255, 255, 0.14);
+      border: 1px solid rgba(255, 255, 255, 0.3);
+      color: #fff;
+    }
+    .pill.accent {
+      background: rgba(255, 179, 0, 0.2);
+      border-color: rgba(255, 213, 79, 0.7);
+      color: #ffecb3;
+    }
+    main {
+      padding: 2.25rem 1.25rem 3.5rem;
+    }
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+      gap: 1rem;
+      margin-bottom: 1.5rem;
+    }
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 1.35rem;
+    }
+    .card h2 {
+      margin: 0 0 0.4rem;
+      font-size: 1.05rem;
+      color: #004d40;
+    }
+    .card p {
+      margin: 0;
+      font-size: 0.95rem;
+      color: var(--muted);
+    }
+    footer {
+      text-align: center;
+      color: var(--muted);
+      font-size: 0.9rem;
+      padding: 0 1.25rem 2.5rem;
+    }
+    a { color: var(--teal); font-weight: 600; }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="wrap">
+      <h1>Sandesh</h1>
+      <p>A private SMS app for Android that sorts your inbox into Personal, Bank, OTPs, and Deals—100% offline on your phone.</p>
+      <div class="pills">
+        <span class="pill">No Internet Permission</span>
+        <span class="pill accent">1-Tap Copy OTP</span>
+        <span class="pill">On-Device Finance View</span>
+        <span class="pill">No Ads</span>
+      </div>
+    </div>
+  </header>
+
+  <main>
+    <div class="wrap">
+      <div class="grid">
+        <div class="card">
+          <h2>Sorted Automatically</h2>
+          <p>Separates chats from real people, bank &amp; UPI updates, OTP codes, and promotional offers automatically—built for Indian DLT headers and everyday SMS.</p>
+        </div>
+        <div class="card">
+          <h2>Instant OTP Copy</h2>
+          <p>Extracts one-time passwords right in your notification bar with a one-tap Copy button and optional auto-cleanup for expired OTPs.</p>
+        </div>
+        <div class="card">
+          <h2>Private Finance Summary</h2>
+          <p>Tracks monthly spending, credits, account balances, and upcoming bill reminders from bank and UPI SMS—with optional fingerprint/PIN lock.</p>
+        </div>
+        <div class="card">
+          <h2>Offline by Design</h2>
+          <p>Sandesh removes the Android internet permission completely. Your messages never leave your device, and switching back to any other SMS app loses nothing.</p>
+        </div>
+      </div>
+
+      <div class="card">
+        <h2>Support &amp; Privacy</h2>
+        <p>
+          Developed by <strong>Bharath Veluri</strong>. Read the
+          <a href="./privacy.html">Privacy Policy</a> or reach out at
+          <a href="mailto:YOUR_SUPPORT_EMAIL@gmail.com">YOUR_SUPPORT_EMAIL@gmail.com</a>.
+        </p>
+      </div>
+    </div>
+  </main>
+
+  <footer>
+    <a href="./privacy.html">Privacy Policy</a> &nbsp;•&nbsp; © 2026 Bharath Veluri
+  </footer>
+</body>
+</html>
