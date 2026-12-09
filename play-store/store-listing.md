@@ -2,7 +2,7 @@
 
 Use this guide when filling out Google Play Console for **Sandesh** (`io.github.veluribharath.sandesh`).
 
-> **Before publishing `play-store/site/`:** Replace `YOUR_SUPPORT_EMAIL@gmail.com` in both `play-store/site/privacy.html` and `play-store/site/index.html` with your dedicated support email address.
+> **Before publishing `play-store/site/`:** Both `play-store/site/privacy.html` and `play-store/site/index.html` are pre-filled with `getsandesh.support@gmail.com`.
 
 ---
 
@@ -12,7 +12,7 @@ Use this guide when filling out Google Play Console for **Sandesh** (`io.github.
 - **Application ID (permanent once uploaded):** `io.github.veluribharath.sandesh`
 - **App Category:** `Communication`
 - **Free / Paid:** `Free` (no ads, no in-app purchases)
-- **Public Support Email:** *(use your dedicated support/forwarding email, not your personal inbox)*
+- **Public Support Email:** `getsandesh.support@gmail.com`
 
 ---
 
@@ -116,12 +116,11 @@ Record your phone screen showing these exact steps in one continuous clip:
 Your Android codebase (`veluribharath/sandesh`) stays **100% private**.
 
 1. Create a new **public** GitHub repository named **`sandesh-site`** (or **`veluribharath.github.io`**).
-2. Replace `YOUR_SUPPORT_EMAIL@gmail.com` in `play-store/site/privacy.html` and `play-store/site/index.html`.
-3. Copy **only** the two HTML files (`index.html` and `privacy.html`) into that new public repo and push to `main`.
-4. In that public repo, open **Settings → Pages → Build and deployment**:
+2. Copy **only** the two HTML files (`index.html` and `privacy.html`) into that new public repo and push to `main`.
+3. In that public repo, open **Settings → Pages → Build and deployment**:
    - Source: **Deploy from a branch**
    - Branch: `main` / `/ (root)` → **Save**
-5. After ~1 minute, your public HTTPS URLs will be live:
+4. After ~1 minute, your public HTTPS URLs will be live:
    - If repo is `sandesh-site`:
      - Website: `https://veluribharath.github.io/sandesh-site/`
      - Privacy Policy: `https://veluribharath.github.io/sandesh-site/privacy.html`
