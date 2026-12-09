@@ -69,8 +69,6 @@ import androidx.compose.ui.unit.dp
 import app.sandesh.R
 import app.sandesh.core.Category
 import app.sandesh.core.Direction
-import app.sandesh.core.FinanceParser
-import app.sandesh.core.OtpExtractor
 import app.sandesh.data.Contacts
 import app.sandesh.data.Conversation
 import app.sandesh.data.Message
@@ -154,7 +152,7 @@ fun ConversationListScreen(
         if (query.isBlank()) emptyList()
         else conversations.orEmpty().filter {
             searchHits.orEmpty().contains(it.threadId) ||
-                it.recipients.any { r -> Contacts.displayName(context, r).contains(query, ignoreCase = true) }
+                (it.name?.contains(query, ignoreCase = true) ?: it.recipients.any { r -> Contacts.displayName(context, r).contains(query, ignoreCase = true) })
         }
     }
     // Search finds chats by name or number, and every single message that has the words.
@@ -162,7 +160,7 @@ fun ConversationListScreen(
         if (query.isBlank()) emptyList()
         else conversations.orEmpty().filter {
             it.address.contains(query, ignoreCase = true) ||
-                it.recipients.any { r -> Contacts.displayName(context, r).contains(query, ignoreCase = true) }
+                (it.name?.contains(query, ignoreCase = true) ?: it.recipients.any { r -> Contacts.displayName(context, r).contains(query, ignoreCase = true) })
         }
     }
     // The FAB shrinks to an icon while scrolling down a long list.
@@ -559,9 +557,10 @@ private fun ConversationRow(
 ) {
     val context = LocalContext.current
     val unread = conv.unread > 0
-    val name = conv.recipients.joinToString(", ") { Contacts.displayName(context, it) }
-    val otp = if (conv.category == Category.OTP) OtpExtractor.extract(conv.snippet) else null
-    val tx = if (conv.category == Category.TRANSACTIONS) FinanceParser.parse(conv.address, conv.snippet) else null
+    // Worked out when the inbox loaded (off the main thread), so a row costs nothing to draw.
+    val name = conv.name ?: conv.recipients.joinToString(", ") { Contacts.displayName(context, it) }
+    val otp = conv.otp
+    val tx = conv.tx
     val colors = MaterialTheme.colorScheme
 
     Row(

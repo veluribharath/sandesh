@@ -136,10 +136,9 @@ class MainActivity : FragmentActivity() {
                 }
                 LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
                     isDefault = DefaultSmsApp.isDefault(this@MainActivity)
-                    Contacts.clearCache() // names may have changed in the Contacts app meanwhile
                     // The role may have gone away and come back while we were paused, emptying
-                    // the list while we had no access, so read it again on every return.
-                    if (isDefault) { viewModel.reload(); viewModel.cleanUpOldOtps(); viewModel.checkBills() }
+                    // the list while we had no access. (Contact name changes are watched by the view model.)
+                    if (isDefault) { viewModel.refreshOnResume(); viewModel.cleanUpOldOtps(); viewModel.checkBills() }
                 }
 
                 if (!isDefault) {
@@ -166,7 +165,7 @@ class MainActivity : FragmentActivity() {
                 }
                 val prefs = Prefs.get(this@MainActivity)
                 // Turning scam filtering on or off re-sorts the inbox right away.
-                LaunchedEffect(prefs.hideSpam, prefs.isOn(Feature.SPAM)) { viewModel.reload() }
+                LaunchedEffect(prefs.hideSpam, prefs.isOn(Feature.SPAM)) { viewModel.spamSettingsChanged(prefs.hideSpam, prefs.isOn(Feature.SPAM)) }
                 // A switched-off feature's screen can't stay open.
                 LaunchedEffect(prefs.isOn(Feature.UPCOMING), prefs.isOn(Feature.SPAM)) {
                     if ((screen == Screen.Upcoming && !prefs.isOn(Feature.UPCOMING)) || (screen == Screen.Spam && !prefs.isOn(Feature.SPAM))) screen = Screen.Inbox

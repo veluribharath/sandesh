@@ -13,8 +13,11 @@ android {
         applicationId = "app.sandesh"
         minSdk = 26 // Android 8.0+
         targetSdk = 35
-        versionCode = 15
-        versionName = "0.9.1"
+        versionCode = 16
+        versionName = "0.10.0"
+        // Sandesh's own screens are English; keep library text (fingerprint prompt, screen reader
+        // labels) only in the languages this family's phones use, not the 80-odd others.
+        resourceConfigurations += listOf("en", "hi", "te")
     }
 
     // One fixed debug key for every build (local and CI), so a new APK installs as an
@@ -33,8 +36,15 @@ android {
         debug {
             signingConfig = signingConfigs.getByName("debug")
         }
+        // The build to install and share: R8 shrinks and optimises the code, unused resources go,
+        // and the baseline profile (src/main/baseline-prof.txt) has Android compile the hot paths
+        // ahead of time. Signed with the same debug key, so it installs as an update over any
+        // earlier Sandesh APK and keeps all data.
         release {
-            isMinifyEnabled = false
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
+            signingConfig = signingConfigs.getByName("debug")
         }
     }
     compileOptions {
@@ -47,6 +57,14 @@ android {
     buildFeatures {
         compose = true
         buildConfig = true
+    }
+    // Nothing reads these from the APK; leaving them out saves space.
+    packaging {
+        resources.excludes += listOf("META-INF/*.version", "META-INF/**/LICENSE*", "kotlin/**", "DebugProbesKt.bin", "META-INF/com.android.tools/**")
+    }
+    dependenciesInfo {
+        includeInApk = false
+        includeInBundle = false
     }
     // Screenshot tests run on the JVM with Robolectric, so no phone or emulator is needed.
     testOptions {
@@ -78,9 +96,8 @@ dependencies {
     implementation(platform("androidx.compose:compose-bom:2024.12.01"))
     implementation("androidx.compose.ui:ui")
     implementation("androidx.compose.material3:material3")
-    implementation("androidx.compose.material:material-icons-core")
-    debugImplementation("androidx.compose.ui:ui-tooling")
-    implementation("androidx.compose.ui:ui-tooling-preview")
+    // Installs the baseline profile on phones without Play Store-delivered profiles (sideloaded APKs).
+    implementation("androidx.profileinstaller:profileinstaller:1.4.1")
 
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.robolectric:robolectric:4.14.1")

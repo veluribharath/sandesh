@@ -16,11 +16,15 @@ import app.sandesh.data.starKey
 import app.sandesh.data.Starred
 import app.sandesh.data.DeletedChat
 import app.sandesh.data.RecentlyDeleted
+import app.sandesh.data.InboxSnapshot
+import app.sandesh.data.Contacts
+import app.sandesh.data.FinanceCache
 import app.sandesh.settings.Prefs
 import app.sandesh.sms.MmsSender
 import app.sandesh.sms.SmsSender
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.async
@@ -62,32 +66,87 @@ class InboxViewModel(app: Application) : AndroidViewModel(app) {
     /** Batches the last delete put in Recently deleted, so the snackbar can undo it. */
     private var lastDelete: kotlinx.coroutines.Deferred<List<Long>>? = null
 
-    private var openThread: Long? = null
-    private var reloadJob: Job? = null
+    @Volatile private var openThread: Long? = null
+    private val snapshot = InboxSnapshot(app)
+
+    /**
+     * Reload requests. One SMS change makes Android ping both observers below, and opening the
+     * app asks again on resume; a conflated channel turns any burst into one read now and at
+     * most one more after it, instead of several full reads of the SMS database running at once.
+     */
+    private val reloads = Channel<Unit>(Channel.CONFLATED)
 
     private val observer = object : ContentObserver(Handler(Looper.getMainLooper())) {
         override fun onChange(selfChange: Boolean) = reload()
     }
+    /** Names changed in the Contacts app: forget the cached ones and redraw. */
+    private val contactsObserver = object : ContentObserver(Handler(Looper.getMainLooper())) {
+        override fun onChange(selfChange: Boolean) { Contacts.clearCache(); reload() }
+    }
 
     init {
+        // The last inbox shown, drawn at once while the fresh one loads. A small private file.
+        _conversations.value = snapshot.read()
         // Covers both SMS and MMS changes.
         app.contentResolver.registerContentObserver(Telephony.MmsSms.CONTENT_URI, true, observer)
         app.contentResolver.registerContentObserver(Telephony.Sms.CONTENT_URI, true, observer)
+        runCatching { app.contentResolver.registerContentObserver(android.provider.ContactsContract.Contacts.CONTENT_URI, true, contactsObserver) }
+        viewModelScope.launch(Dispatchers.IO) {
+            var first = true
+            for (r in reloads) {
+                load()
+                if (first) {
+                    first = false
+                    // Once the inbox is up, quietly read this month's Finance so that tab opens ready.
+                    viewModelScope.launch(Dispatchers.IO) { kotlinx.coroutines.delay(1_500); FinanceCache.warmUp(getApplication()) }
+                }
+            }
+        }
         reload()
     }
 
     fun reload() {
-        reloadJob?.cancel()
-        reloadJob = viewModelScope.launch(Dispatchers.IO) {
-            try {
-                _conversations.value = store.conversations()
-                loadStarred()
-                if (_upcoming.value != null) readUpcoming()
-                openThread?.let { _messages.value = store.messages(it) }
-            } catch (e: SecurityException) {
-                // Not the default SMS app (yet, or any more): nothing to show.
-                _conversations.value = emptyList()
-            }
+        reloads.trySend(Unit)
+    }
+
+    @Volatile private var lastLoadAt = android.os.SystemClock.elapsedRealtime()
+
+    /**
+     * Coming back to the app. The observers already saw any change made while it was away, so this
+     * only re-reads when the last read is a little old (the SMS role may have come and gone), and
+     * never right after the read the app just started with.
+     */
+    fun refreshOnResume() {
+        if (android.os.SystemClock.elapsedRealtime() - lastLoadAt > 2_000) reload()
+    }
+
+    private var spamSettings: Pair<Boolean, Boolean>? = null
+
+    /** Turning scam filtering on or off re-sorts the inbox; the first call only records the settings. */
+    fun spamSettingsChanged(hide: Boolean, on: Boolean) {
+        val now = hide to on
+        if (spamSettings != null && spamSettings != now) reload()
+        spamSettings = now
+    }
+
+    private fun load() {
+        try {
+            val start = android.os.SystemClock.elapsedRealtime()
+            lastLoadAt = start
+            val list = store.conversations()
+            _conversations.value = list
+            android.util.Log.i(TAG, "inbox loaded: ${list.size} chats in ${android.os.SystemClock.elapsedRealtime() - start} ms")
+            snapshot.write(list)
+            loadStarred()
+            if (_upcoming.value != null) readUpcoming()
+            openThread?.let { _messages.value = store.messages(it) }
+        } catch (e: SecurityException) {
+            // Not the default SMS app (yet, or any more): nothing to show, and nothing kept.
+            _conversations.value = emptyList()
+            snapshot.clear()
+        } catch (e: Exception) {
+            // One bad read must not stop every later reload.
+            android.util.Log.w(TAG, "inbox load failed", e)
         }
     }
 
@@ -293,6 +352,9 @@ class InboxViewModel(app: Application) : AndroidViewModel(app) {
 
     /** Re-arms the daily bill check and posts any reminder that is due today. */
     fun checkBills() {
+        val now = android.os.SystemClock.elapsedRealtime()
+        if (lastBills != 0L && now - lastBills < BILLS_EVERY_MS) return
+        lastBills = now
         viewModelScope.launch(Dispatchers.IO) {
             runCatching { app.sandesh.notify.BillReminders.schedule(getApplication()) }
                 .onFailure { android.util.Log.w("SandeshBills", "couldn't schedule", it) }
@@ -312,5 +374,13 @@ class InboxViewModel(app: Application) : AndroidViewModel(app) {
 
     override fun onCleared() {
         getApplication<Application>().contentResolver.unregisterContentObserver(observer)
+        getApplication<Application>().contentResolver.unregisterContentObserver(contactsObserver)
+    }
+
+    private companion object {
+        const val TAG = "SandeshPerf"
+        /** The bill check reads two months of SMS, and a daily alarm runs it too; hourly on resume is plenty. */
+        const val BILLS_EVERY_MS = 60 * 60_000L
+        @Volatile var lastBills = 0L
     }
 }

@@ -55,7 +55,7 @@ import app.sandesh.core.SenderNames
 import app.sandesh.core.SpendCategorizer
 import app.sandesh.core.SpendCategory
 import app.sandesh.data.FinanceItem
-import app.sandesh.data.MessageStore
+import app.sandesh.data.FinanceCache
 import app.sandesh.data.AccountMessage
 import app.sandesh.security.BalanceLock
 import app.sandesh.security.rememberBalanceGate
@@ -85,22 +85,18 @@ fun FinanceScreen(
     val context = LocalContext.current
     var monthOffset by rememberSaveable { mutableIntStateOf(0) } // 0 = this month, -1 = last month...
 
-    val start = Calendar.getInstance().apply {
-        set(Calendar.DAY_OF_MONTH, 1); set(Calendar.HOUR_OF_DAY, 0); set(Calendar.MINUTE, 0)
-        set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0); add(Calendar.MONTH, monthOffset)
-    }
-    val end = (start.clone() as Calendar).apply { add(Calendar.MONTH, 1) }
-    val items by produceState<List<FinanceItem>?>(null, monthOffset) {
-        value = null
-        value = withContext(Dispatchers.IO) {
-            runCatching { MessageStore(context).transactions(start.timeInMillis, end.timeInMillis) }.getOrDefault(emptyList())
+    val (start, end) = remember(monthOffset) { FinanceCache.monthRange(monthOffset) }
+    // Kept in memory until the messages change, so coming back to Finance is instant.
+    val items by produceState(FinanceCache.peekTransactions(start.timeInMillis, end.timeInMillis), monthOffset) {
+        value = FinanceCache.peekTransactions(start.timeInMillis, end.timeInMillis) // null shows "loading"
+        if (value == null) value = withContext(Dispatchers.IO) {
+            runCatching { FinanceCache.transactions(context, start.timeInMillis, end.timeInMillis) }.getOrDefault(emptyList())
         }
     }
     val gate = rememberBalanceGate()
-    val yearAgo = remember { System.currentTimeMillis() - 365L * 86_400_000L }
-    val accounts by produceState<List<AccountSummary>?>(null) {
-        value = withContext(Dispatchers.IO) {
-            runCatching { summarizeAccounts(MessageStore(context).accountEvents(yearAgo)) }.getOrDefault(emptyList())
+    val accounts by produceState(FinanceCache.peekAccounts()) {
+        if (value == null) value = withContext(Dispatchers.IO) {
+            runCatching { FinanceCache.accounts(context) }.getOrDefault(emptyList())
         }
     }
 
@@ -124,7 +120,7 @@ fun FinanceScreen(
         accountMessages = { account ->
             produceState<List<AccountMessage>?>(null, account.key) {
                 value = withContext(Dispatchers.IO) {
-                    runCatching { MessageStore(context).accountMessages(account, yearAgo) }.getOrDefault(emptyList())
+                    runCatching { FinanceCache.accountMessages(context, account) }.getOrDefault(emptyList())
                 }
             }.value
         },

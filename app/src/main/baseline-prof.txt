@@ -1,0 +1,5 @@
+# Baseline profile: Android compiles these ahead of time when the app is installed, instead of
+# interpreting them on the first launches. Sandesh is small, so all of its own code is listed;
+# Compose and the other libraries bring their own profiles.
+HSPLapp/sandesh/**->**(**)**
+Lapp/sandesh/**;

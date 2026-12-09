@@ -16,9 +16,18 @@ import kotlinx.coroutines.withContext
 @Composable
 fun rememberImage(uri: Uri, maxPx: Int = 900): State<ImageBitmap?> {
     val context = LocalContext.current
-    return produceState<ImageBitmap?>(null, uri) {
-        value = withContext(Dispatchers.IO) { runCatching { decode(context, uri, maxPx) }.getOrNull() }
+    val key = "$maxPx:$uri"
+    // A photo scrolled back into view comes from memory instead of being decoded again.
+    return produceState(cache.get(key), uri, maxPx) {
+        if (value == null) value = withContext(Dispatchers.IO) {
+            runCatching { decode(context, uri, maxPx) }.getOrNull()?.also { cache.put(key, it) }
+        }
     }
+}
+
+/** Recently shown photos, up to about 24 MB. */
+private val cache = object : android.util.LruCache<String, ImageBitmap>(24 * 1024 * 1024) {
+    override fun sizeOf(key: String, value: ImageBitmap) = value.width * value.height * 4
 }
 
 private fun decode(context: Context, uri: Uri, maxPx: Int): ImageBitmap? {
