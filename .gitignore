@@ -6,7 +6,11 @@ local.properties
 .DS_Store
 captures/
 *.apk
+*.aab
 *.keystore
 !app/debug.keystore
 *.jks
+*.p12
+*.pepk
+keystore.properties
 .kotlin/
