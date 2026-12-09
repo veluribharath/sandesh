@@ -1,7 +1,8 @@
 name: Speed benchmark
 
 # Boots an emulator, fills it with 6,000 SMS and compares main against the pull request:
-# inbox read time, cold start, scrolling jank and APK size. Takes ~15 minutes, so it runs only
+# inbox read time, cold start and APK size. (Frame timing on a software-rendered emulator
+# was not meaningful, so it is left to a real phone.) Takes ~15 minutes, so it runs only
 # when a pull request has the "perf" label (or by hand).
 on:
   pull_request:

@@ -32,17 +32,6 @@ cold_starts() { # prints the median TotalTime of $LAUNCHES cold launches
   printf '%s\n' "${times[@]}" | sort -n | awk '{a[NR]=$1} END {print a[int((NR+1)/2)]}'
 }
 
-scroll_jank() { # prints "janky% p90ms" for 12 flings through the inbox
-  adb shell am start -n $PKG/.MainActivity >/dev/null; sleep 3
-  adb shell dumpsys gfxinfo $PKG reset >/dev/null
-  for _ in $(seq 1 6); do adb shell input swipe 540 1700 540 500 120; sleep 0.6; done
-  for _ in $(seq 1 6); do adb shell input swipe 540 500 540 1700 120; sleep 0.6; done
-  info=$(adb shell dumpsys gfxinfo $PKG)
-  janky=$(echo "$info" | grep -m1 "Janky frames:" | sed -E 's/.*\(([0-9.]+)%\).*/\1/')
-  p90=$(echo "$info" | grep -m1 "90th percentile:" | sed -E 's/.*: *([0-9]+)ms.*/\1/')
-  echo "$janky% ${p90}ms"
-}
-
 measure() { # measure <label> <apk>
   adb uninstall $PKG >/dev/null 2>&1
   adb install -r "$2" >/dev/null
@@ -50,12 +39,11 @@ measure() { # measure <label> <apk>
   # First launch: Android installs the baseline profile (release); then compile as a phone does when idle.
   adb shell am start -W -n $PKG/.MainActivity >/dev/null; sleep 8
   adb shell cmd package compile -f -m speed-profile $PKG >/dev/null 2>&1 || true
-  local start jank
+  local start
   start=$(cold_starts)
-  jank=$(scroll_jank)
   local size=$(stat -c %s "$2")
-  echo "| $1 | $((size / 1024)) KB | ${start} ms | ${jank% *} | ${jank#* } |" >> "$OUT"
-  echo "::notice title=perf $1::APK $((size / 1024)) KB, cold start ${start} ms, scroll janky ${jank% *}, p90 frame ${jank#* }"
+  echo "| $1 | $((size / 1024)) KB | ${start} ms |" >> "$OUT"
+  echo "::notice title=perf $1::APK $((size / 1024)) KB, cold start ${start} ms"
 }
 
 adb logcat -c
@@ -75,10 +63,8 @@ echo "::notice title=perf inbox read::${bench#*SandeshPerf: }"
   echo
   echo "Inbox read (same process, same data): ${bench#*SandeshPerf: }"
   echo
-  echo "Frame numbers come from a software-rendered emulator: compare them with each other, not with a phone."
-  echo
-  echo "| Build | APK | Cold start (median of $LAUNCHES) | Janky frames scrolling | 90th pct frame |"
-  echo "|---|---|---|---|---|"
+  echo "| Build | APK | Cold start (median of $LAUNCHES) |"
+  echo "|---|---|---|"
 } >> "$OUT"
 measure "v0.9.1 (main, debug)" "$BASE"
 measure "This branch (release)" "$NEW_RELEASE"
