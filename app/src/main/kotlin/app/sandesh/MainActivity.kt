@@ -138,7 +138,11 @@ class MainActivity : FragmentActivity() {
                     isDefault = DefaultSmsApp.isDefault(this@MainActivity)
                     // The role may have gone away and come back while we were paused, emptying
                     // the list while we had no access. (Contact name changes are watched by the view model.)
-                    if (isDefault) { viewModel.refreshOnResume(); viewModel.cleanUpOldOtps(); viewModel.checkBills() }
+                    val contactsAccessChanged = Contacts.refreshIfPermissionChanged(this@MainActivity)
+                    if (isDefault) {
+                        if (contactsAccessChanged) viewModel.reload() else viewModel.refreshOnResume()
+                        viewModel.cleanUpOldOtps(); viewModel.checkBills()
+                    }
                 }
 
                 if (!isDefault) {

@@ -32,6 +32,21 @@ object Contacts {
 
     fun clearCache() = cache.clear()
 
+    @Volatile private var hadPermission: Boolean? = null
+
+    /**
+     * Forgets cached names when Contacts access was granted or taken away (say, in Android's
+     * Settings) since the names were looked up. Returns true when it did.
+     */
+    fun refreshIfPermissionChanged(context: Context): Boolean {
+        val now = ContextCompat.checkSelfPermission(context, Manifest.permission.READ_CONTACTS) == PackageManager.PERMISSION_GRANTED
+        val before = hadPermission
+        hadPermission = now
+        if (before == null || before == now) return false
+        cache.clear()
+        return true
+    }
+
     /** Fixed names, for screenshot tests that have no contacts database. */
     fun preload(names: Map<String, String>) = cache.putAll(names)
 
