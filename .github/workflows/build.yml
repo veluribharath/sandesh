@@ -29,17 +29,29 @@ jobs:
           path: app/build/outputs/roborazzi/
           retention-days: 7 # keeps Actions storage well under the free 500 MB
 
-      - name: Build debug APK
-        run: ./gradlew :app:assembleDebug
+      - name: Build APKs (release is the one to install and share)
+        run: |
+          ./gradlew :app:assembleDebug :app:assembleRelease
+          ls -l app/build/outputs/apk/*/*.apk
+          REL=$(stat -c %s app/build/outputs/apk/release/app-release.apk)
+          DBG=$(stat -c %s app/build/outputs/apk/debug/app-debug.apk)
+          echo "::notice title=APK size::release $((REL / 1024)) KB, debug $((DBG / 1024)) KB"
 
       - name: Check the APK has no internet permission
         run: |
           AAPT=$(ls $ANDROID_HOME/build-tools/*/aapt2 | tail -1)
-          APK=app/build/outputs/apk/debug/app-debug.apk
-          $AAPT dump permissions "$APK"
-          if $AAPT dump permissions "$APK" | grep -q "android.permission.INTERNET"; then
-            echo "::error::APK requests INTERNET permission"; exit 1
-          fi
+          for APK in app/build/outputs/apk/debug/app-debug.apk app/build/outputs/apk/release/app-release.apk; do
+            $AAPT dump permissions "$APK"
+            if $AAPT dump permissions "$APK" | grep -q "android.permission.INTERNET"; then
+              echo "::error::$APK requests INTERNET permission"; exit 1
+            fi
+          done
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: sandesh-apk
+          path: app/build/outputs/apk/release/app-release.apk
+          retention-days: 14
 
       - uses: actions/upload-artifact@v4
         with:
