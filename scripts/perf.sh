@@ -39,7 +39,7 @@ scroll_jank() { # prints "janky% p90ms" for 12 flings through the inbox
   for _ in $(seq 1 6); do adb shell input swipe 540 500 540 1700 120; sleep 0.6; done
   info=$(adb shell dumpsys gfxinfo $PKG)
   janky=$(echo "$info" | grep -m1 "Janky frames:" | sed -E 's/.*\(([0-9.]+)%\).*/\1/')
-  p90=$(echo "$info" | grep -m1 "90th percentile:" | tr -dc '0-9')
+  p90=$(echo "$info" | grep -m1 "90th percentile:" | sed -E 's/.*: *([0-9]+)ms.*/\1/')
   echo "$janky% ${p90}ms"
 }
 
@@ -62,8 +62,9 @@ adb logcat -c
 # Seed the SMS database once with the debug build of this branch (it has the seeding hook).
 adb install -r "$NEW_DEBUG" >/dev/null
 make_default
+adb shell am start -W -n $PKG/.MainActivity >/dev/null; sleep 3 # keep the process in the foreground
 adb shell am broadcast -a app.sandesh.perf.SEED -n $PKG/.perf.PerfReceiver --ei messages 6000
-seeded=$(wait_log "seeded" 240) || echo "::warning::seeding did not finish"
+seeded=$(wait_log "seeded" 1200) || echo "::warning::seeding did not finish"
 echo "$seeded"
 adb shell am broadcast -a app.sandesh.perf.BENCH -n $PKG/.perf.PerfReceiver --ei runs 7
 bench=$(wait_log "BENCH" 300) || echo "::warning::inbox benchmark did not finish"
@@ -73,6 +74,8 @@ echo "::notice title=perf inbox read::${bench#*SandeshPerf: }"
   echo "## Sandesh speed: v0.9.1 vs this branch (emulator, 6,000 SMS)"
   echo
   echo "Inbox read (same process, same data): ${bench#*SandeshPerf: }"
+  echo
+  echo "Frame numbers come from a software-rendered emulator: compare them with each other, not with a phone."
   echo
   echo "| Build | APK | Cold start (median of $LAUNCHES) | Janky frames scrolling | 90th pct frame |"
   echo "|---|---|---|---|---|"

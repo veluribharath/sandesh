@@ -18,17 +18,17 @@ import app.sandesh.data.MessageStore
  */
 class PerfReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
-        val pending = goAsync()
+        // Seeding takes minutes, past the broadcast time limit, so the work runs on its own thread
+        // while the app is open on screen (the script starts it first) and the receiver returns at once.
+        val app = context.applicationContext
         Thread {
             try {
                 when (intent.action) {
-                    "app.sandesh.perf.SEED" -> seed(context, intent.getIntExtra("messages", 5000))
-                    "app.sandesh.perf.BENCH" -> bench(context, intent.getIntExtra("runs", 7))
+                    "app.sandesh.perf.SEED" -> seed(app, intent.getIntExtra("messages", 5000))
+                    "app.sandesh.perf.BENCH" -> bench(app, intent.getIntExtra("runs", 7))
                 }
             } catch (e: Exception) {
                 Log.e(TAG, "perf hook failed", e)
-            } finally {
-                pending.finish()
             }
         }.start()
     }
@@ -57,7 +57,10 @@ class PerfReceiver : BroadcastReceiver() {
                 put(Telephony.Sms.TYPE, if (i % 13 == 0 && i % 10 < 3) Telephony.Sms.MESSAGE_TYPE_SENT else Telephony.Sms.MESSAGE_TYPE_INBOX)
             }
         }
-        values.chunked(500).forEach { context.contentResolver.bulkInsert(Telephony.Sms.CONTENT_URI, it.toTypedArray()) }
+        values.chunked(500).forEachIndexed { i, chunk ->
+            context.contentResolver.bulkInsert(Telephony.Sms.CONTENT_URI, chunk.toTypedArray())
+            Log.i(TAG, "seeding: ${(i + 1) * 500} of $count after ${SystemClock.elapsedRealtime() - start} ms")
+        }
         Log.i(TAG, "seeded $count messages in ${SystemClock.elapsedRealtime() - start} ms")
     }
 
