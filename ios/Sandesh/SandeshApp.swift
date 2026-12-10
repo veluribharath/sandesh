@@ -4,16 +4,21 @@ import SandeshKit
 @main
 struct SandeshApp: App {
     @StateObject private var model = SettingsModel()
+    // Which tab opens first. Normally "setup"; screenshots pass `-startTab try` or `-startTab settings`.
+    @State private var tab = UserDefaults.standard.string(forKey: "startTab") ?? "setup"
 
     var body: some Scene {
         WindowGroup {
-            TabView {
+            TabView(selection: $tab) {
                 SetupView()
                     .tabItem { Label("Set up", systemImage: "checklist") }
+                    .tag("setup")
                 TryView()
                     .tabItem { Label("Try it", systemImage: "text.magnifyingglass") }
+                    .tag("try")
                 SettingsView()
                     .tabItem { Label("Settings", systemImage: "gearshape") }
+                    .tag("settings")
             }
             .environmentObject(model)
         }
