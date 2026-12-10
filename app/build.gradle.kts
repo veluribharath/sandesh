@@ -1,3 +1,5 @@
+import java.util.Properties
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
@@ -5,30 +7,68 @@ plugins {
     id("io.github.takahirom.roborazzi")
 }
 
+// Release upload signing credentials are never committed to the repo.
+// Provide them either via a gitignored root `keystore.properties` file
+// (storeFile, storePassword, keyAlias, keyPassword) or via environment variables
+// (SANDESH_KEYSTORE_PATH, SANDESH_KEYSTORE_PASSWORD, SANDESH_KEY_ALIAS, SANDESH_KEY_PASSWORD).
+val releaseKeystoreProps = Properties().apply {
+    val file = rootProject.file("keystore.properties")
+    if (file.isFile) file.inputStream().use(::load)
+}
+fun releaseSigningProp(propName: String, envName: String): String? =
+    releaseKeystoreProps.getProperty(propName)?.takeIf { it.isNotBlank() }
+        ?: System.getenv(envName)?.takeIf { it.isNotBlank() }
+
+val releaseStoreFile = releaseSigningProp("storeFile", "SANDESH_KEYSTORE_PATH")
+val releaseStorePassword = releaseSigningProp("storePassword", "SANDESH_KEYSTORE_PASSWORD")
+val releaseKeyAlias = releaseSigningProp("keyAlias", "SANDESH_KEY_ALIAS")
+val releaseKeyPassword = releaseSigningProp("keyPassword", "SANDESH_KEY_PASSWORD")
+val releaseSigningValues = listOf(releaseStoreFile, releaseStorePassword, releaseKeyAlias, releaseKeyPassword)
+val hasReleaseSigning = releaseSigningValues.all { it != null }
+// Half a configuration is a typo, not a choice: stop rather than quietly sign with the debug key.
+if (!hasReleaseSigning && releaseSigningValues.any { it != null }) {
+    throw GradleException(
+        "Release signing is only partly configured. Set all four of storeFile, storePassword, keyAlias " +
+            "and keyPassword in keystore.properties (or SANDESH_KEYSTORE_PATH, SANDESH_KEYSTORE_PASSWORD, " +
+            "SANDESH_KEY_ALIAS and SANDESH_KEY_PASSWORD)."
+    )
+}
+
 android {
     namespace = "app.sandesh"
-    compileSdk = 35
+    compileSdk = 36
 
     defaultConfig {
-        applicationId = "app.sandesh"
+        applicationId = "io.github.veluribharath.sandesh"
         minSdk = 26 // Android 8.0+
-        targetSdk = 35
-        versionCode = 19
-        versionName = "0.11.0"
+        targetSdk = 36
+        versionCode = 20
+        versionName = "0.11.1"
         // Sandesh's own screens are English; keep library text (fingerprint prompt, screen reader
         // labels) only in the languages this family's phones use, not the 80-odd others.
         resourceConfigurations += listOf("en", "hi", "te")
+        // Ship native symbol tables in the AAB, so Play Console can read native crashes from
+        // library code (Sandesh has none of its own) and stops warning about missing symbols.
+        ndk { debugSymbolLevel = "SYMBOL_TABLE" }
     }
 
     // One fixed debug key for every build (local and CI), so a new APK installs as an
-    // update over the old one. Debug-only and public on purpose; a release key would be
-    // kept as a CI secret, never in the repo.
+    // update over the old one. Debug-only and public on purpose; the release upload key
+    // is stored outside git (password manager / CI secrets) and loaded above.
     signingConfigs {
         getByName("debug") {
             storeFile = file("debug.keystore")
             storePassword = "android"
             keyAlias = "androiddebugkey"
             keyPassword = "android"
+        }
+        if (hasReleaseSigning) {
+            create("release") {
+                storeFile = rootProject.file(releaseStoreFile!!)
+                storePassword = releaseStorePassword
+                keyAlias = releaseKeyAlias
+                keyPassword = releaseKeyPassword
+            }
         }
     }
 
@@ -38,13 +78,14 @@ android {
         }
         // The build to install and share: R8 shrinks and optimises the code, unused resources go,
         // and the baseline profile (src/main/baseline-prof.txt) has Android compile the hot paths
-        // ahead of time. Signed with the same debug key, so it installs as an update over any
-        // earlier Sandesh APK and keeps all data.
+        // ahead of time.
         release {
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
-            signingConfig = signingConfigs.getByName("debug")
+            // Play builds (bundleRelease) are signed with the upload key when it is configured.
+            // Without it, the APK keeps the debug key, so test builds still install as an update.
+            signingConfig = signingConfigs.getByName(if (hasReleaseSigning) "release" else "debug")
         }
     }
     compileOptions {

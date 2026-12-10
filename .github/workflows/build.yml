@@ -31,7 +31,7 @@ jobs:
 
       - name: Build APKs (release is the one to install and share)
         run: |
-          ./gradlew :app:assembleDebug :app:assembleRelease
+          ./gradlew :app:assembleDebug :app:assembleRelease :app:bundleRelease
           ls -l app/build/outputs/apk/*/*.apk
           REL=$(stat -c %s app/build/outputs/apk/release/app-release.apk)
           DBG=$(stat -c %s app/build/outputs/apk/debug/app-debug.apk)
@@ -46,6 +46,12 @@ jobs:
               echo "::error::$APK requests INTERNET permission"; exit 1
             fi
           done
+          # The Play Store build: right app id and target SDK.
+          $AAPT dump badging app/build/outputs/apk/release/app-release.apk | grep -E "^package:|targetSdkVersion"
+          $AAPT dump badging app/build/outputs/apk/release/app-release.apk | grep -q "name='io.github.veluribharath.sandesh'" \
+            || { echo "::error::release APK has the wrong applicationId"; exit 1; }
+          $AAPT dump badging app/build/outputs/apk/release/app-release.apk | grep -q "targetSdkVersion:'36'" \
+            || { echo "::error::release APK does not target API 36"; exit 1; }
 
       - uses: actions/upload-artifact@v4
         with:

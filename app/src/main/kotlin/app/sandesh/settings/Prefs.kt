@@ -26,7 +26,7 @@ enum class OtpCleanup(val label: String, val days: Int) { NEVER("Never", 0), DAY
  * New features that start switched off, so they can reach main safely and be turned on per
  * phone from Settings > Try new features once they've been tried on a real phone.
  */
-enum class Feature(val title: String, val detail: String) {
+enum class Feature(val title: String, val detail: String, val defaultOn: Boolean = false) {
     BILL_REMINDERS("Card bill reminders", "A reminder a few days before a credit card bill is due"),
     UPCOMING("Upcoming tab", "Card bills, train and flight tickets, and parcels, read from SMS"),
     SPAM("Spam folder", "Likely scam texts arrive silently in a Spam folder. Nothing is deleted."),
@@ -36,7 +36,7 @@ enum class Feature(val title: String, val detail: String) {
     KEEP_PLACE("Come back to where you were", "Back from a chat returns to the same tab, search and scroll position"),
     TIPS("Tips and Mark all read", "A one-time tip about press and hold, and a Mark all read button on each tab"),
     HAPTICS("Vibration feedback", "A short buzz when you copy an OTP, pin, move, delete or mark chats read"),
-    FIXED_TABS("Four fixed inbox tabs", "Personal, Bank, OTPs and Deals always fit on screen, even with large text. Spam moves to the search bar."),
+    FIXED_TABS("Four fixed inbox tabs", "Personal, Bank, OTPs and Deals always fit on screen, even with large text. Spam moves to the search bar.", defaultOn = true),
 }
 
 /** How many days before a card's pay-by date to remind; another reminder comes on the day. */
@@ -76,7 +76,7 @@ class Prefs private constructor(private val sp: SharedPreferences?) {
         private set
     fun markLongPressTipSeen() { if (!longPressTipSeen) { longPressTipSeen = true; sp?.edit()?.putBoolean(TIP_LONG_PRESS, true)?.apply() } }
 
-    private val features = Feature.entries.associateWith { f -> mutableStateOf(sp?.getBoolean(FEATURE + f.name, false) ?: false) }
+    private val features = Feature.entries.associateWith { f -> mutableStateOf(sp?.getBoolean(FEATURE + f.name, f.defaultOn) ?: f.defaultOn) }
 
     fun isOn(f: Feature): Boolean = features.getValue(f).value
     fun setFeature(f: Feature, on: Boolean) { features.getValue(f).value = on; sp?.edit()?.putBoolean(FEATURE + f.name, on)?.apply() }

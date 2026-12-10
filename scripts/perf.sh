@@ -4,7 +4,11 @@
 # Usage: scripts/perf.sh <base-debug.apk> <new-debug.apk> <new-release.apk>
 set -uo pipefail
 BASE=$1; NEW_DEBUG=$2; NEW_RELEASE=$3
-PKG=app.sandesh
+# Each APK's own application id: main's builds are app.sandesh, Play builds io.github.veluribharath.sandesh.
+# Classes stay in the app.sandesh package either way, so components are named in full below.
+AAPT=$(ls "${ANDROID_HOME:-$ANDROID_SDK_ROOT}"/build-tools/*/aapt2 | tail -1)
+pkg_of() { "$AAPT" dump badging "$1" | sed -n "s/^package: name='\([^']*\)'.*/\1/p"; }
+PKG=$(pkg_of "$NEW_DEBUG")
 OUT=${GITHUB_STEP_SUMMARY:-/dev/stdout}
 LAUNCHES=10
 
@@ -26,7 +30,7 @@ cold_starts() { # prints the median TotalTime of $LAUNCHES cold launches
   local times=()
   for _ in $(seq 1 $LAUNCHES); do
     adb shell am force-stop $PKG; sleep 1
-    t=$(adb shell am start -W -n $PKG/.MainActivity | grep -m1 TotalTime | tr -dc '0-9')
+    t=$(adb shell am start -W -n $PKG/app.sandesh.MainActivity | grep -m1 TotalTime | tr -dc '0-9')
     times+=("$t"); sleep 3
   done
   printf '%s\n' "${times[@]}" | sort -n | awk '{a[NR]=$1} END {print a[int((NR+1)/2)]}'
@@ -34,10 +38,12 @@ cold_starts() { # prints the median TotalTime of $LAUNCHES cold launches
 
 measure() { # measure <label> <apk>
   adb uninstall $PKG >/dev/null 2>&1
+  PKG=$(pkg_of "$2")
+  adb uninstall $PKG >/dev/null 2>&1
   adb install -r "$2" >/dev/null
   make_default
   # First launch: Android installs the baseline profile (release); then compile as a phone does when idle.
-  adb shell am start -W -n $PKG/.MainActivity >/dev/null; sleep 8
+  adb shell am start -W -n $PKG/app.sandesh.MainActivity >/dev/null; sleep 8
   adb shell cmd package compile -f -m speed-profile $PKG >/dev/null 2>&1 || true
   local start
   start=$(cold_starts)
@@ -50,11 +56,11 @@ adb logcat -c
 # Seed the SMS database once with the debug build of this branch (it has the seeding hook).
 adb install -r "$NEW_DEBUG" >/dev/null
 make_default
-adb shell am start -W -n $PKG/.MainActivity >/dev/null; sleep 3 # keep the process in the foreground
-adb shell am broadcast -a app.sandesh.perf.SEED -n $PKG/.perf.PerfReceiver --ei messages 6000
+adb shell am start -W -n $PKG/app.sandesh.MainActivity >/dev/null; sleep 3 # keep the process in the foreground
+adb shell am broadcast -a app.sandesh.perf.SEED -n $PKG/app.sandesh.perf.PerfReceiver --ei messages 6000
 seeded=$(wait_log "seeded" 1200) || echo "::warning::seeding did not finish"
 echo "$seeded"
-adb shell am broadcast -a app.sandesh.perf.BENCH -n $PKG/.perf.PerfReceiver --ei runs 7
+adb shell am broadcast -a app.sandesh.perf.BENCH -n $PKG/app.sandesh.perf.PerfReceiver --ei runs 7
 bench=$(wait_log "BENCH" 300) || echo "::warning::inbox benchmark did not finish"
 echo "::notice title=perf inbox read::${bench#*SandeshPerf: }"
 
