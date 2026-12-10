@@ -71,6 +71,7 @@ import app.sandesh.core.Category
 import app.sandesh.core.Direction
 import app.sandesh.data.Contacts
 import app.sandesh.data.Conversation
+import app.sandesh.data.SpamFilter
 import app.sandesh.data.Message
 import kotlinx.coroutines.launch
 
@@ -145,17 +146,19 @@ fun ConversationListScreen(
         onNoticeShown()
         showUndo(n.message, n.onUndo)
     }
-    // Spam goes by sender, so group chats (comma-joined addresses) can't be moved there.
+    // Spam goes by sender, so group chats can't be moved there.
     val moveToSpam: ((List<Conversation>) -> Unit)? = onMoveToSpam?.takeIf {
-        conversations.orEmpty().any { it.threadId in selected && !it.address.contains(',') }
+        conversations.orEmpty().any { it.threadId in selected && !SpamFilter.isGroup(it.address) }
     }?.let { move ->
         { all ->
-            val chats = all.filterNot { it.address.contains(',') }
+            val chats = all.filterNot { SpamFilter.isGroup(it.address) }
+            val groups = all.size - chats.size
             selected = emptySet()
             if (chats.isNotEmpty()) {
                 move(chats)
                 haptics.confirm()
-                showUndo((if (chats.size == 1) "Chat" else "${chats.size} chats") + " moved to Spam", onUndoSpam)
+                val what = (if (chats.size == 1) "Chat" else "${chats.size} chats") + " moved to Spam"
+                showUndo(if (groups == 0) what else "$what. Group chats stay.", onUndoSpam)
             }
         }
     }
@@ -169,7 +172,10 @@ fun ConversationListScreen(
     // Likely scams stay out of the tabs; they wait in the Spam folder.
     val inbox = remember(conversations) { conversations.orEmpty().filterNot { it.isSpam } }
     val spamCount = remember(conversations) { conversations.orEmpty().count { it.isSpam } }
-    val newSpam = remember(conversations, spamSeenAt) { conversations.orEmpty().count { it.isSpam && it.unread > 0 && it.date > spamSeenAt } }
+    val newSpam = remember(conversations, spamSeenAt) { conversations.orEmpty().count {
+        // Only what Sandesh hid on its own: chats you moved to Spam yourself need no announcing.
+        it.isSpam && it.spamReason != app.sandesh.data.SpamFilter.REPORTED_REASON && it.unread > 0 && it.date > spamSeenAt
+    } }
     val unreadByTab = remember(inbox) {
         inbox.filter { it.unread > 0 }.groupingBy { it.category }.eachCount()
     }
@@ -706,7 +712,10 @@ private fun EmptyForCategory(c: Category) = when (c) {
     Category.PROMOTIONS -> EmptyState(R.drawable.sym_sell, "No deals", "Offers and promotional messages are kept here, out of your way, and arrive silently.")
 }
 
-/** A snackbar the inbox shows once when it opens, with Undo. */
+/**
+ * A snackbar the inbox shows once when it opens, with Undo. Not a data class on purpose: each
+ * notice is new by identity, so two with the same text in a row both show.
+ */
 class InboxNotice(val message: String, val onUndo: () -> Unit)
 
 /**
