@@ -145,8 +145,12 @@ fun ConversationListScreen(
         onNoticeShown()
         showUndo(n.message, n.onUndo)
     }
-    val moveToSpam: ((List<Conversation>) -> Unit)? = onMoveToSpam?.let { move ->
-        { chats ->
+    // Spam goes by sender, so group chats (comma-joined addresses) can't be moved there.
+    val moveToSpam: ((List<Conversation>) -> Unit)? = onMoveToSpam?.takeIf {
+        conversations.orEmpty().any { it.threadId in selected && !it.address.contains(',') }
+    }?.let { move ->
+        { all ->
+            val chats = all.filterNot { it.address.contains(',') }
             selected = emptySet()
             if (chats.isNotEmpty()) {
                 move(chats)

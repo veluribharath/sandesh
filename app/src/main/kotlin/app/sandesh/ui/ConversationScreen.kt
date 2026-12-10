@@ -203,7 +203,7 @@ fun ConversationScreen(
                                 text = { Text("Not spam") },
                                 leadingIcon = { Sym(R.drawable.sym_verified_user, null) },
                                 onClick = { menu = false; onNotSpam() },
-                            ) else if (onReportSpam != null) DropdownMenuItem(
+                            ) else if (onReportSpam != null && !isGroup) DropdownMenuItem(
                                 text = { Text("Move to spam") },
                                 leadingIcon = { Sym(R.drawable.sym_report, null) },
                                 onClick = { menu = false; onReportSpam() },

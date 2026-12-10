@@ -97,4 +97,14 @@ class MoveToSpamTest {
         compose.onNodeWithText("Spam").performClick()
         assertEquals(listOf(5L), moved?.map { it.threadId })
     }
+
+    @Test fun groupChatsCantBeMovedToSpam() {
+        val group = Conversation(77, "+919876500001,+919876500002", "hi all", System.currentTimeMillis(), 0, Category.PERSONAL)
+        compose.setContent {
+            SandeshTheme(Prefs.inMemory()) {
+                ConversationListScreen(SampleData.conversations + group, null, {}, {}, {}, initialSelection = setOf(77L), onMoveToSpam = {})
+            }
+        }
+        compose.onNodeWithContentDescription("Move to spam").assertDoesNotExist()
+    }
 }
