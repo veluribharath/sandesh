@@ -184,7 +184,9 @@ class RecentlyDeleted private constructor(private val context: Context) {
             """
             SELECT b.id, b.chat, b.deleted_at, COUNT(i.id),
                    (SELECT body FROM items WHERE batch = b.id ORDER BY date DESC LIMIT 1),
-                   (SELECT kind FROM items WHERE batch = b.id ORDER BY date DESC LIMIT 1)
+                   (SELECT kind FROM items WHERE batch = b.id ORDER BY date DESC LIMIT 1),
+                   (SELECT GROUP_CONCAT(p.content_type, '|') FROM parts p
+                      WHERE p.item = (SELECT id FROM items WHERE batch = b.id ORDER BY date DESC LIMIT 1))
             FROM batches b JOIN items i ON i.batch = b.id
             GROUP BY b.id ORDER BY b.deleted_at DESC, b.id DESC
             """.trimIndent(), null,
@@ -192,7 +194,13 @@ class RecentlyDeleted private constructor(private val context: Context) {
             while (c.moveToNext()) {
                 val chat = c.getString(1).orEmpty()
                 val body = c.getString(4).orEmpty()
-                val snippet = body.ifBlank { if (c.getInt(5) == KIND_MMS) "📷 Photo" else "" }
+                val snippet = body.ifBlank {
+                    if (c.getInt(5) != KIND_MMS) "" else {
+                        val types = c.getString(6).orEmpty().split('|').map { it.trim() }
+                            .filter { it.isNotEmpty() && !it.startsWith("text/plain") && it != "application/smil" }
+                        app.sandesh.core.AttachmentLabel.of(types).ifEmpty { "📎 Attachment" }
+                    }
+                }
                 out += DeletedChat(c.getLong(0), chat, snippet, c.getInt(3), c.getLong(2), classify(chat, body))
             }
         }

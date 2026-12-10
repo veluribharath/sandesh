@@ -1,5 +1,6 @@
 package app.sandesh.data
 
+import app.sandesh.core.entity
 import app.sandesh.core.AccountKind
 import app.sandesh.core.AccountUpdate
 import app.sandesh.core.Sender
@@ -66,7 +67,7 @@ data class AccountMessage(val message: Message, val tx: Transaction?)
  * the issuer's SMS that name no other account.
  */
 fun AccountSummary.owns(address: String, body: String, update: AccountUpdate?, tx: Transaction?): Boolean {
-    val entity = tx?.bank ?: update?.issuer ?: (SenderParser.parse(address) as? Sender.Business)?.entity ?: return false
+    val entity = tx?.bank ?: update?.issuer ?: SenderParser.parse(address).entity ?: return false
     if (AccountUpdate.issuerFamily(entity) != name) return false
     val parsed = update?.last4
     val spent = tx?.account?.takeLast(4)

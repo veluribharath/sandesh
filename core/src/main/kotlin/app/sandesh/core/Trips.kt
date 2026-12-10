@@ -148,6 +148,8 @@ object TripParser {
         // A friend saying "it's shipped from Amazon" is a chat, not a parcel update.
         if (sender is Sender.Person) return null
         val shop = (sender as? Sender.Business)?.entity?.let { e -> shops.entries.firstOrNull { e.startsWith(it.key) || e == it.key }?.value }
+            // An RCS chat is the shop itself: "AJIO Luxe" is AJIO.
+            ?: (sender as? Sender.Agent)?.name?.let { n -> shops.values.firstOrNull { n.startsWith(it, ignoreCase = true) } }
             ?: shopWords.find(body)?.value?.let { w -> shops.values.firstOrNull { it.equals(w, ignoreCase = true) } ?: w.replaceFirstChar(Char::uppercase) }
             ?: return null
         val status = when {
