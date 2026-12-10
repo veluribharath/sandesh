@@ -334,13 +334,27 @@ class InboxViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    /** What the last spam move changed, so the snackbar can undo it. */
+    private var lastSpam: Map<String, app.sandesh.data.SpamFilter.Mark>? = null
+
     /** Puts these senders back in the inbox and never flags them again. */
-    fun markNotSpam(addresses: Collection<String>) {
-        viewModelScope.launch(Dispatchers.IO) { app.sandesh.data.SpamFilter.get(getApplication()).markNotSpam(addresses); reload() }
+    fun markNotSpam(addresses: Collection<String>) = changeSpam(addresses) { it.markNotSpam(addresses) }
+
+    /** Hides these senders' chats in the Spam folder, silently, from now on. */
+    fun reportSpam(addresses: Collection<String>) = changeSpam(addresses) { it.report(addresses) }
+
+    private fun changeSpam(addresses: Collection<String>, change: (app.sandesh.data.SpamFilter) -> Unit) {
+        val filter = app.sandesh.data.SpamFilter.get(getApplication())
+        lastSpam = filter.marks(addresses)
+        change(filter)
+        viewModelScope.launch(Dispatchers.IO) { reload() }
     }
 
-    fun reportSpam(addresses: Collection<String>) {
-        viewModelScope.launch(Dispatchers.IO) { app.sandesh.data.SpamFilter.get(getApplication()).report(addresses); reload() }
+    fun undoSpam() {
+        val before = lastSpam ?: return
+        lastSpam = null
+        app.sandesh.data.SpamFilter.get(getApplication()).restore(before)
+        viewModelScope.launch(Dispatchers.IO) { reload() }
     }
 
     fun cleanUpOldOtps() {

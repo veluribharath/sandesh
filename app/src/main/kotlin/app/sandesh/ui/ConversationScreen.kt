@@ -96,8 +96,11 @@ fun ConversationScreen(
     onBlock: () -> Unit,
     onDeleteMessages: (List<Message>) -> Unit = {},
     initialSelection: Set<String> = emptySet(),
-    /** Null hides "Report spam" (the Spam feature is off). */
+    /** "Move to spam" in the menu; null hides it. */
     onReportSpam: (() -> Unit)? = null,
+    /** The chat is in the Spam folder: the menu offers "Not spam" instead. */
+    isSpam: Boolean = false,
+    onNotSpam: () -> Unit = {},
     /** Null hides starring (the feature is off). */
     starred: Set<String>? = null,
     onStar: (List<Message>) -> Unit = {},
@@ -196,8 +199,12 @@ fun ConversationScreen(
                                 leadingIcon = { Sym(R.drawable.sym_block, null) },
                                 onClick = { menu = false; confirmBlock = true },
                             )
-                            if (onReportSpam != null && !isGroup && !Contacts.isSaved(context, address)) DropdownMenuItem(
-                                text = { Text("Report spam") },
+                            if (isSpam) DropdownMenuItem(
+                                text = { Text("Not spam") },
+                                leadingIcon = { Sym(R.drawable.sym_verified_user, null) },
+                                onClick = { menu = false; onNotSpam() },
+                            ) else if (onReportSpam != null) DropdownMenuItem(
+                                text = { Text("Move to spam") },
                                 leadingIcon = { Sym(R.drawable.sym_report, null) },
                                 onClick = { menu = false; onReportSpam() },
                             )
@@ -351,6 +358,7 @@ fun SelectionBar(
     allStarred: Boolean = false,
     onPin: (() -> Unit)? = null,
     allPinned: Boolean = false,
+    onSpam: (() -> Unit)? = null,
 ) {
     TopAppBar(
         title = { Text("$count selected") },
@@ -365,6 +373,7 @@ fun SelectionBar(
             }
             if (onCopy != null) IconButton(onClick = onCopy) { Sym(R.drawable.sym_content_copy, "Copy text") }
             if (onMove != null) IconButton(onClick = onMove) { Sym(R.drawable.sym_drive_file_move, "Move to category") }
+            if (onSpam != null) IconButton(onClick = onSpam) { Sym(R.drawable.sym_report, "Move to spam") }
             IconButton(onClick = onDelete) { Sym(R.drawable.sym_delete, "Delete") }
         },
         colors = androidx.compose.material3.TopAppBarDefaults.topAppBarColors(

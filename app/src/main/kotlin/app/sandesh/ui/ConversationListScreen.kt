@@ -113,6 +113,12 @@ fun ConversationListScreen(
     /** A Mark all read button at the top of a tab that has unread chats. */
     markAllRead: Boolean = false,
     tabStyle: TabStyle = TabStyle.SCROLL,
+    /** Hides the chats' senders in the Spam folder; null hides the button. */
+    onMoveToSpam: ((List<Conversation>) -> Unit)? = null,
+    onUndoSpam: () -> Unit = {},
+    /** A one-time snackbar to show on arrival, e.g. after "Move to spam" in a chat. */
+    notice: InboxNotice? = null,
+    onNoticeShown: () -> Unit = {},
 ) {
     val context = LocalContext.current
     val haptics = rememberHaptics()
@@ -129,6 +135,26 @@ fun ConversationListScreen(
     val snackbar = remember { SnackbarHostState() }
     val selecting = selected.isNotEmpty()
     androidx.activity.compose.BackHandler(enabled = selecting) { selected = emptySet() }
+    fun showUndo(message: String, onUndo: () -> Unit) = scope.launch {
+        snackbar.currentSnackbarData?.dismiss()
+        val result = snackbar.showSnackbar(message, actionLabel = "Undo", duration = SnackbarDuration.Long)
+        if (result == SnackbarResult.ActionPerformed) onUndo()
+    }
+    LaunchedEffect(notice) {
+        val n = notice ?: return@LaunchedEffect
+        onNoticeShown()
+        showUndo(n.message, n.onUndo)
+    }
+    val moveToSpam: ((List<Conversation>) -> Unit)? = onMoveToSpam?.let { move ->
+        { chats ->
+            selected = emptySet()
+            if (chats.isNotEmpty()) {
+                move(chats)
+                haptics.confirm()
+                showUndo((if (chats.size == 1) "Chat" else "${chats.size} chats") + " moved to Spam", onUndoSpam)
+            }
+        }
+    }
     val toggle: (Conversation) -> Unit = { c ->
         // Someone who found press-and-hold on their own doesn't need the tip.
         if (selected.isEmpty() && longPressTip) onDismissTip()
@@ -193,6 +219,7 @@ fun ConversationListScreen(
                 onMove = { picking = true },
                 onPin = if (pinned == null) null else ({ onTogglePin(selected); haptics.confirm(); selected = emptySet() }),
                 allPinned = pinned != null && selected.all { it in pinned },
+                onSpam = moveToSpam?.let { m -> { m(conversations.orEmpty().filter { it.threadId in selected }) } },
             ) else Column(Modifier.statusBarsPadding()) {
                 SearchPill(
                     searching = searching,
@@ -257,6 +284,7 @@ fun ConversationListScreen(
             MoveToCategoryDialog(
                 chats = chats,
                 onDismiss = { picking = false },
+                onSpam = moveToSpam?.let { m -> { picking = false; m(chats) } },
                 onPick = { to ->
                     picking = false
                     selected = emptySet()
@@ -674,6 +702,9 @@ private fun EmptyForCategory(c: Category) = when (c) {
     Category.PROMOTIONS -> EmptyState(R.drawable.sym_sell, "No deals", "Offers and promotional messages are kept here, out of your way, and arrive silently.")
 }
 
+/** A snackbar the inbox shows once when it opens, with Undo. */
+class InboxNotice(val message: String, val onUndo: () -> Unit)
+
 /**
  * Picks the right tab for the selected chats when the automatic sorting got it wrong.
  * The choice is remembered per sender, so their new messages land there too.
@@ -683,6 +714,8 @@ internal fun MoveToCategoryDialog(
     chats: List<Conversation>,
     onDismiss: () -> Unit,
     onPick: (Category?) -> Unit,
+    /** Adds a Spam row; null leaves it out. */
+    onSpam: (() -> Unit)? = null,
 ) {
     val colors = MaterialTheme.colorScheme
     val current = chats.map { it.category }.toSet()
@@ -706,6 +739,10 @@ internal fun MoveToCategoryDialog(
                 if (anyOverridden) {
                     androidx.compose.material3.HorizontalDivider(Modifier.padding(vertical = 8.dp))
                     PickerRow(R.drawable.sym_auto_mode, "Automatic", "Let Sandesh sort ${if (chats.size == 1) "it" else "them"} again", false) { onPick(null) }
+                }
+                if (onSpam != null) {
+                    androidx.compose.material3.HorizontalDivider(Modifier.padding(vertical = 8.dp))
+                    PickerRow(R.drawable.sym_report, "Spam", "Out of your tabs, with no alerts", false, onSpam)
                 }
             }
         },
