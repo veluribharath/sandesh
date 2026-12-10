@@ -6,6 +6,8 @@ import android.net.Uri
 import android.provider.Telephony
 import app.sandesh.core.RichCardText
 import app.sandesh.core.mms.Charsets
+import app.sandesh.core.mms.MAX_CARD_JSON
+import app.sandesh.core.mms.isRichCardJson
 import app.sandesh.core.mms.MmsPart
 
 /** A photo, video, audio clip or other file inside an MMS. */
@@ -28,6 +30,7 @@ class MmsStore(private val context: Context) {
         private const val TYPE_SEND_REQ = 128
         private const val TYPE_RETRIEVE_CONF = 132
         private val PART_URI: Uri = Uri.parse("content://mms/part")
+        private const val MAX_CARDS_SEARCHED = 300
     }
 
     data class Row(val id: Long, val threadId: Long, val date: Long, val box: Int, val read: Boolean)
@@ -68,16 +71,29 @@ class MmsStore(private val context: Context) {
                     type == "application/smil" -> Unit
                     // RCS business chats can keep a rich card's words in JSON: show them as text.
                     // A part with no words we can read stays an attachment, so nothing goes missing.
-                    "json" in type -> runCatching {
-                        (c.getString(2) ?: resolver.openInputStream(part)?.use { it.readBytes().toString(Charsets.UTF_8) })
-                            ?.let(RichCardText::extract)
-                    }.getOrNull()?.takeIf { it.isNotBlank() }?.let { texts += it } ?: run { attachments += Attachment(part, type) }
+                    isRichCardJson(type) -> cardText(part, c.getString(2))?.let { texts += it } ?: run { attachments += Attachment(part, type) }
                     else -> attachments += Attachment(part, type)
                 }
             }
         }
         return texts.joinToString("\n") to attachments
     }
+
+    /** A rich card's words, from the part's text column or its file; null if none or too big. */
+    private fun cardText(part: Uri, column: String?): String? = runCatching {
+        val json = column ?: resolver.openInputStream(part)?.use { input ->
+            // Read at most one byte past the cap: a bigger file isn't a card and is never loaded whole.
+            val buf = java.io.ByteArrayOutputStream()
+            val chunk = ByteArray(8192)
+            while (buf.size() <= MAX_CARD_JSON) {
+                val n = input.read(chunk)
+                if (n < 0) break
+                buf.write(chunk, 0, n)
+            }
+            if (buf.size() > MAX_CARD_JSON) null else buf.toString("UTF-8")
+        }
+        json?.let(RichCardText::extract)?.takeIf { it.isNotBlank() }
+    }.getOrNull()
 
     /** Who sent an incoming MMS. */
     fun sender(mmsId: Long): String? {
@@ -97,6 +113,19 @@ class MmsStore(private val context: Context) {
             "${Telephony.Mms.Part.CONTENT_TYPE} LIKE 'text/plain%' AND ${Telephony.Mms.Part.TEXT} LIKE ? ESCAPE '\\'",
             arrayOf(likePattern(text)), null,
         )?.use { c -> while (c.moveToNext()) ids += c.getLong(0) }
+        // Rich cards: their words live in JSON, often in a file, so read the newest few and look.
+        resolver.query(
+            PART_URI, arrayOf(Telephony.Mms.Part._ID, Telephony.Mms.Part.MSG_ID, Telephony.Mms.Part.CONTENT_TYPE, Telephony.Mms.Part.TEXT),
+            "${Telephony.Mms.Part.CONTENT_TYPE} LIKE '%json%'", null, "${Telephony.Mms.Part._ID} DESC",
+        )?.use { c ->
+            var n = 0
+            while (n < MAX_CARDS_SEARCHED && c.moveToNext()) {
+                if (!isRichCardJson(c.getString(2).orEmpty())) continue
+                n++
+                val part = Uri.withAppendedPath(PART_URI, c.getLong(0).toString())
+                if (cardText(part, c.getString(3))?.contains(text, ignoreCase = true) == true) ids += c.getLong(1)
+            }
+        }
         return ids
     }
 

@@ -21,23 +21,19 @@ struct SetupView: View {
                     ForEach(Array(steps.enumerated()), id: \.offset) { index, step in
                         StepRow(number: index + 1, text: step)
                     }
+                    // iOS can't open the Messages part of Settings for another app, so on older
+                    // versions the steps are the guide and there's no button.
                     if iosVersion >= 26 {
                         Button {
-                            open("messages://")
+                            openMessages()
                         } label: {
                             Label("Open Messages", systemImage: "message")
-                        }
-                    } else {
-                        Button {
-                            open(UIApplication.openSettingsURLString)
-                        } label: {
-                            Label("Open Settings", systemImage: "gear")
                         }
                     }
                 }
 
                 Section("Get alerts for bank messages") {
-                    Text("In Settings › Apps › Messages › Unknown Senders › Allow Notifications, turn on Transactions. Turn on Promotions too if you want alerts for offers.")
+                    Text(alertSteps)
                 }
 
                 Section("Where messages go") {
@@ -79,8 +75,20 @@ struct SetupView: View {
         ]
     }
 
-    private func open(_ string: String) {
-        if let url = URL(string: string) { UIApplication.shared.open(url) }
+    private var alertSteps: String {
+        if iosVersion >= 26 {
+            return "In Settings › Apps › Messages › Unknown Senders › Allow Notifications, turn on Transactions. Turn on Promotions too if you want alerts for offers."
+        }
+        return "In Settings › Notifications › Messages › Customize Notifications, turn on Transactions. Turn on Promotions too if you want alerts for offers."
+    }
+
+    /// Opens the Messages app. `messages://` isn't documented, so fall back to `sms:` (which
+    /// opens Messages on a new message) if it doesn't work.
+    private func openMessages() {
+        guard let messages = URL(string: "messages://"), let sms = URL(string: "sms:") else { return }
+        UIApplication.shared.open(messages) { opened in
+            if !opened { UIApplication.shared.open(sms) }
+        }
     }
 }
 

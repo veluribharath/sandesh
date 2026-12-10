@@ -105,6 +105,8 @@ class SpamFilter private constructor(private val context: Context, private val s
 
         /** v0.7.0's key: "+91 98111-11111" and "9811111111" are the same sender. */
         fun normalize(address: String): String {
+            // An RCS brand is the same sender whether its id is written out or in base32.
+            app.sandesh.core.RbmAgent.agentId(address)?.let { return "RBM:" + it.substringBefore('@').uppercase() }
             val digits = address.filter { it.isDigit() }
             return if (digits.length >= 10 && address.none { it.isLetter() }) digits.takeLast(10) else address.trim().uppercase()
         }

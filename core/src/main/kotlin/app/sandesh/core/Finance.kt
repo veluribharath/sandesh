@@ -154,7 +154,7 @@ object FinanceParser {
             counterparty = counterparty(body),
             balance = bal,
             mode = mode,
-            bank = (SenderParser.parse(address) as? Sender.Business)?.entity,
+            bank = SenderParser.parse(address).entity,
         )
     }
 

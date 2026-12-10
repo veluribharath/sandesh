@@ -84,6 +84,7 @@ class PerfReceiver : BroadcastReceiver() {
             val bmp = android.graphics.Bitmap.createBitmap(320, 180, android.graphics.Bitmap.Config.ARGB_8888)
             bmp.eraseColor(0xFF2E7D32.toInt())
             bmp.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it)
+            bmp.recycle()
         }.toByteArray()
         val image = app.sandesh.core.mms.MmsPart("image/png", png, name = "card.png")
         fun text(t: String) = app.sandesh.core.mms.MmsPart("text/plain", t.toByteArray(), charset = 106)

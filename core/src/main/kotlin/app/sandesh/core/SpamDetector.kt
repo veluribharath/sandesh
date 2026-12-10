@@ -43,8 +43,9 @@ object SpamDetector {
         val sender = SenderParser.parse(address)
         if (sender is Sender.Business && sender.type == MessageType.GOVERNMENT) return null
         // A real code from a bank shouldn't vanish; scam texts rarely carry an OTP.
-        // RCS business senders are verified by Google, so they're held to the same bar as headers.
-        val registered = sender is Sender.Business || sender is Sender.Agent
+        // RCS business senders with Google's RBM domain are verified by Google, so they're held
+        // to the same bar as headers. One that only decodes to an agent-like name isn't.
+        val registered = sender is Sender.Business || (sender is Sender.Agent && sender.verified)
         if (OtpExtractor.looksLikeOtp(body) && registered) return null
 
         val hasLink = link.containsMatchIn(body)

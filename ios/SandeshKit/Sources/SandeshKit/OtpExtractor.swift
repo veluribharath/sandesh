@@ -61,14 +61,15 @@ public enum OtpExtractor {
         let ns = body as NSString
         let best = candidate.matches(in: body)
             .filter { m in
-                let start = max(0, m.first - 32)
+                var start = max(0, m.first - 32)
+                // Don't cut an emoji (two UTF-16 units) in half.
+                if start > 0 { start = ns.rangeOfComposedCharacterSequence(at: start).location }
                 let before = ns.substring(with: NSRange(location: start, length: m.first - start))
                 return !notOtpBefore.occurs(in: before)
             }
-            .min { a, b in
-                keywords.map { distance(a, $0) }.min()! < keywords.map { distance(b, $0) }.min()!
-            }
-        return best.map { $0.value.filter(\.isASCIIDigit) }
+            .map { m in (m, keywords.map { distance(m, $0) }.min()!) }
+            .min { $0.1 < $1.1 }
+        return best.map { $0.0.value.filter(\.isASCIIDigit) }
     }
 
     private static func distance(_ a: Pattern.Match, _ b: Pattern.Match) -> Int {
