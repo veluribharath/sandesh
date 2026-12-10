@@ -12,12 +12,15 @@ class SharedVectorsTest {
         .first { it.exists() }
 
     private val rows = file.readLines()
+        .map { it.trimEnd('\r') }
         .filter { it.isNotBlank() && !it.startsWith("#") }
         .map { it.split('\t') }
 
     @Test fun everyCaseSortsTheSameAsOnIphone() {
         assertTrue(rows.size > 20)
-        rows.forEach { (sender, body, category, spam) ->
+        rows.forEach { row ->
+            assertEquals(4, row.size, row.joinToString(" | "))
+            val (sender, body, category, spam) = row
             if (category != "-") assertEquals(Category.valueOf(category), Classifier.classify(sender, body), body)
             if (spam != "-") assertEquals(spam == "yes", SpamDetector.check(sender, body) != null, body)
         }

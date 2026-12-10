@@ -46,8 +46,8 @@ struct SettingsView: View {
                                 VStack(alignment: .leading, spacing: 2) {
                                     Text(SenderKey.label(entry.id))
                                     // Two headers can share a name ("HDFC Bank"), so show which one.
-                                    if let header = SenderKey.header(entry.id), header != SenderKey.label(entry.id) {
-                                        Text(header).font(.caption).foregroundStyle(.secondary)
+                                    if let caption = caption(for: entry) {
+                                        Text(caption).font(.caption).foregroundStyle(.secondary)
                                     }
                                 }
                             }
@@ -81,8 +81,16 @@ struct SettingsView: View {
     private func ruleBinding(_ key: String) -> Binding<SenderRule> {
         Binding(
             get: { model.settings.rules[key] ?? .personal },
-            set: { model.settings.rules[key] = $0 }
+            set: { model.settings.changeRule(key: key, to: $0) }
         )
+    }
+
+    /// The header when two senders share a name ("HDFCBK"), and whether codes follow the rule too.
+    private func caption(for entry: RuleEntry) -> String? {
+        var parts: [String] = []
+        if let header = SenderKey.header(entry.id), header != SenderKey.label(entry.id) { parts.append(header) }
+        if model.settings.notCodeSenders.contains(entry.id) { parts.append("Codes included") }
+        return parts.isEmpty ? nil : parts.joined(separator: " · ")
     }
 
     private var sortedRules: [RuleEntry] {

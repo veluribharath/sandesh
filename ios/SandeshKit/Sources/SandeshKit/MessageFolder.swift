@@ -106,11 +106,19 @@ public struct FilterSettings: Codable, Equatable {
         guard Self.canHaveRule(sender) else { return }
         let key = SenderKey.of(sender)
         rules[key] = rule
-        if rule != nil && wasCode {
+        // Junk already ignores codes, and a cleared rule forgets the choice.
+        if let rule, rule != .junk, wasCode {
             notCodeSenders.insert(key)
-        } else if rule == nil {
+        } else if rule == nil || rule == .junk {
             notCodeSenders.remove(key)
         }
+    }
+
+    /// Changes the rule saved under `key` (from Settings). Keeps whether its codes count, except
+    /// that Junk clears it, so leaving Junk later doesn't quietly hide real codes.
+    public mutating func changeRule(key: String, to rule: SenderRule) {
+        rules[key] = rule
+        if rule == .junk { notCodeSenders.remove(key) }
     }
 
     /// Removes the rule saved under `key`.
@@ -207,15 +215,20 @@ public enum MessageSorter {
     private static let carrierWords = Pattern(#"\b(recharge|data pack|data balance|daily data|validity|prepaid|postpaid|talktime|roaming|sim card|mobile number portability|\d+(\.\d+)? ?gb (?:data|used|left))\b"#)
     private static let weatherWords = Pattern(#"\b(weather|rainfall|heavy rain|thunderstorm|cyclone|heatwave|heat wave|imd|cold wave|flood alert)\b"#)
     private static let healthWords = Pattern(#"\b(pharmacy|prescription|medicine|lab report|test report|diagnostic|doctor|hospital|clinic|vaccin\w*|health ?check|blood test|appointment with dr)\b"#)
-    // "Dr. Sharma", "Dr Rao": case-sensitive, so a bank's "Dr" (debit) or "dr." doesn't count.
-    private static let doctorTitle = Pattern(#"\bDr\.? ?[A-Z][a-z]+"#, ignoreCase: false)
+    // "Dr. Sharma", "Dr. A. K. Sharma", "Dr Rao": case-sensitive, and without the dot the next word
+    // mustn't be a bank's ("Dr Alert", "Dr Balance": Dr there means debit).
+    private static let doctorTitle = Pattern(
+        #"\bDr\. ?(?:[A-Z]\. ?)*[A-Z][a-z]+|\bDr (?!(?:Alert|Balance|Bal|Card|Declined|From|To|Amt|Amount|Txn|Transaction|Debit|Ac|Acct|Account)\b)[A-Z][a-z]+"#,
+        ignoreCase: false
+    )
     private static let healthSenders: Set<String> = ["APOLLO", "PRACTO", "PHARME", "NETMDS", "TATA1MG", "MEDPLS", "THYRCR", "DRLAL"]
     private static let orderWords = Pattern(#"\b(order|ordered|shipped|dispatched|out for delivery|delivered|delivery|package|parcel|courier|awb|tracking|consignment)\b"#)
     private static let reminderWords = Pattern(#"\b(due|reminder|remind|renew\w*|expir\w*|appointment|scheduled|last date|pay by|overdue|booking confirmed|pnr|boarding)\b"#)
     private static let rewardWords = Pattern(#"\b(reward points?|points? (?:credited|earned|balance)|cashback (?:credited|earned|received)|loyalty|supercoins|neucoins)\b"#)
     private static let couponWords = Pattern(#"\b(coupon|voucher|promo ?code|use code|apply code)\b"#)
-    // "code FLAT50": the code itself must be in capitals or digits ("QR code today" isn't one).
-    private static let couponCode = Pattern(#"\b(?i:code):? ?[A-Z0-9]{4,}\b"#, ignoreCase: false)
+    // "code FLAT50": capitals and digits with at least one letter ("QR code today" and
+    // "PIN code 560001" aren't coupons).
+    private static let couponCode = Pattern(#"\b(?i:code):? ?(?=[A-Z0-9]*[A-Z])[A-Z0-9]{4,}\b"#, ignoreCase: false)
     private static let offerWords = Pattern(#"\b(offer|sale|discount|% ?off|flat \d+|deal|cashback|(?<!toll[- ])free)\b"#)
 
     static func transactionKind(_ sender: String, _ body: String) -> TransactionKind {

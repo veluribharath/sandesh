@@ -38,3 +38,7 @@ AX-ICICIB-T	Rs.2,450.00 debited from A/c XX1234 to VPA swiggy@icici on 04-12-26.
 JD-AMAZON-P	Big Billion Sale! Win exciting prizes. Shop now at amzn.in/d/abc	-	no
 VK-UIDAI-G	Your Aadhaar will be suspended if not linked. Visit uidai.gov.in	-	no
 AX-HDFCBK-S	123456 is your OTP for transaction at AMAZON. Do not share. Visit hdfcbank.com	-	no
+# Phone numbers as iPhones show them: brackets, dots, non-breaking spaces.
++1 (555) 123-4567	My gate code is 4582	PERSONAL	no
+(415) 555-0199	Free tonight? Dinner at 8	PERSONAL	no
++91 98765 43210	I paid Rs 500 for dinner, send your half	PERSONAL	-

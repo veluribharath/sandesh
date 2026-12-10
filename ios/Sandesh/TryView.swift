@@ -101,13 +101,13 @@ struct TryView: View {
 
     private var ruleFooter: String {
         let key = SenderKey.of(sender)
+        if model.rule(for: sender) == .junk { return "Everything from this sender goes to Junk." }
         if model.settings.notCodeSenders.contains(key) {
             return "You told Sandesh this sender's messages aren't codes, so your choice covers them too."
         }
         if looksLikeCode && model.rule(for: sender) == nil {
             return "This looks like a code. If it isn't, pick a folder and Sandesh will stop treating this sender's messages as codes."
         }
-        if model.rule(for: sender) == .junk { return "Everything from this sender goes to Junk." }
         return model.settings.leaveCodesUnsorted
             ? "Codes from this sender are still left unsorted, unless you pick Junk."
             : "Codes from this sender still go to Transactions, unless you pick Junk."

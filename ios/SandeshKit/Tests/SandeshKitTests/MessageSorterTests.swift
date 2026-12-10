@@ -89,6 +89,39 @@ final class MessageSorterTests: XCTestCase {
         XCTAssertEqual(folder(sender, booking, s), .unsorted)
     }
 
+    func testJunkOnACodeDoesntHideCodesLater() {
+        let sender = "VM-EXBANK-T"
+        let otp = "482913 is your OTP for login. Do not share."
+        var s = FilterSettings()
+        s.setRule(.junk, for: sender, wasCode: true)
+        XCTAssertTrue(s.notCodeSenders.isEmpty)
+        XCTAssertEqual(folder(sender, otp, s), .junk)
+        // Moving it out of Junk in Settings later still keeps real codes as codes.
+        s.changeRule(key: SenderKey.of(sender), to: .transactions)
+        XCTAssertEqual(folder(sender, otp, s), .unsorted)
+    }
+
+    func testChangingToJunkForgetsCodesChoice() {
+        let sender = "AX-EXTRVL-S"
+        var s = FilterSettings()
+        s.setRule(.transactions, for: sender, wasCode: true)
+        XCTAssertFalse(s.notCodeSenders.isEmpty)
+        s.changeRule(key: SenderKey.of(sender), to: .junk)
+        XCTAssertTrue(s.notCodeSenders.isEmpty)
+    }
+
+    func testDoctorsWithInitialsAndBankDr() {
+        XCTAssertEqual(folder("AX-CLINIX-S", "Appointment with Dr. A. K. Sharma at 5 PM"), .transactions(.health))
+        XCTAssertEqual(folder("AX-CLINIX-S", "Your visit with Dr. S. Rao is confirmed"), .transactions(.health))
+        XCTAssertNotEqual(folder("AX-EXBANK-S", "A/c XX1234 Dr Alert: Rs 500"), .transactions(.health))
+        XCTAssertNotEqual(folder("AX-EXBANK-S", "A/c XX1234 Dr Balance Rs 12,000"), .transactions(.health))
+        XCTAssertNotEqual(folder("AX-EXBANK-S", "Card XX1234 Dr Declined"), .transactions(.health))
+    }
+
+    func testPinCodeIsntACoupon() {
+        XCTAssertNotEqual(folder("VK-EXSHOP-P", "Visit our store at PIN code 560001 for weekend arrivals"), .promotions(.coupons))
+    }
+
     func testNoRulesForListsOrNothing() {
         var s = FilterSettings()
         s.setRule(.junk, for: "AX-HDFCBK-S, +919812345678")

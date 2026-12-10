@@ -10,7 +10,7 @@ final class SharedVectorsTests: XCTestCase {
             .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
             .deletingLastPathComponent().deletingLastPathComponent()
         let text = try String(contentsOf: root.appendingPathComponent("test-vectors/sorting.tsv"), encoding: .utf8)
-        let rows = text.split(separator: "\n")
+        let rows = text.split(whereSeparator: \.isNewline)
             .filter { !$0.isEmpty && !$0.hasPrefix("#") }
             .map { $0.split(separator: "\t", omittingEmptySubsequences: false).map(String.init) }
         XCTAssertGreaterThan(rows.count, 20)

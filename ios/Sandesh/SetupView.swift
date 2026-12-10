@@ -79,7 +79,7 @@ struct SetupView: View {
         if iosVersion >= 26 {
             return "In Settings › Apps › Messages › Unknown Senders › Allow Notifications, turn on Transactions. Turn on Promotions too if you want alerts for offers."
         }
-        return "In Settings › Notifications › Messages › Customise Notifications, turn on Transactions. Turn on Promotions too if you want alerts for offers."
+        return "In Settings › Notifications › Messages › Customize Notifications, turn on Transactions. Turn on Promotions too if you want alerts for offers."
     }
 
     /// Opens the Messages app. `messages://` isn't documented, so fall back to `sms:` (which
