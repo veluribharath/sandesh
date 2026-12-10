@@ -4,6 +4,7 @@ import android.content.ContentValues
 import android.content.Context
 import android.net.Uri
 import android.provider.Telephony
+import app.sandesh.core.RichCardText
 import app.sandesh.core.mms.Charsets
 import app.sandesh.core.mms.MmsPart
 
@@ -65,6 +66,11 @@ class MmsStore(private val context: Context) {
                         resolver.openInputStream(part)?.use { it.readBytes().toString(Charsets.UTF_8) }
                     }.getOrNull())?.let { texts += it }
                     type == "application/smil" -> Unit
+                    // RCS business chats can keep a rich card's words in JSON: show them as text.
+                    "json" in type -> runCatching {
+                        (c.getString(2) ?: resolver.openInputStream(part)?.use { it.readBytes().toString(Charsets.UTF_8) })
+                            ?.let(RichCardText::extract)?.takeIf { it.isNotBlank() }?.let { texts += it }
+                    }
                     else -> attachments += Attachment(part, type)
                 }
             }

@@ -20,6 +20,7 @@ object Contacts {
         val name = when (val s = SenderParser.parse(address)) {
             is Sender.Business -> SenderNames.friendly(s.entity)
             is Sender.Person -> lookup(context, address) ?: address
+            is Sender.Agent -> s.name
             is Sender.Unknown -> address
         }
         cache[address] = name

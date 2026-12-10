@@ -4,6 +4,7 @@ import android.content.ContentValues
 import android.content.Context
 import android.net.Uri
 import android.provider.Telephony
+import app.sandesh.core.AttachmentLabel
 import app.sandesh.core.Category
 import app.sandesh.core.OtpExtractor
 import app.sandesh.core.FinanceParser
@@ -131,7 +132,7 @@ class MessageStore(private val context: Context) {
             val people = recipients[m.threadId]?.filter { it.isNotBlank() }?.takeIf { it.isNotEmpty() }
             val address = people?.joinToString(", ") ?: m.address
             val category = overrides.classify(address, m.body)
-            val snippet = m.body.ifBlank { if (m.attachments.isNotEmpty()) "📷 Photo" else "" }
+            val snippet = m.body.ifBlank { AttachmentLabel.of(m.attachments.map { it.contentType }) }
             Conversation(
                 threadId = m.threadId,
                 address = address,
