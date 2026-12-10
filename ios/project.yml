@@ -1,0 +1,60 @@
+# Xcode project for Sandesh on iPhone. Generate Sandesh.xcodeproj with XcodeGen:
+#   brew install xcodegen && cd ios && xcodegen
+# To run on a real iPhone, put your Apple developer Team ID in DEVELOPMENT_TEAM below
+# (Xcode > Settings > Accounts), or pick the team in Xcode's Signing & Capabilities tab.
+name: Sandesh
+options:
+  bundleIdPrefix: app.sandesh
+  deploymentTarget:
+    iOS: "16.0"
+  createIntermediateGroups: true
+settings:
+  base:
+    DEVELOPMENT_TEAM: ""
+    CODE_SIGN_STYLE: Automatic
+    SWIFT_VERSION: "5.0"
+    MARKETING_VERSION: "0.1.0"
+    CURRENT_PROJECT_VERSION: "1"
+    TARGETED_DEVICE_FAMILY: "1"
+packages:
+  SandeshKit:
+    path: SandeshKit
+targets:
+  Sandesh:
+    type: application
+    platform: iOS
+    scheme: {}
+    sources:
+      - Sandesh
+    dependencies:
+      - package: SandeshKit
+      - target: SandeshFilter
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: app.sandesh.ios
+        PRODUCT_NAME: Sandesh
+        GENERATE_INFOPLIST_FILE: YES
+        INFOPLIST_KEY_CFBundleDisplayName: Sandesh
+        INFOPLIST_KEY_LSApplicationCategoryType: public.app-category.utilities
+        INFOPLIST_KEY_UILaunchScreen_Generation: YES
+        INFOPLIST_KEY_UISupportedInterfaceOrientations: UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
+        CODE_SIGN_ENTITLEMENTS: Sandesh/Sandesh.entitlements
+  SandeshFilter:
+    type: app-extension
+    platform: iOS
+    sources:
+      - path: SandeshFilter
+        excludes:
+          - Info.plist
+    dependencies:
+      - package: SandeshKit
+      - sdk: IdentityLookup.framework
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: app.sandesh.ios.filter
+        PRODUCT_NAME: SandeshFilter
+        INFOPLIST_FILE: SandeshFilter/Info.plist
+        CODE_SIGN_ENTITLEMENTS: SandeshFilter/SandeshFilter.entitlements
+        APPLICATION_EXTENSION_API_ONLY: YES

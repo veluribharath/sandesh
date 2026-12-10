@@ -19,6 +19,7 @@ A private SMS app for Android that replaces Google Messages. Sandesh sorts your 
 | --- | --- |
 | `core/` | Plain Kotlin: sender parsing, OTP extraction, classification, bank/UPI transaction parsing, and the MMS binary format (`core/mms`). Unit-tested, no Android needed. |
 | `app/` | The Android app: `sms/` send and receive, `data/` SMS database and contacts, `notify/` notifications, `ui/` Compose screens. |
+| `ios/` | Sandesh for iPhone: a Swift message filter that sorts unknown senders' texts in Apple Messages with the same rules. See [ios/README.md](ios/README.md). |
 
 ## Build
 

@@ -1,0 +1,106 @@
+name: iOS
+
+on:
+  push:
+    branches: [main]
+    paths: ["ios/**", ".github/workflows/ios.yml"]
+  pull_request:
+    paths: ["ios/**", ".github/workflows/ios.yml"]
+  workflow_dispatch:
+
+jobs:
+  # Sorting rules on Linux: quick and uses ordinary (1x) Actions minutes.
+  rules:
+    runs-on: ubuntu-latest
+    container: swift:6.0
+    steps:
+      - uses: actions/checkout@v4
+      - name: Unit tests (sorting, OTP and scam rules)
+        working-directory: ios/SandeshKit
+        run: swift test
+
+  # Builds the app and its message filter for the iPhone simulator. macOS minutes count 10x on
+  # private repos, so this only runs when something under ios/ changes.
+  app:
+    runs-on: macos-15
+    needs: rules
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check Sandesh never goes online
+        run: |
+          if grep -rnE "URLSession|NWConnection|NWPathMonitor|CFNetwork|ILMessageFilterExtensionNetworkURL|deferQueryRequestToNetwork|ILNetworkResponse" ios --include=*.swift --include=*.plist; then
+            echo "::error::Network code found under ios/. Sandesh must sort messages on the phone only."; exit 1
+          fi
+
+      - name: Unit tests on macOS
+        working-directory: ios/SandeshKit
+        run: swift test
+
+      - name: Generate the Xcode project
+        working-directory: ios
+        run: |
+          brew install xcodegen
+          xcodegen
+
+      - name: Build for the simulator
+        working-directory: ios
+        shell: bash
+        run: |
+          xcodebuild -project Sandesh.xcodeproj -scheme Sandesh \
+            -destination 'generic/platform=iOS Simulator' \
+            -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO build | tail -n 40
+          test -d build/Build/Products/Debug-iphonesimulator/Sandesh.app/PlugIns/SandeshFilter.appex
+
+      - name: Screenshots in the iPhone simulator
+        working-directory: ios
+        shell: bash
+        run: |
+          UDID=$(xcrun simctl list devices available -j | python3 -c '
+          import json, sys
+          devs = [d for rt, ds in json.load(sys.stdin)["devices"].items() if "iOS" in rt for d in ds if d["name"].startswith("iPhone")]
+          pro = [d for d in devs if "Pro" in d["name"] and "Max" not in d["name"]]
+          print((pro or devs)[-1]["udid"])')
+          xcrun simctl boot "$UDID"
+          xcrun simctl bootstatus "$UDID" -b
+          xcrun simctl status_bar "$UDID" override --time "9:41" --batteryState charged --batteryLevel 100 --cellularBars 4 || true
+          xcrun simctl install "$UDID" build/Build/Products/Debug-iphonesimulator/Sandesh.app
+          mkdir -p screenshots
+          shot() {
+            xcrun simctl launch --terminate-running-process "$UDID" app.sandesh.ios "${@:2}"
+            sleep 6
+            xcrun simctl io "$UDID" screenshot "screenshots/$1.png"
+          }
+          shot 1-setup
+          shot 2-try-bank -startTab try -trySample Bank
+          shot 3-try-scam -startTab try -trySample Scam
+          shot 4-settings -startTab settings
+          xcrun simctl ui "$UDID" appearance dark
+          shot 5-setup-dark
+          ls -la screenshots
+
+      # Artifact downloads are blocked in the cloud sessions that review these, so the
+      # screenshots are also printed (smaller, base64) into the log.
+      - name: Print screenshots into the log
+        working-directory: ios
+        run: |
+          mkdir -p small
+          for f in screenshots/*.png; do
+            sips -Z 1100 "$f" --out "small/$(basename "$f")" >/dev/null
+            echo "SHOT-BEGIN $(basename "$f")"
+            base64 -i "small/$(basename "$f")" | fold -w 2000
+            echo "SHOT-END"
+          done
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: sandesh-ios-screenshots
+          path: ios/screenshots/
+          retention-days: 7
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: sandesh-ios-simulator-app
+          path: ios/build/Build/Products/Debug-iphonesimulator/Sandesh.app
+          retention-days: 7
