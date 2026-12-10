@@ -1,0 +1,60 @@
+name: iOS
+
+on:
+  push:
+    branches: [main]
+    paths: ["ios/**", ".github/workflows/ios.yml"]
+  pull_request:
+    paths: ["ios/**", ".github/workflows/ios.yml"]
+  workflow_dispatch:
+
+jobs:
+  # Sorting rules on Linux: quick and uses ordinary (1x) Actions minutes.
+  rules:
+    runs-on: ubuntu-latest
+    container: swift:6.0
+    steps:
+      - uses: actions/checkout@v4
+      - name: Unit tests (sorting, OTP and scam rules)
+        working-directory: ios/SandeshKit
+        run: swift test
+
+  # Builds the app and its message filter for the iPhone simulator. macOS minutes count 10x on
+  # private repos, so this only runs when something under ios/ changes.
+  app:
+    runs-on: macos-15
+    needs: rules
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check Sandesh never goes online
+        run: |
+          if grep -rnE "URLSession|NWConnection|NWPathMonitor|CFNetwork|ILMessageFilterExtensionNetworkURL|deferQueryRequestToNetwork|ILNetworkResponse" ios --include=*.swift --include=*.plist; then
+            echo "::error::Network code found under ios/. Sandesh must sort messages on the phone only."; exit 1
+          fi
+
+      - name: Unit tests on macOS
+        working-directory: ios/SandeshKit
+        run: swift test
+
+      - name: Generate the Xcode project
+        working-directory: ios
+        run: |
+          brew install xcodegen
+          xcodegen
+
+      - name: Build for the simulator
+        working-directory: ios
+        shell: bash
+        run: |
+          xcodebuild -project Sandesh.xcodeproj -scheme Sandesh \
+            -destination 'generic/platform=iOS Simulator' \
+            -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO build | tail -n 40
+          test -d build/Build/Products/Debug-iphonesimulator/Sandesh.app/PlugIns/SandeshFilter.appex
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: sandesh-ios-simulator-app
+          path: ios/build/Build/Products/Debug-iphonesimulator/Sandesh.app
+          retention-days: 7
