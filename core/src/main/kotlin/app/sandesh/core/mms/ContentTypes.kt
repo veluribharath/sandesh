@@ -23,24 +23,25 @@ object ContentTypes {
         if (b >= 0x80) return Value(media(r.shortInt()))
         if (b > 31) return Value(r.text())
 
-        // General form: length, media type, then parameters.
+        // General form: length, media type, then parameters, strictly bounded by [len].
         val len = r.valueLength()
-        val stop = r.pos + len
-        val media = if (r.peek() >= 0x80) media(r.shortInt()) else r.text()
+        require(len > 0) { "empty Content-Type value" }
+        val sub = r.slice(len)
+        val media = if (sub.peek() >= 0x80) media(sub.shortInt()) else sub.text()
         var charset: Int? = null
         var name: String? = null
-        while (r.pos < stop) {
-            val key = r.peek()
-            if (key < 0x80) { r.text(); if (r.pos < stop) r.skipValue(); continue }
-            r.pos++
+        while (sub.hasMore) {
+            val key = sub.peek()
+            if (key < 0x80) { sub.text(); if (sub.hasMore) sub.skipValue(); continue }
+            sub.pos++
+            if (!sub.hasMore) break
             when (key and 0x7F) {
-                0x01 -> charset = if (r.peek() == 0x80) { r.pos++; null } else r.integer().toInt() // Charset (0x80 = any)
-                0x05, 0x17 -> name = r.text()      // Name
-                0x06, 0x18 -> name = name ?: r.text() // Filename
-                else -> r.skipValue()
+                0x01 -> charset = if (sub.peek() == 0x80) { sub.pos++; null } else sub.integer().toInt() // Charset (0x80 = any)
+                0x05, 0x17 -> name = sub.text()      // Name
+                0x06, 0x18 -> name = name ?: sub.text() // Filename
+                else -> sub.skipValue()
             }
         }
-        r.pos = stop
         return Value(media.lowercase(), charset, name)
     }
 

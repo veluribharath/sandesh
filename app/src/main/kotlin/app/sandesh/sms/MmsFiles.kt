@@ -12,13 +12,27 @@ import java.io.File
 object MmsFiles {
     private const val AUTHORITY_SUFFIX = ".mmsfiles"
 
-    fun newFile(context: Context, name: String): File =
-        File(context.cacheDir, "mms").apply { mkdirs() }.resolve(name)
+    private fun dir(context: Context): File = File(context.cacheDir, "mms").apply { mkdirs() }
+
+    fun newFile(context: Context, name: String): File = File(dir(context), name)
+
+    /**
+     * Resolves [nameOrPath] strictly inside `cacheDir/mms`, rejecting any path traversal
+     * (defense-in-depth for filenames carried across mutable MMS PendingIntents).
+     */
+    fun safeFile(context: Context, nameOrPath: String?): File? {
+        if (nameOrPath.isNullOrBlank()) return null
+        val name = File(nameOrPath).name
+        if (name.isEmpty() || name == "." || name == ".." || '/' in name || '\\' in name) return null
+        val root = dir(context).canonicalFile
+        val candidate = File(root, name).canonicalFile
+        return candidate.takeIf { it.parentFile == root }
+    }
 
     /** Deletes leftover files older than a day: a receiver that never fired leaves its file behind. */
     fun pruneOld(context: Context) {
         val cutoff = System.currentTimeMillis() - 24 * 60 * 60 * 1000L
-        File(context.cacheDir, "mms").listFiles()?.forEach { if (it.lastModified() < cutoff) it.delete() }
+        dir(context).listFiles()?.forEach { if (it.lastModified() < cutoff) it.delete() }
     }
 
     fun uriFor(context: Context, file: File): Uri =

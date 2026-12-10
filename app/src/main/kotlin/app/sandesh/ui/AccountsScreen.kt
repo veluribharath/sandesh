@@ -251,7 +251,12 @@ fun AccountDetail(
                     Column(Modifier.padding(20.dp)) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Text(f.label, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onPrimaryContainer, modifier = Modifier.weight(1f))
-                            if (f.amount != null) androidx.compose.material3.TextButton(onClick = onToggleReveal) {
+                            if (f.amount != null) androidx.compose.material3.TextButton(
+                                onClick = onToggleReveal,
+                                colors = androidx.compose.material3.ButtonDefaults.textButtonColors(
+                                    contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                                ),
+                            ) {
                                 Text(if (reveal) "Hide" else "Show")
                             }
                         }
@@ -263,6 +268,7 @@ fun AccountDetail(
                             },
                             style = MaterialTheme.typography.displaySmall,
                             color = MaterialTheme.colorScheme.onPrimaryContainer,
+                            modifier = if (f.amount != null && !reveal) Modifier.semantics { contentDescription = "Balance hidden" } else Modifier,
                         )
                         val note = when {
                             account.kind == AccountKind.CARD && account.totalDue != null && account.dueDate != null -> "Pay by ${account.dueDate}"
@@ -275,6 +281,7 @@ fun AccountDetail(
                                 "Available limit " + if (reveal) account.availableLimit.inr() else HIDDEN,
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                modifier = if (!reveal) Modifier.semantics { contentDescription = "Available limit hidden" } else Modifier,
                             )
                         }
                     }
@@ -334,9 +341,9 @@ private val balanceFigure = Regex(
 )
 private val balanceWord = Regex("""\b(?:bal(?:ance)?|limit|outstanding|due)\b""", RegexOption.IGNORE_CASE)
 private val rupees = Regex("""((?:rs\.?|inr|₹)\s*)\d[\d,]*(?:\.\d{1,2})?""", RegexOption.IGNORE_CASE)
-// After a balance word, figures written like money even without "Rs": "is 21,070.55", "is 4500.00".
+// After a balance word, figures written like money even without "Rs": "is 21,070.55", "is 4500.00", "is 4500".
 // Dates (01-12-26) and account endings (XX1234) don't look like this, so they stay.
-private val bareAmount = Regex("""()(?<![\w/.-])(?:\d{1,3}(?:,\d{2,3})+(?:\.\d{1,2})?|\d+\.\d{2})(?![\d/-])""")
+private val bareAmount = Regex("""(?<![\w/.-])(?:\d{1,3}(?:,\d{2,3})+(?:\.\d{1,2})?|\d+\.\d{1,2}|(?<=(?:is|of|:|-)\s)\d{3,})(?![\d/-])""", RegexOption.IGNORE_CASE)
 
 /** Masks every rupee figure from the first balance word on, so "Bal in A/c XX1234 is INR 21,070" hides too. */
 internal fun maskBalances(body: String): String {

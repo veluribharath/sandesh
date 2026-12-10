@@ -1,20 +1,26 @@
 package app.sandesh.ui
 
+import android.app.Activity
 import android.content.Intent
+import android.net.Uri
 import android.provider.ContactsContract
-import androidx.compose.runtime.rememberCoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
@@ -23,18 +29,16 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.width
-import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.MaterialTheme
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /** Pick a recipient (type a number or choose a contact) and write the first message. */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -42,20 +46,22 @@ import androidx.compose.material3.MaterialTheme
 fun NewMessageScreen(
     initialText: String,
     onBack: () -> Unit,
-    onSend: (address: String, text: String, subId: Int?, image: android.net.Uri?) -> Unit,
+    onSend: (address: String, text: String, subId: Int?, image: Uri?) -> Unit,
+    initialImage: Uri? = null,
 ) {
     val context = LocalContext.current
     val sims = remember { activeSims(context) }
     var sim by remember { mutableStateOf(sims.firstOrNull { it.subId == app.sandesh.settings.Prefs.get(context).defaultSim } ?: sims.firstOrNull()) }
     var to by rememberSaveable { mutableStateOf("") }
-    var text by rememberSaveable { mutableStateOf(initialText) }
-    var image by remember { mutableStateOf<android.net.Uri?>(null) }
+    var text by rememberSaveable(initialText) { mutableStateOf(initialText) }
+    var image by remember(initialImage) { mutableStateOf(initialImage) }
+    var sending by remember { mutableStateOf(false) }
 
     // Opens the phone's picker on phone numbers, so the user chooses the exact number (for a
     // contact with several) and Android lets us read just that one, even without Contacts access.
     val scope = rememberCoroutineScope()
     val pickNumber = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
-        if (result.resultCode != android.app.Activity.RESULT_OK) return@rememberLauncherForActivityResult
+        if (result.resultCode != Activity.RESULT_OK) return@rememberLauncherForActivityResult
         val uri = result.data?.data ?: return@rememberLauncherForActivityResult
         scope.launch {
             val number = withContext(Dispatchers.IO) {
@@ -88,11 +94,24 @@ fun NewMessageScreen(
                 onSimChange = { sim = it },
                 image = image,
                 onImageChange = { image = it },
-                onSend = { if (to.isNotBlank()) onSend(to.trim(), text.trim(), sim?.subId, image) },
+                sendEnabled = to.isNotBlank() && !sending,
+                onSend = {
+                    if (to.isNotBlank() && !sending) {
+                        sending = true
+                        onSend(to.trim(), text.trim(), sim?.subId, image)
+                        sending = false
+                    }
+                },
             )
         },
     ) { padding ->
-        Column(Modifier.fillMaxSize().padding(padding).padding(16.dp)) {
+        Column(
+            Modifier
+                .fillMaxSize()
+                .padding(padding)
+                .verticalScroll(rememberScrollState())
+                .padding(16.dp),
+        ) {
             OutlinedTextField(
                 value = to,
                 onValueChange = { to = it },

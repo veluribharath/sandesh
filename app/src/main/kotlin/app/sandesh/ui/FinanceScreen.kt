@@ -41,6 +41,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
@@ -81,21 +82,31 @@ fun FinanceScreen(
     onOpenThread: (threadId: Long, address: String) -> Unit,
     askBeforeShowing: Boolean = true,
     bottomBar: @Composable () -> Unit = {},
+    indexRevision: Int = 0,
+    initialView: FinanceView = FinanceView.SPENDING,
+    initialAccount: String? = null,
+    onViewChange: (FinanceView) -> Unit = {},
+    onAccountChange: (String?) -> Unit = {},
 ) {
     val context = LocalContext.current
     var monthOffset by rememberSaveable { mutableIntStateOf(0) } // 0 = this month, -1 = last month...
 
     val (start, end) = remember(monthOffset) { FinanceCache.monthRange(monthOffset) }
-    // Kept in memory until the messages change, so coming back to Finance is instant.
-    val items by produceState(FinanceCache.peekTransactions(start.timeInMillis, end.timeInMillis), monthOffset) {
-        value = FinanceCache.peekTransactions(start.timeInMillis, end.timeInMillis) // null shows "loading"
-        if (value == null) value = withContext(Dispatchers.IO) {
+    // Kept in memory until the messages change, so coming back to Finance is instant. A new
+    // [indexRevision] (a bank SMS just arrived) reads again, from memory if nothing changed.
+    val shownMonth = remember { intArrayOf(monthOffset) }
+    val items by produceState(FinanceCache.peekTransactions(start.timeInMillis, end.timeInMillis), monthOffset, indexRevision) {
+        val month = monthOffset
+        // Another month starts from "loading"; a new SMS keeps this month on screen while it re-reads.
+        value = FinanceCache.peekTransactions(start.timeInMillis, end.timeInMillis) ?: value?.takeIf { shownMonth[0] == month }
+        value = withContext(Dispatchers.IO) {
             runCatching { FinanceCache.transactions(context, start.timeInMillis, end.timeInMillis) }.getOrDefault(emptyList())
         }
+        shownMonth[0] = month
     }
     val gate = rememberBalanceGate()
-    val accounts by produceState(FinanceCache.peekAccounts()) {
-        if (value == null) value = withContext(Dispatchers.IO) {
+    val accounts by produceState(FinanceCache.peekAccounts(), indexRevision) {
+        value = withContext(Dispatchers.IO) {
             runCatching { FinanceCache.accounts(context) }.getOrDefault(emptyList())
         }
     }
@@ -107,7 +118,7 @@ fun FinanceScreen(
         onPrevious = { monthOffset-- },
         onNext = { monthOffset++ },
         onOpenThread = onOpenThread,
-        showBalances = BalanceLock.unlocked,
+        showBalances = !askBeforeShowing || BalanceLock.unlocked,
         onShowBalances = { show ->
             when {
                 !show -> BalanceLock.lock()
@@ -118,12 +129,16 @@ fun FinanceScreen(
         bottomBar = bottomBar,
         accounts = accounts,
         accountMessages = { account ->
-            produceState<List<AccountMessage>?>(null, account.key) {
+            produceState<List<AccountMessage>?>(null, account.key, indexRevision) {
                 value = withContext(Dispatchers.IO) {
                     runCatching { FinanceCache.accountMessages(context, account) }.getOrDefault(emptyList())
                 }
             }.value
         },
+        initialView = initialView,
+        initialAccount = initialAccount,
+        onViewChange = onViewChange,
+        onAccountChange = onAccountChange,
     )
 }
 
@@ -136,8 +151,6 @@ private fun SpendCategory.color(): Color {
     val dark = MaterialTheme.colorScheme.surface.luminance() < 0.5f
     return Color((if (dark) darkSeries else lightSeries)[ordinal])
 }
-
-private fun Color.luminance(): Float = 0.2126f * red + 0.7152f * green + 0.0722f * blue
 
 @DrawableRes
 private fun SpendCategory.icon(): Int = when (this) {
@@ -169,6 +182,8 @@ fun FinanceContent(
     accountMessages: @Composable (AccountSummary) -> List<AccountMessage>? = { emptyList() },
     initialView: FinanceView = FinanceView.SPENDING,
     initialAccount: String? = null,
+    onViewChange: (FinanceView) -> Unit = {},
+    onAccountChange: (String?) -> Unit = {},
 ) {
     var view by rememberSaveable { mutableStateOf(initialView) }
     var openKey by rememberSaveable { mutableStateOf(initialAccount) }
@@ -177,8 +192,8 @@ fun FinanceContent(
 
     val open = accounts?.firstOrNull { it.key == openKey }
     if (open != null) {
-        androidx.activity.compose.BackHandler { openKey = null }
-        AccountDetail(open, accountMessages(open), reveal, { onShowBalances(!reveal) }, { openKey = null }, onOpenThread)
+        androidx.activity.compose.BackHandler { openKey = null; onAccountChange(null) }
+        AccountDetail(open, accountMessages(open), reveal, { onShowBalances(!reveal) }, { openKey = null; onAccountChange(null) }, onOpenThread)
         return
     }
 
@@ -191,7 +206,7 @@ fun FinanceContent(
                 FinanceView.entries.forEachIndexed { i, v ->
                     SegmentedButton(
                         selected = view == v,
-                        onClick = { view = v },
+                        onClick = { view = v; onViewChange(v) },
                         shape = SegmentedButtonDefaults.itemShape(i, FinanceView.entries.size),
                         modifier = Modifier.heightIn(min = 48.dp),
                         icon = {},
@@ -201,7 +216,7 @@ fun FinanceContent(
             }
             when (view) {
                 FinanceView.SPENDING -> Spending(month, canGoNext, items, onPrevious, onNext, onOpenThread)
-                FinanceView.ACCOUNTS -> AccountsList(accounts, reveal, onShowBalances) { openKey = it.key }
+                FinanceView.ACCOUNTS -> AccountsList(accounts, reveal, onShowBalances) { openKey = it.key; onAccountChange(it.key) }
             }
         }
     }

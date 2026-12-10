@@ -66,6 +66,7 @@ object BillReminders {
      * Posts today's reminders that haven't been posted yet. Before the morning check time it does
      * nothing, so opening the app at night doesn't wake anyone with a bill.
      */
+    @Synchronized
     fun check(context: Context, now: LocalDateTime = LocalDateTime.now()) {
         val days = days(context)
         if (days <= 0 || now.toLocalTime().isBefore(LocalTime.of(8, 0))) {
@@ -74,8 +75,11 @@ object BillReminders {
         }
         val today = now.toLocalDate()
         val since = today.minusDays(LOOK_BACK_DAYS).atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli()
-        val bills = runCatching { MessageStore(context).bills(since) }
-            .getOrElse { android.util.Log.w(TAG, "couldn't read bills", it); return }
+        val bills = runCatching {
+            val store = MessageStore(context)
+            app.sandesh.data.SandeshIndex.get(context).sync(store)
+            store.bills(since)
+        }.getOrElse { android.util.Log.w(TAG, "couldn't read bills", it); return }
         android.util.Log.d(TAG, "check: ${bills.size} bill(s), today=$today, days=$days")
         val sent = context.getSharedPreferences("bill_reminders", Context.MODE_PRIVATE)
         val done = sent.getStringSet("sent", emptySet()).orEmpty().toMutableSet()
@@ -87,7 +91,7 @@ object BillReminders {
             if (key in done) return@forEach
             if (notify(context, bill, kind, today)) done += key
         }
-        sent.edit().putStringSet("sent", done).apply()
+        sent.edit().putStringSet("sent", done).commit()
     }
 
     /** 0 when reminders are off, or the feature isn't switched on yet. */
@@ -139,7 +143,7 @@ object BillReminders {
                     .build()
             )
             .build()
-        NotificationManagerCompat.from(context).notify(id, n)
+        NotificationManagerCompat.from(context).notify("bill", id, n)
         return true
     }
 
@@ -160,6 +164,8 @@ class BillReminderReceiver : BroadcastReceiver() {
                     BillReminders.check(context)
                 }
                 BillReminders.schedule(context)
+            } catch (t: Throwable) {
+                android.util.Log.w("SandeshBills", "bill reminder receiver failed", t)
             } finally {
                 pending.finish()
             }
