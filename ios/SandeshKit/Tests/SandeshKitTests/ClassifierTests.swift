@@ -100,7 +100,7 @@ final class OtpExtractorTests: XCTestCase {
 }
 
 final class ClassifierTests: XCTestCase {
-    private func cat(_ from: String, _ body: String) -> Category { Classifier.classify(from, body) }
+    private func cat(_ from: String, _ body: String) -> SmsCategory { Classifier.classify(from, body) }
 
     func testOtpBeatsEverything() {
         XCTAssertEqual(cat("JD-ICICIT-T", "Dear customer, 551234 is the OTP for your transaction."), .otp)

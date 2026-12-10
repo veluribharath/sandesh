@@ -110,7 +110,7 @@ public enum SenderRule: String, Codable, CaseIterable, Identifiable {
 /// The answer for one message, with the reason in plain words for the app's tester.
 public struct FilterDecision: Equatable {
     public let folder: MessageFolder
-    public let category: Category?
+    public let category: SmsCategory?
     public let reason: String
 }
 

@@ -1,7 +1,7 @@
 import Foundation
 
 /// The four kinds of message Sandesh sorts into, as in the Android app's inbox tabs.
-public enum Category: String, CaseIterable, Codable, Identifiable {
+public enum SmsCategory: String, CaseIterable, Codable, Identifiable {
     case personal, transactions, otp, promotions
 
     public var id: String { rawValue }
@@ -22,10 +22,10 @@ public enum Category: String, CaseIterable, Codable, Identifiable {
 /// `keepOtps`: new messages that look like codes still count as OTPs, so putting a bank into
 /// Transactions doesn't hide its codes.
 public struct CategoryOverride: Equatable, Codable {
-    public var category: Category
+    public var category: SmsCategory
     public var keepOtps: Bool
 
-    public init(_ category: Category, keepOtps: Bool = true) {
+    public init(_ category: SmsCategory, keepOtps: Bool = true) {
         self.category = category
         self.keepOtps = keepOtps
     }
@@ -61,13 +61,13 @@ public enum Classifier {
     )
 
     /// Like `classify(_:_:)`, but the user's choice for this sender wins over the rules.
-    public static func classify(_ address: String, _ body: String, override choice: CategoryOverride?) -> Category {
+    public static func classify(_ address: String, _ body: String, override choice: CategoryOverride?) -> SmsCategory {
         guard let choice else { return classify(address, body) }
         if choice.keepOtps && looksLikeOtp(SenderParser.parse(address), body) { return .otp }
         return choice.category
     }
 
-    public static func classify(_ address: String, _ body: String) -> Category {
+    public static func classify(_ address: String, _ body: String) -> SmsCategory {
         let sender = SenderParser.parse(address)
         if looksLikeOtp(sender, body) { return .otp }
 
@@ -98,7 +98,7 @@ public enum Classifier {
         sender.isPerson ? OtpExtractor.looksLikeOtpFromPerson(body) : OtpExtractor.looksLikeOtp(body)
     }
 
-    private static func byContent(_ body: String, default fallback: Category) -> Category {
+    private static func byContent(_ body: String, default fallback: SmsCategory) -> SmsCategory {
         let isMoney = money.occurs(in: body)
         let isPromo = promo.occurs(in: body)
         if moneyHasMoved(body) && !hardPromo.occurs(in: body) { return .transactions }
