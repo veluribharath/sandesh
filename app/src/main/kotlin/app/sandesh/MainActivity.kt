@@ -193,7 +193,7 @@ class MainActivity : FragmentActivity() {
                         onMarkRead = viewModel::markRead,
                         onMoveToCategory = viewModel::moveToCategory,
                         onUndoMove = viewModel::undoMove,
-                        onMoveToSpam = { chats -> viewModel.reportSpam(chats.map { it.address }) },
+                        onMoveToSpam = { chats -> viewModel.reportSpam(chats.map { it.address }, chats.map { it.threadId }) },
                         onUndoSpam = viewModel::undoSpam,
                         notice = inboxNotice,
                         onNoticeShown = { inboxNotice = null },
@@ -280,7 +280,7 @@ class MainActivity : FragmentActivity() {
                             focusKey = s.focusKey,
                             deleteToBin = toBin,
                             onReportSpam = {
-                                viewModel.reportSpam(listOf(s.address)); viewModel.close(); screen = Screen.Inbox
+                                viewModel.reportSpam(listOf(s.address), listOf(s.threadId)); viewModel.close(); screen = Screen.Inbox
                                 inboxNotice = app.sandesh.ui.InboxNotice("Chat moved to Spam", viewModel::undoSpam)
                             },
                             isSpam = conversations?.let { list -> list.firstOrNull { it.threadId == s.threadId }?.isSpam == true },

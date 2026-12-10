@@ -341,7 +341,12 @@ class InboxViewModel(app: Application) : AndroidViewModel(app) {
     fun markNotSpam(addresses: Collection<String>) = changeSpam { it.markNotSpam(addresses) }
 
     /** Hides these senders' chats in the Spam folder, silently, from now on. */
-    fun reportSpam(addresses: Collection<String>) = changeSpam { it.report(addresses) }
+    fun reportSpam(addresses: Collection<String>, threadIds: Collection<Long> = emptyList()) {
+        // Spam is silent: take down what these chats already put in the notification shade.
+        val nm = androidx.core.app.NotificationManagerCompat.from(getApplication())
+        threadIds.forEach { nm.cancel(app.sandesh.notify.Notifications.idFor(it)) }
+        changeSpam { it.report(addresses) }
+    }
 
     private fun changeSpam(change: (app.sandesh.data.SpamFilter) -> Map<String, app.sandesh.data.SpamFilter.Mark>) {
         viewModelScope.launch(Dispatchers.IO) {
