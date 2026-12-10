@@ -15,6 +15,14 @@ class WspReader(private val data: ByteArray, var pos: Int = 0, private val end: 
     fun peek(): Int { require(pos < end) { "PDU truncated" }; return data[pos].toInt() and 0xFF }
     fun u8(): Int { require(pos < end) { "PDU truncated" }; return data[pos++].toInt() and 0xFF }
 
+    /** Returns a bounded sub-reader over the next [n] bytes and advances this reader past them. */
+    fun slice(n: Int): WspReader {
+        require(n >= 0 && n <= end - pos) { "PDU truncated" }
+        val start = pos
+        pos += n
+        return WspReader(data, start, start + n)
+    }
+
     /** Moves past [n] bytes, failing if that runs off the end. */
     fun skip(n: Int) {
         require(n >= 0 && n <= end - pos) { "PDU truncated" }
@@ -91,11 +99,10 @@ class WspReader(private val data: ByteArray, var pos: Int = 0, private val end: 
         val b = peek()
         if (b > 31) return text()
         val len = valueLength()
-        val stop = pos + len
-        val charset = integer().toInt()
-        val s = WspReader(data, pos, stop).text(charset)
-        pos = stop
-        return s
+        if (len == 0) return ""
+        val sub = slice(len)
+        val charset = sub.integer().toInt()
+        return if (sub.hasMore) sub.text(charset) else ""
     }
 
     /** Skip any header value, whatever its type (the WSP encoding makes this possible). */

@@ -122,12 +122,15 @@ private val SandeshShapes = Shapes(
 )
 
 @Composable
+fun isSandeshDark(prefs: Prefs = Prefs.get(LocalContext.current)): Boolean = when (prefs.themeMode) {
+    ThemeMode.SYSTEM -> isSystemInDarkTheme()
+    ThemeMode.LIGHT -> false
+    ThemeMode.DARK -> true
+}
+
+@Composable
 fun SandeshTheme(prefs: Prefs = Prefs.get(LocalContext.current), content: @Composable () -> Unit) {
-    val dark = when (prefs.themeMode) {
-        ThemeMode.SYSTEM -> isSystemInDarkTheme()
-        ThemeMode.LIGHT -> false
-        ThemeMode.DARK -> true
-    }
+    val dark = isSandeshDark(prefs)
     val colors: ColorScheme = when {
         prefs.dynamicColor && Build.VERSION.SDK_INT >= 31 -> {
             val ctx = LocalContext.current

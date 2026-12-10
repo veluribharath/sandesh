@@ -17,7 +17,7 @@ object SmsSender {
     fun send(context: Context, address: String, text: String, subId: Int? = null) {
         if (text.isBlank() || address.isBlank()) return
         val store = MessageStore(context)
-        val sub = subId ?: SubscriptionManager.getDefaultSmsSubscriptionId().takeIf { it >= 0 }
+        val sub = subId?.takeIf { it >= 0 } ?: SubscriptionManager.getDefaultSmsSubscriptionId().takeIf { it >= 0 }
         val uri = store.insertOutgoing(address, text, sub) ?: return
 
         val manager = Radio.smsManager(context, sub)

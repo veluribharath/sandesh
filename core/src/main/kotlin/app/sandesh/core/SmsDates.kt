@@ -14,8 +14,8 @@ object SmsDates {
     private val dmy = Regex(
         """(?<![\d])(\d{1,2})(?:st|nd|rd|th)?[-/ .]?\s*(\d{1,2}|[A-Za-z]{3,9})\.?(?:[-/ ,.']*\s*(\d{4}|\d{2}))?(?![\d])""",
     )
-    // "Dec 08", "December 8, 2026" (Flipkart and some airlines put the month first).
-    private val mdy = Regex("""(?<![A-Za-z])([A-Za-z]{3,9})\.?\s+(\d{1,2})(?:st|nd|rd|th)?(?:,?\s+(\d{4}))?(?![\d])""")
+    // "Dec 08", "Dec 08 26", "December 8, 2026" (Flipkart and some airlines put the month first).
+    private val mdy = Regex("""(?<![A-Za-z])([A-Za-z]{3,9})\.?\s+(\d{1,2})(?:st|nd|rd|th)?(?:,?\s+(\d{4}|\d{2}))?(?![\d])""")
     private val ymd = Regex("""(?<![\d])(\d{4})-(\d{2})-(\d{2})(?![\d])""")
 
     /** The first date found in [text], or null. */
@@ -37,12 +37,7 @@ object SmsDates {
                 val y = yearText.toInt().let { if (it < 100) 2000 + it else it }
                 runCatching { LocalDate.of(y, month, day) }.getOrNull()
             } else {
-                val thisYear = runCatching { LocalDate.of(near.year, month, day) }.getOrNull()
-                when {
-                    thisYear == null -> null
-                    thisYear.isBefore(near.minusDays(45)) -> runCatching { LocalDate.of(near.year + 1, month, day) }.getOrNull()
-                    else -> thisYear
-                }
+                yearless(month, day, near)
             }
             if (date != null) return date
         }
@@ -50,8 +45,10 @@ object SmsDates {
             val month = months.indexOf(m.groupValues[1].take(3).lowercase()).takeIf { it >= 0 }?.plus(1) ?: continue
             if (!isMonthWord(m.groupValues[1])) continue
             val day = m.groupValues[2].toInt()
-            val date = m.groupValues[3].takeIf { it.isNotEmpty() }?.let { runCatching { LocalDate.of(it.toInt(), month, day) }.getOrNull() }
-                ?: yearless(month, day, near)
+            val date = m.groupValues[3].takeIf { it.isNotEmpty() }?.let {
+                val y = it.toInt().let { n -> if (n < 100) 2000 + n else n }
+                runCatching { LocalDate.of(y, month, day) }.getOrNull()
+            } ?: yearless(month, day, near)
             if (date != null) return date
         }
         return null
@@ -65,7 +62,12 @@ object SmsDates {
     }
 
     private fun yearless(month: Int, day: Int, near: LocalDate): LocalDate? {
-        val thisYear = runCatching { LocalDate.of(near.year, month, day) }.getOrNull() ?: return null
+        val thisYear = runCatching { LocalDate.of(near.year, month, day) }.getOrNull()
+        // Handle Feb 29 when near is in a non-leap year (e.g. Dec 2027 looking ahead to 29 Feb 2028).
+        if (thisYear == null) {
+            return runCatching { LocalDate.of(near.year + 1, month, day) }.getOrNull()
+                ?.takeIf { !it.isBefore(near.minusDays(45)) }
+        }
         return if (thisYear.isBefore(near.minusDays(45))) runCatching { LocalDate.of(near.year + 1, month, day) }.getOrNull() else thisYear
     }
 
@@ -74,7 +76,7 @@ object SmsDates {
         val w = word.trim().lowercase()
         if (w == "today" || w == "tonight") return near
         if (w == "tomorrow") return near.plusDays(1)
-        val dow = DayOfWeek.entries.firstOrNull { w.length >= 3 && it.name.lowercase().startsWith(w.take(3)) } ?: return null
+        val dow = DayOfWeek.entries.firstOrNull { w.length >= 3 && it.name.lowercase().startsWith(w) } ?: return null
         var d = near
         while (d.dayOfWeek != dow) d = d.plusDays(1)
         return d

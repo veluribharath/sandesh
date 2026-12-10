@@ -45,9 +45,10 @@ enum class MessageType { PROMOTIONAL, SERVICE, TRANSACTIONAL, GOVERNMENT }
 
 object SenderParser {
     private val dltHeader = Regex("""^[A-Z]{2}-([A-Z0-9]{3,9})(?:-([PSTG]))?$""")
-    private val bareEntity = Regex("""^[A-Z][A-Z0-9]{5}$""")
+    // Some phones strip the operator prefix and show only "HDFCBK", "GPAY", "UIDAI", "SBIN", etc.
+    private val bareEntity = Regex("""^[A-Z][A-Z0-9]{3,8}$""")
     // Also "+1 (555) 123-4567", "98765.43210" and non-breaking spaces. Same rule as the iPhone app.
-    private val phone = Regex("""^\+?\(?[0-9][0-9 \-().\u00A0]{7,20}$""")
+    private val phone = Regex("""^\+?\(?[0-9][0-9 \-(). ]{7,20}$""")
 
     fun parse(address: String): Sender {
         val raw = address.trim()

@@ -53,6 +53,10 @@ object TripParser {
     private val trainClass = Regex("""[,\s](1A|2A|3A|3E|SL|CC|EC|2S|FC)(?=[,\s])""")
     private val berth = Regex("""\b((?:[A-Z]{1,2}\d{1,2})\s*,?\s*\d{1,3}|(?:WL|RLWL|PQWL|GNWL|RAC|RQWL)\s*\d+)\b""")
     private val chart = Regex("""chart\s+prepared""", opt)
+    private val multiSpace = Regex("""\s+""")
+    private val wlPrefix = Regex("""^(WL|RLWL|PQWL|GNWL|RAC|RQWL)\s*""")
+    private val cnfWord = Regex("""\bCNF\b""")
+    private val willBeDelivered = Regex("""will be delivered""", opt)
 
     // Flights: "IndiGo PNR: X7YB2K. 6E 2134 DEL-BOM, 18 Dec 2026, 06:15"
     private val airlines = mapOf(
@@ -102,7 +106,7 @@ object TripParser {
         val date = doj.find(body)?.groupValues?.get(1)?.let { SmsDates.parse(it, near) }
         if (number == null && date == null && !cancelledWords.containsMatchIn(body)) return null
         val stations = stationPair.find(body)
-        val seats = berth.findAll(body).map { it.value.replace(Regex("""\s+"""), " ").replace(Regex("""^(WL|RLWL|PQWL|GNWL|RAC|RQWL)\s*"""), "$1 ") }
+        val seats = berth.findAll(body).map { it.value.replace(multiSpace, " ").replace(wlPrefix, "$1 ") }
             .distinct().toList()
         val waitlisted = seats.firstOrNull { it.contains("WL") }
         val status = when {
@@ -110,7 +114,7 @@ object TripParser {
             waitlisted != null -> "Waitlist ${waitlisted.filter(Char::isDigit)}"
             seats.any { it.startsWith("RAC") } -> "RAC"
             chart.containsMatchIn(body) -> "Chart prepared"
-            seats.isNotEmpty() || Regex("""\bCNF\b""").containsMatchIn(body) -> "Confirmed"
+            seats.isNotEmpty() || cnfWord.containsMatchIn(body) -> "Confirmed"
             else -> null
         }
         return Trip(
@@ -135,7 +139,7 @@ object TripParser {
         val number = fno?.let { "${it.groupValues[1]} ${it.groupValues[2]}" }
         val timeText = departure.find(body)?.groupValues?.get(1) ?: time.find(body)?.groupValues?.get(1)
         return Trip(
-            kind = TripKind.FLIGHT, key = "flight:" + (pnr ?: number!!) + if (pnr != null && number != null) ":$number" else "",
+            kind = TripKind.FLIGHT, key = "flight:" + (pnr ?: number!!),
             date = SmsDates.parse(body.replace(flightNo, " "), near),
             time = timeText?.replace('.', ':'),
             from = route?.groupValues?.get(1), to = route?.groupValues?.get(2),
@@ -150,11 +154,18 @@ object TripParser {
         val shop = (sender as? Sender.Business)?.entity?.let { e -> shops.entries.firstOrNull { e.startsWith(it.key) || e == it.key }?.value }
             // An RCS chat is the shop itself: "AJIO Luxe" is AJIO.
             ?: (sender as? Sender.Agent)?.name?.let { n -> shops.values.firstOrNull { n.startsWith(it, ignoreCase = true) } }
-            ?: shopWords.find(body)?.value?.let { w -> shops.values.firstOrNull { it.equals(w, ignoreCase = true) } ?: w.replaceFirstChar(Char::uppercase) }
+            ?: shopWords.find(body)?.value?.let { w ->
+                val compact = w.lowercase().replace(" ", "")
+                when (compact) {
+                    "bluedart" -> "Blue Dart"
+                    "speedpost" -> "India Post"
+                    else -> shops.values.firstOrNull { it.equals(w, ignoreCase = true) } ?: w.replaceFirstChar(Char::uppercase)
+                }
+            }
             ?: return null
         val status = when {
             cancelledWords.containsMatchIn(body) -> ParcelStatus.CANCELLED
-            delivered.containsMatchIn(body) && !Regex("""will be delivered""", opt).containsMatchIn(body) -> ParcelStatus.DELIVERED
+            delivered.containsMatchIn(body) && !willBeDelivered.containsMatchIn(body) -> ParcelStatus.DELIVERED
             outForDelivery.containsMatchIn(body) -> ParcelStatus.OUT_FOR_DELIVERY
             shipped.containsMatchIn(body) -> ParcelStatus.SHIPPED
             ordered.containsMatchIn(body) -> ParcelStatus.ORDERED

@@ -33,6 +33,10 @@ object BalanceLock {
     fun unlock(now: Long = android.os.SystemClock.elapsedRealtime()) { unlockedAt = now; unlocked = true }
     fun lock() { unlocked = false }
 
+    /** True only when unlocked AND still within [TIMEOUT_MS]. */
+    fun isUnlocked(now: Long = android.os.SystemClock.elapsedRealtime()): Boolean =
+        unlocked && remaining(now) > 0
+
     /** Time left before the unlock runs out, in milliseconds. */
     fun remaining(now: Long = android.os.SystemClock.elapsedRealtime()): Long =
         if (unlocked) (unlockedAt + TIMEOUT_MS - now).coerceAtLeast(0) else 0
@@ -60,9 +64,8 @@ private fun authenticate(context: Context, onUnlocked: () -> Unit) {
         onUnlocked(); return
     }
     // Stay locked when we can't ask, and say why instead of doing nothing.
-    if (activity == null ||
-        BiometricManager.from(context).canAuthenticate(authenticators) == BiometricManager.BIOMETRIC_ERROR_HW_UNAVAILABLE
-    ) {
+    val status = BiometricManager.from(context).canAuthenticate(authenticators)
+    if (activity == null || status != BiometricManager.BIOMETRIC_SUCCESS) {
         android.widget.Toast.makeText(context, "Can't check your fingerprint or PIN right now. Try again in a moment.", android.widget.Toast.LENGTH_LONG).show()
         return
     }
@@ -71,15 +74,27 @@ private fun authenticate(context: Context, onUnlocked: () -> Unit) {
         ContextCompat.getMainExecutor(context),
         object : BiometricPrompt.AuthenticationCallback() {
             override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult) = onUnlocked()
+            override fun onAuthenticationError(errorCode: Int, errString: CharSequence) {
+                if (errorCode != BiometricPrompt.ERROR_USER_CANCELED &&
+                    errorCode != BiometricPrompt.ERROR_NEGATIVE_BUTTON &&
+                    errorCode != BiometricPrompt.ERROR_CANCELED
+                ) {
+                    android.widget.Toast.makeText(context, errString, android.widget.Toast.LENGTH_SHORT).show()
+                }
+            }
         },
     )
-    prompt.authenticate(
-        BiometricPrompt.PromptInfo.Builder()
-            .setTitle("Show balances")
-            .setSubtitle("Use your fingerprint, face or phone PIN")
-            .setAllowedAuthenticators(authenticators)
-            .build(),
-    )
+    runCatching {
+        prompt.authenticate(
+            BiometricPrompt.PromptInfo.Builder()
+                .setTitle("Show balances")
+                .setSubtitle("Use your fingerprint, face or phone PIN")
+                .setAllowedAuthenticators(authenticators)
+                .build(),
+        )
+    }.onFailure {
+        android.widget.Toast.makeText(context, "Can't check your fingerprint or PIN right now.", android.widget.Toast.LENGTH_LONG).show()
+    }
 }
 
 private tailrec fun Context.findActivity(): FragmentActivity? = when (this) {

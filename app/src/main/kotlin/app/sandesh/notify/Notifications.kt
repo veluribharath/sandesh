@@ -20,20 +20,22 @@ import app.sandesh.otp.CopyOtpReceiver
 import app.sandesh.sms.NotificationActionReceiver
 
 /**
- * New-message notifications. Each tab gets its own Android notification channel,
- * so the user can (for example) silence Deals in system settings while
- * OTPs still pop up loudly.
+ * New-message notifications. Each tab gets its own Android notification channel at HIGH
+ * importance while defaulting Promotions/Deals to silent via `.setSilent(...)`, so switching
+ * any tab to "Alert" in Settings actually pops up with sound.
  */
 object Notifications {
     const val KEY_REPLY = "reply"
+    const val TAG_MESSAGE = "msg"
+    const val TAG_MMS_ERROR = "mms_err"
 
-    // Channel ids never change (Android keeps the user's settings by id); re-creating a channel
-    // with a new name just renames it, so the old Transactions/Promotions names update in place.
     private val channels = mapOf(
         Category.PERSONAL to Triple("personal", "Personal messages", NotificationManager.IMPORTANCE_HIGH),
         Category.OTP to Triple("otp", "One-time passwords", NotificationManager.IMPORTANCE_HIGH),
-        Category.TRANSACTIONS to Triple("transactions", "Bank messages", NotificationManager.IMPORTANCE_DEFAULT),
-        Category.PROMOTIONS to Triple("promotions", "Deals", NotificationManager.IMPORTANCE_LOW),
+        Category.TRANSACTIONS to Triple("transactions", "Bank & UPI alerts", NotificationManager.IMPORTANCE_HIGH),
+        // Use a fresh channel id so existing installs that locked "promotions" at IMPORTANCE_LOW
+        // can actually alert when the user selects "Alert" mode.
+        Category.PROMOTIONS to Triple("deals_alerts", "Deals", NotificationManager.IMPORTANCE_HIGH),
     )
 
     fun idFor(threadId: Long) = threadId.toInt()
@@ -41,17 +43,33 @@ object Notifications {
     fun channelId(c: Category): String = channels.getValue(c).first
 
     fun createChannels(context: Context) {
-        val nm = context.getSystemService(NotificationManager::class.java)
+        val nm = context.getSystemService(NotificationManager::class.java) ?: return
         channels.values.forEach { (id, name, importance) ->
             nm.createNotificationChannel(NotificationChannel(id, name, importance))
         }
+    }
+
+    /** Cancels a thread's notification cleanly (both tagged and legacy untagged). */
+    fun cancelThread(context: Context, threadId: Long) {
+        val nm = NotificationManagerCompat.from(context)
+        val id = idFor(threadId)
+        nm.cancel(TAG_MESSAGE, id)
+        nm.cancel(id)
     }
 
     /**
      * [chatAddress] is the whole conversation (every member of a group), which is what
      * "Move to category" saved; it's just the sender for one-to-one chats.
      */
-    fun showIncoming(context: Context, address: String, body: String, threadId: Long, group: Boolean = false, chatAddress: String = address) {
+    fun showIncoming(
+        context: Context,
+        address: String,
+        body: String,
+        threadId: Long,
+        group: Boolean = false,
+        chatAddress: String = address,
+        subId: Int? = null,
+    ) {
         if (Build.VERSION.SDK_INT >= 33 &&
             ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS)
             != PackageManager.PERMISSION_GRANTED
@@ -69,6 +87,7 @@ object Notifications {
         val name = Contacts.displayName(context, address)
         val id = idFor(threadId)
         val otp = if (category == Category.OTP) OtpExtractor.extract(body) else null
+        val showOtpInHeader = otp != null && prefs.otpCopyInNotification
 
         val open = PendingIntent.getActivity(
             context, id,
@@ -80,7 +99,7 @@ object Notifications {
 
         val builder = NotificationCompat.Builder(context, channels.getValue(category).first)
             .setSmallIcon(app.sandesh.R.drawable.ic_stat_sandesh)
-            .setContentTitle(if (otp != null) "OTP $otp · $name" else name)
+            .setContentTitle(if (showOtpInHeader) "OTP $otp · $name" else name)
             .setContentText(body)
             .setStyle(NotificationCompat.BigTextStyle().bigText(body))
             .setCategory(NotificationCompat.CATEGORY_MESSAGE)
@@ -111,15 +130,15 @@ object Notifications {
         if (category == Category.PERSONAL && !group) {
             val reply = RemoteInput.Builder(KEY_REPLY).setLabel("Reply").build()
             builder.addAction(
-                NotificationCompat.Action.Builder(0, "Reply", actionIntent(context, NotificationActionReceiver.ACTION_REPLY, threadId, address, mutable = true))
+                NotificationCompat.Action.Builder(0, "Reply", actionIntent(context, NotificationActionReceiver.ACTION_REPLY, threadId, address, subId, mutable = true))
                     .addRemoteInput(reply)
                     .setAllowGeneratedReplies(true)
                     .build()
             )
         }
-        builder.addAction(0, "Mark as read", actionIntent(context, NotificationActionReceiver.ACTION_MARK_READ, threadId, address, mutable = false))
+        builder.addAction(0, "Mark as read", actionIntent(context, NotificationActionReceiver.ACTION_MARK_READ, threadId, address, subId, mutable = false))
 
-        NotificationManagerCompat.from(context).notify(id, builder.build())
+        NotificationManagerCompat.from(context).notify(TAG_MESSAGE, id, builder.build())
     }
 
     /** An MMS notification arrived but the download failed (often: mobile data is off). */
@@ -136,7 +155,7 @@ object Notifications {
             .setContentText("Turn on mobile data. The sender can also resend it.")
             .setAutoCancel(true)
             .build()
-        NotificationManagerCompat.from(context).notify(("mms" + from).hashCode(), n)
+        NotificationManagerCompat.from(context).notify(TAG_MMS_ERROR, ("mms" + from).hashCode(), n)
     }
 
     private fun copyIntent(context: Context, code: String, notificationId: Int) = PendingIntent.getBroadcast(
@@ -147,7 +166,7 @@ object Notifications {
         PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
     )
 
-    private fun actionIntent(context: Context, action: String, threadId: Long, address: String, mutable: Boolean): PendingIntent {
+    private fun actionIntent(context: Context, action: String, threadId: Long, address: String, subId: Int?, mutable: Boolean): PendingIntent {
         // A reply's typed text is added to the intent by the system, so it must be mutable.
         val mutability = when {
             !mutable -> PendingIntent.FLAG_IMMUTABLE
@@ -159,7 +178,8 @@ object Notifications {
             context, (threadId * 10 + (if (mutable) 1 else 2)).toInt(),
             Intent(action, null, context, NotificationActionReceiver::class.java)
                 .putExtra(NotificationActionReceiver.EXTRA_THREAD_ID, threadId)
-                .putExtra(NotificationActionReceiver.EXTRA_ADDRESS, address),
+                .putExtra(NotificationActionReceiver.EXTRA_ADDRESS, address)
+                .putExtra(NotificationActionReceiver.EXTRA_SUB_ID, subId ?: -1),
             flags,
         )
     }

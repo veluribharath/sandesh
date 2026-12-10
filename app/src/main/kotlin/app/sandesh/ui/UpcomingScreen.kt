@@ -15,24 +15,23 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.LargeTopAppBar
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBarDefaults
-import androidx.compose.material3.rememberTopAppBarState
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -177,7 +176,7 @@ private fun TripCard(t: Trip, today: LocalDate, onClick: () -> Unit) {
         )
         TripKind.PARCEL -> UpcomingCard(
             date = t.date, icon = R.drawable.sym_local_shipping,
-            title = t.item ?: "Parcel from ${t.carrier}",
+            title = t.item ?: t.carrier?.let { "Parcel from $it" } ?: "Parcel",
             lines = listOfNotNull(
                 t.carrier?.takeIf { t.item != null },
                 when (t.parcel) {
@@ -221,7 +220,12 @@ private fun UpcomingCard(
                 }
                 lines.forEach { line ->
                     Spacer(Modifier.height(2.dp))
-                    Text(line, style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
+                    Text(
+                        line,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = colors.onSurfaceVariant,
+                        modifier = if ("••••" in line) Modifier.semantics { contentDescription = "Amount hidden" } else Modifier,
+                    )
                 }
                 if (status != null) {
                     Spacer(Modifier.height(8.dp))
@@ -235,20 +239,23 @@ private fun UpcomingCard(
     }
 }
 
+private val badgeDayFmt = DateTimeFormatter.ofPattern("EEE", Locale.getDefault())
+private val badgeMonthFmt = DateTimeFormatter.ofPattern("MMM", Locale.getDefault())
+
 /** A small calendar page: weekday, day and month, easy to take in at a glance. */
 @Composable
 private fun DateBadge(date: LocalDate?) {
     val colors = MaterialTheme.colorScheme
     Column(
-        Modifier.width(52.dp).clip(MaterialTheme.shapes.medium).background(colors.primaryContainer).padding(vertical = 6.dp),
+        Modifier.widthIn(min = 52.dp).clip(MaterialTheme.shapes.medium).background(colors.primaryContainer).padding(horizontal = 8.dp, vertical = 6.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         if (date == null) {
             Sym(R.drawable.sym_schedule, "Date not known", Modifier.padding(vertical = 10.dp), colors.onPrimaryContainer)
         } else {
-            Text(date.format(DateTimeFormatter.ofPattern("EEE", Locale.ENGLISH)).uppercase(), style = MaterialTheme.typography.labelSmall, color = colors.onPrimaryContainer)
+            Text(date.format(badgeDayFmt).uppercase(), style = MaterialTheme.typography.labelSmall, color = colors.onPrimaryContainer)
             Text("${date.dayOfMonth}", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold, color = colors.onPrimaryContainer)
-            Text(date.format(DateTimeFormatter.ofPattern("MMM", Locale.ENGLISH)).uppercase(), style = MaterialTheme.typography.labelSmall, color = colors.onPrimaryContainer)
+            Text(date.format(badgeMonthFmt).uppercase(), style = MaterialTheme.typography.labelSmall, color = colors.onPrimaryContainer)
         }
     }
 }
@@ -263,7 +270,7 @@ object Places {
         "CBE" to "Coimbatore", "MDU" to "Madurai", "LKO" to "Lucknow", "CNB" to "Kanpur", "BSB" to "Varanasi", "PNBE" to "Patna", "JP" to "Jaipur", "BPL" to "Bhopal", "NGP" to "Nagpur",
         "DEL" to "Delhi", "BOM" to "Mumbai", "BLR" to "Bengaluru", "MAA" to "Chennai", "HYD" to "Hyderabad", "CCU" to "Kolkata", "PNQ" to "Pune", "AMD" to "Ahmedabad",
         "GOI" to "Goa", "GOX" to "Goa (Mopa)", "COK" to "Kochi", "TRV" to "Thiruvananthapuram", "VTZ" to "Visakhapatnam", "VGA" to "Vijayawada", "TIR" to "Tirupati",
-        "JAI" to "Jaipur", "LKO" to "Lucknow", "PAT" to "Patna", "IXC" to "Chandigarh", "SXR" to "Srinagar", "DXB" to "Dubai", "SIN" to "Singapore", "LHR" to "London",
+        "JAI" to "Jaipur", "PAT" to "Patna", "IXC" to "Chandigarh", "SXR" to "Srinagar", "DXB" to "Dubai", "SIN" to "Singapore", "LHR" to "London",
     )
     fun name(code: String): String = names[code] ?: code
 }

@@ -18,14 +18,16 @@ import app.sandesh.settings.Prefs
 class SpamFilter private constructor(private val context: Context, private val sp: SharedPreferences) {
     @Volatile private var notSpam: Set<String> = sp.getStringSet(NOT_SPAM, emptySet()).orEmpty().toSet()
     @Volatile private var reported: Set<String> = sp.getStringSet(REPORTED, emptySet()).orEmpty().toSet()
+    @Volatile var revision: Int = 0
+        private set
 
-    /** [incoming] false (the newest message is the user's own) still honours a report, but skips detection. */
     /** When the Spam folder was last opened; the inbox banner only counts spam newer than this. */
     var seenAt by androidx.compose.runtime.mutableLongStateOf(sp.getLong(SEEN_AT, 0L))
         private set
 
     fun markSeen(now: Long = System.currentTimeMillis()) { seenAt = now; sp.edit().putLong(SEEN_AT, now).apply() }
 
+    /** [incoming] false (the newest message is the user's own) still honours a report, but skips detection. */
     fun verdict(address: String, body: String, incoming: Boolean = true): SpamVerdict? {
         // Spam goes by sender. A group's address would match one member's number, so groups are
         // never spam, whatever was said about their members.
@@ -82,7 +84,10 @@ class SpamFilter private constructor(private val context: Context, private val s
         }
     }
 
-    private fun save() = sp.edit().putStringSet(NOT_SPAM, notSpam).putStringSet(REPORTED, reported).apply()
+    private fun save() {
+        revision++ // the local index re-sorts chats when this changes
+        sp.edit().putStringSet(NOT_SPAM, notSpam).putStringSet(REPORTED, reported).apply()
+    }
 
     companion object {
         const val REPORTED_REASON = "You moved this sender to Spam"

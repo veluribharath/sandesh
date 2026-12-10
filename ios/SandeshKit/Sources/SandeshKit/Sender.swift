@@ -28,7 +28,7 @@ public enum MessageType: Equatable {
 
 public enum SenderParser {
     private static let dltHeader = Pattern(#"^[A-Z]{2}-([A-Z0-9]{3,9})(?:-([PSTG]))?$"#, ignoreCase: false)
-    private static let bareEntity = Pattern(#"^[A-Z][A-Z0-9]{5}$"#, ignoreCase: false)
+    private static let bareEntity = Pattern(#"^[A-Z][A-Z0-9]{3,8}$"#, ignoreCase: false)
     // Also "+1 (555) 123-4567", "98765.43210" and non-breaking spaces, as iPhones show or paste them.
     private static let phone = Pattern(#"^\+?\(?[0-9][0-9 \-().\u00A0]{7,20}$"#, ignoreCase: false)
 

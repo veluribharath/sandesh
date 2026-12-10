@@ -54,8 +54,11 @@ object FinanceParser {
         RegexOption.IGNORE_CASE,
     )
     private val creditCardContext = Regex("""\b(credit\s*card|cc|amex|american\s+express)\b""", RegexOption.IGNORE_CASE)
-    // "at SWIGGY" is a spend; "at 10:30 AM" is only a time.
-    private val spendSigns = Regex("""\b(spent|using|used|purchase|debit\s*card|at(?=\s+[a-z]))\b""", RegexOption.IGNORE_CASE)
+    // "at SWIGGY" is a spend; "at 10:30 AM" or "at HDFC Bank" (in a bill-payment receipt) is not.
+    private val spendSigns = Regex(
+        """\b(spent|using|used|purchase|debit\s*card|at(?=\s+(?!(?:hdfc|icici|sbi|axis|kotak|amex|american|your|the|our)\b)[a-z]))\b""",
+        RegexOption.IGNORE_CASE,
+    )
     private val refundWords = Regex("""\b(refund|refunded|reversal|reversed|cashback)\b""", RegexOption.IGNORE_CASE)
 
     private fun isCardBillPayment(body: String): Boolean {
@@ -93,9 +96,10 @@ object FinanceParser {
         RegexOption.IGNORE_CASE,
     )
     private val balance = Regex(
-        """(?:avl\.?\s*bal(?:ance)?|available\s+bal(?:ance)?|avbl\s*bal|a/c\s+bal(?:ance)?|\bbal(?:ance)?)\s*(?:is|:|-)?\s*(?:rs\.?|inr|₹)?\s*$NUM""",
+        """(?:avl\.?\s*bal(?:ance)?|available\s+bal(?:ance)?|avbl\s*bal|a/c\s+bal(?:ance)?|\bbal(?:ance)?)\s*(?:is|:|-)?\s*(?:rs\.?|inr|₹)?\s*(-?\d[\d,]*(?:\.\d{1,2})?)""",
         RegexOption.IGNORE_CASE,
     )
+    private val netbanking = Regex("""\b(neft|imps|rtgs|net ?banking)\b""", RegexOption.IGNORE_CASE)
     private val vpa = Regex("""\b([a-z0-9._-]{2,}@[a-z]{2,})\b""", RegexOption.IGNORE_CASE)
     private val counterpartyAfter = Regex(
         """\b(?:at|to|towards|from|by|trf to|transfer to|paid to|info:?)\s+(?:vpa\s+|merchant\s+)?([A-Za-z][A-Za-z0-9&.' _-]{1,38}?)(?=\s+(?:on|ref|refno|ref\.?\s*no|via|upi|avl|bal|for|from|thru|using|dated|at|is|has|was)\b|[.,;(]|\s*$)""",
@@ -107,7 +111,7 @@ object FinanceParser {
 
     fun parse(address: String, body: String): Transaction? {
         // Bank alerts end with "Never share your OTP/PIN with anyone": a warning, not an OTP.
-        if (notATransaction.containsMatchIn(shareWarning.replace(body, " "))) return null
+        if (notATransaction.containsMatchIn(FooterStripper.stripShareWarnings(body))) return null
         if (billNotice.containsMatchIn(body) && !paymentReceived.containsMatchIn(body)) return null
         val failed = failedWords.containsMatchIn(body)
         if (failed && !moneyBack.containsMatchIn(body)) return null
@@ -141,7 +145,7 @@ object FinanceParser {
             "upi" in lower || vpa.containsMatchIn(body) -> Mode.UPI
             "atm" in lower || "withdrawn" in lower -> Mode.ATM
             "card" in lower -> Mode.CARD
-            Regex("""\b(neft|imps|rtgs|net ?banking)\b""").containsMatchIn(lower) -> Mode.NETBANKING
+            netbanking.containsMatchIn(lower) -> Mode.NETBANKING
             else -> Mode.OTHER
         }
 

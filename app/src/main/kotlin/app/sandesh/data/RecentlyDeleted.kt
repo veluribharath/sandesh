@@ -8,8 +8,8 @@ import android.database.sqlite.SQLiteOpenHelper
 import android.net.Uri
 import android.provider.Telephony
 import app.sandesh.core.Category
-import app.sandesh.core.mms.MmsPart
 import java.io.File
+import java.util.UUID
 
 /** One delete (a chat, or some messages of a chat) waiting in Recently deleted. */
 data class DeletedChat(
@@ -32,10 +32,11 @@ data class DeletedChat(
  * on this phone only, and removes them from the SMS database. Restore writes them back with
  * their original sender, time and read state; after 30 days they're removed for good.
  *
- * Nothing here is backed up or sent anywhere: the app has no internet permission and
- * allowBackup is off.
+ * All mutations are serialized so concurrent Restore / Undo / 30-day purge calls never duplicate
+ * messages or delete attachment files mid-restore.
  */
 class RecentlyDeleted private constructor(private val context: Context) {
+    private val lock = Any()
     private val db = Helper(context).writableDatabase
     private val resolver get() = context.contentResolver
     private val files = File(context.noBackupFilesDir, "recently_deleted").apply { mkdirs() }
@@ -51,11 +52,12 @@ class RecentlyDeleted private constructor(private val context: Context) {
      * Copies [messages] (all from one chat, [chatAddress]) here, then deletes them from the
      * SMS database. If the copy fails nothing is deleted and the error is thrown.
      */
-    fun moveMessages(store: MessageStore, messages: Collection<Message>, chatAddress: String): Long? {
+    fun moveMessages(store: MessageStore, messages: Collection<Message>, chatAddress: String): Long? = synchronized(lock) {
         if (messages.isEmpty()) return null
         val stars = Starred.get(context)
         val now = System.currentTimeMillis()
         val written = ArrayList<File>()
+        var copiedCount = 0
         val batch: Long
         db.beginTransaction()
         try {
@@ -65,17 +67,22 @@ class RecentlyDeleted private constructor(private val context: Context) {
             })
             messages.forEach { m ->
                 val starred = stars.isStarred(m)
-                if (m.isMms) copyMms(batch, m, chatAddress, starred, written) else copySms(batch, m, starred)
+                val ok = if (m.isMms) copyMms(batch, m, chatAddress, starred, written) else { copySms(batch, m, starred); true }
+                if (ok) copiedCount++
             }
-            db.setTransactionSuccessful()
+            if (copiedCount > 0) db.setTransactionSuccessful()
         } catch (e: Exception) {
             written.forEach { it.delete() }
             throw e
         } finally {
             db.endTransaction()
         }
+        if (copiedCount == 0) {
+            written.forEach { it.delete() }
+            return null
+        }
         store.deleteMessages(messages)
-        return batch
+        batch
     }
 
     private fun copySms(batch: Long, m: Message, starred: Boolean) {
@@ -105,7 +112,7 @@ class RecentlyDeleted private constructor(private val context: Context) {
         db.insertOrThrow("items", null, values)
     }
 
-    private fun copyMms(batch: Long, m: Message, chatAddress: String, starred: Boolean, written: MutableList<File>) {
+    private fun copyMms(batch: Long, m: Message, chatAddress: String, starred: Boolean, written: MutableList<File>): Boolean {
         val values = ContentValues().apply {
             put("batch", batch)
             put("kind", KIND_MMS)
@@ -121,12 +128,12 @@ class RecentlyDeleted private constructor(private val context: Context) {
             arrayOf(Telephony.Mms.MESSAGE_BOX, Telephony.Mms.DATE_SENT, Telephony.Mms.SUBSCRIPTION_ID, Telephony.Mms.SUBJECT),
             null, null, null,
         )?.use { c ->
-            if (!c.moveToFirst()) return // gone already
+            if (!c.moveToFirst()) return false // gone already
             values.put("mms_box", c.getInt(0))
             values.put("date_sent", c.getLong(1))
             if (!c.isNull(2)) values.put("sub_id", c.getInt(2))
             values.put("subject", c.getString(3))
-        } ?: return
+        } ?: return false
         val from = ArrayList<String>()
         val to = ArrayList<String>()
         resolver.query(
@@ -165,7 +172,7 @@ class RecentlyDeleted private constructor(private val context: Context) {
                     val text = c.getString(6) ?: resolver.openInputStream(partUri)?.use { it.readBytes().toString(Charsets.UTF_8) }
                     pv.put("text", text.orEmpty())
                 } else {
-                    val file = File(files, "p${System.nanoTime()}")
+                    val file = File(files, "p-${UUID.randomUUID()}")
                     written += file
                     val copied = resolver.openInputStream(partUri)?.use { input -> file.outputStream().use { input.copyTo(it) } }
                     // A photo we can't read would be lost on restore: keep the original instead.
@@ -175,10 +182,11 @@ class RecentlyDeleted private constructor(private val context: Context) {
                 db.insertOrThrow("parts", null, pv)
             }
         }
+        return true
     }
 
     /** What's waiting, newest delete first. [classify] picks each chat's avatar colour. */
-    fun list(classify: (String, String) -> Category): List<DeletedChat> {
+    fun list(classify: (String, String) -> Category): List<DeletedChat> = synchronized(lock) {
         val out = ArrayList<DeletedChat>()
         db.rawQuery(
             """
@@ -204,11 +212,11 @@ class RecentlyDeleted private constructor(private val context: Context) {
                 out += DeletedChat(c.getLong(0), chat, snippet, c.getInt(3), c.getLong(2), classify(chat, body))
             }
         }
-        return out
+        out
     }
 
     /** Puts these deletes back in the SMS database. Returns how many messages came back. */
-    fun restore(batches: Collection<Long>): Int {
+    fun restore(batches: Collection<Long>): Int = synchronized(lock) {
         val mms = MmsStore(context)
         val stars = Starred.get(context)
         var restored = 0
@@ -236,7 +244,7 @@ class RecentlyDeleted private constructor(private val context: Context) {
             db.delete("batches", "id = ? AND NOT EXISTS (SELECT 1 FROM items WHERE batch = ?)", arrayOf(batch.toString(), batch.toString()))
         }
         if (newStars.isNotEmpty()) stars.add(newStars)
-        return restored
+        restored
     }
 
     /** Writes one SMS back. Returns its new star key, or null if Android refused it. */
@@ -263,14 +271,20 @@ class RecentlyDeleted private constructor(private val context: Context) {
     }
 
     private fun restoreMms(mms: MmsStore, c: Cursor, item: Long): String? {
-        val parts = ArrayList<MmsPart>()
+        val parts = ArrayList<StreamingMmsPart>()
         db.rawQuery("SELECT * FROM parts WHERE item = ? ORDER BY seq ASC", arrayOf(item.toString())).use { p ->
             while (p.moveToNext()) {
                 val type = p.str("content_type").orEmpty()
-                val data = p.str("file")?.let { File(files, it).takeIf(File::exists)?.readBytes() }
-                    ?: p.str("text")?.toByteArray(Charsets.UTF_8)
-                    ?: continue
-                parts += MmsPart(type, data, name = p.str("name"), contentId = p.str("content_id"))
+                val fileName = p.str("file")
+                if (fileName != null) {
+                    val file = File(files, fileName)
+                    // Never silently drop a missing attachment and delete the bin entry.
+                    if (!file.exists()) return null
+                    parts += StreamingMmsPart(type, file = file, name = p.str("name"), contentId = p.str("content_id"))
+                } else {
+                    val text = p.str("text") ?: continue
+                    parts += StreamingMmsPart(type, text = text, name = p.str("name"), contentId = p.str("content_id"))
+                }
             }
         }
         val from = c.str("address").orEmpty()
@@ -282,7 +296,7 @@ class RecentlyDeleted private constructor(private val context: Context) {
         if (participants.isEmpty()) return null
         val date = c.long("date")
         val restoredBox = if (box == Telephony.Mms.MESSAGE_BOX_OUTBOX) MmsStore.BOX_FAILED else box
-        val uri = mms.insert(
+        val uri = mms.insertStreaming(
             box = restoredBox,
             from = from.takeIf { incoming && it.isNotBlank() },
             to = to,
@@ -302,7 +316,7 @@ class RecentlyDeleted private constructor(private val context: Context) {
     }
 
     /** Removes these deletes for good. */
-    fun deleteForever(batches: Collection<Long>) {
+    fun deleteForever(batches: Collection<Long>) = synchronized(lock) {
         batches.forEach { b ->
             val items = buildList {
                 db.rawQuery("SELECT id FROM items WHERE batch = ?", arrayOf(b.toString())).use { c -> while (c.moveToNext()) add(c.getLong(0)) }
@@ -312,15 +326,26 @@ class RecentlyDeleted private constructor(private val context: Context) {
         }
     }
 
-    fun empty() = deleteForever(allBatches())
+    fun empty() = synchronized(lock) { deleteForever(allBatches()) }
 
-    /** Removes what has been here for more than 30 days. */
-    fun purgeExpired(now: Long = System.currentTimeMillis()) {
+    /** Removes what has been here for more than 30 days, and sweeps any unreferenced orphan files. */
+    fun purgeExpired(now: Long = System.currentTimeMillis()) = synchronized(lock) {
         val old = ArrayList<Long>()
         db.rawQuery("SELECT id FROM batches WHERE deleted_at < ?", arrayOf((now - KEEP_MILLIS).toString())).use { c ->
             while (c.moveToNext()) old += c.getLong(0)
         }
         if (old.isNotEmpty()) deleteForever(old)
+        sweepOrphanFiles()
+    }
+
+    private fun sweepOrphanFiles() {
+        val referenced = HashSet<String>()
+        db.rawQuery("SELECT file FROM parts WHERE file IS NOT NULL", null).use { c ->
+            while (c.moveToNext()) referenced += c.getString(0)
+        }
+        files.listFiles()?.forEach { f ->
+            if (f.name !in referenced) f.delete()
+        }
     }
 
     private fun allBatches(): List<Long> = buildList {
@@ -328,11 +353,19 @@ class RecentlyDeleted private constructor(private val context: Context) {
     }
 
     private fun forgetItem(item: Long) {
-        db.rawQuery("SELECT file FROM parts WHERE item = ? AND file IS NOT NULL", arrayOf(item.toString())).use { c ->
-            while (c.moveToNext()) File(files, c.getString(0)).delete()
+        val toDelete = ArrayList<File>()
+        db.beginTransaction()
+        try {
+            db.rawQuery("SELECT file FROM parts WHERE item = ? AND file IS NOT NULL", arrayOf(item.toString())).use { c ->
+                while (c.moveToNext()) toDelete += File(files, c.getString(0))
+            }
+            db.delete("parts", "item = ?", arrayOf(item.toString()))
+            db.delete("items", "id = ?", arrayOf(item.toString()))
+            db.setTransactionSuccessful()
+        } finally {
+            db.endTransaction()
         }
-        db.delete("parts", "item = ?", arrayOf(item.toString()))
-        db.delete("items", "id = ?", arrayOf(item.toString()))
+        toDelete.forEach { it.delete() }
     }
 
     private class Helper(context: Context) : SQLiteOpenHelper(context, "recently_deleted.db", null, 1) {
@@ -376,7 +409,7 @@ class RecentlyDeleted private constructor(private val context: Context) {
         /** For tests: each one gets a fresh app. */
         internal fun resetForTests() { instance = null }
 
-        /** Runs on app start and on each new SMS, whether or not the feature is on, so nothing outstays 30 days. */
+        /** Runs on app start and via maintenance jobs, whether or not the feature is on, so nothing outstays 30 days. */
         fun purge(context: Context) {
             runCatching { get(context).purgeExpired() }
         }
