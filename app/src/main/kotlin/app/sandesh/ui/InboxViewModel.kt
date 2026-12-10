@@ -391,8 +391,7 @@ class InboxViewModel(app: Application) : AndroidViewModel(app) {
     /** Hides these senders' chats in the Spam folder, silently, from now on. */
     fun reportSpam(addresses: Collection<String>, threadIds: Collection<Long> = emptyList()) {
         // Spam is silent: take down what these chats already put in the notification shade.
-        val nm = androidx.core.app.NotificationManagerCompat.from(getApplication())
-        threadIds.forEach { nm.cancel(Notifications.idFor(it)) }
+        threadIds.forEach { Notifications.cancelThread(getApplication(), it) }
         changeSpam { it.report(addresses) }
     }
 
