@@ -15,11 +15,11 @@ struct SettingsView: View {
         NavigationStack {
             Form {
                 Section {
-                    Toggle("Keep codes in the main list", isOn: $model.settings.otpsInMainList)
+                    Toggle("Leave codes unsorted", isOn: $model.settings.otpsInMainList)
                     Toggle("Send scam texts to Junk", isOn: $model.settings.junkScams)
                     Toggle("Sort offers into Promotions", isOn: $model.settings.sortPromotions)
                 } footer: {
-                    Text("Changes apply to new messages. Messages already sorted stay where they are.")
+                    Text("Unsorted codes show where iOS puts texts from unknown senders: the main list, or Unknown Senders if you screen them. Turn this off to put codes in Transactions instead. Changes apply to new messages.")
                 }
 
                 Section {

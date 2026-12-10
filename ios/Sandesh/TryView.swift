@@ -59,7 +59,7 @@ struct TryView: View {
                                 }
                             }
                         } footer: {
-                            Text("Codes from this sender still stay in the main list, unless you pick Junk.")
+                            Text("Codes from this sender are still left unsorted, unless you pick Junk.")
                         }
                     }
                 }

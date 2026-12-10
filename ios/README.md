@@ -8,7 +8,7 @@ Sandesh answers with a folder, using the same rules as the Android app.
 | --- | --- |
 | Bank and UPI alerts, orders, bills, recharges | **Transactions**, with the sub-folders Finance, Orders, Reminders, Health, Weather, Carrier, Rewards and Public Services |
 | Offers and ads | **Promotions** (Offers, Coupons) |
-| One-time codes | The **main list**, so they're easy to see. iOS fills codes in by itself. |
+| One-time codes | **Not sorted** (a setting), so they show where iOS puts unknown senders: the main list, or Unknown Senders if you screen them. iOS fills codes in by itself. |
 | Scams (fake KYC, electricity cut, prizes, loan apps) | **Junk** |
 | Anything else, such as texts from people | Left to iOS |
 

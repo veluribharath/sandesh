@@ -46,7 +46,7 @@ struct SetupView: View {
                     FolderRow(symbol: "tag", title: "Promotions",
                               text: "Offers, sales and coupons.")
                     FolderRow(symbol: "key", title: "Codes (OTPs)",
-                              text: "Stay in the main list. iOS shows the code above the keyboard so you can fill it in.")
+                              text: "Not sorted, so they show where iOS puts texts from unknown senders. iOS also shows the code above the keyboard so you can fill it in.")
                     FolderRow(symbol: "xmark.shield", title: "Junk",
                               text: "Scam texts: fake KYC, electricity-cut threats, prizes, loan apps.")
                     FolderRow(symbol: "person", title: "Everything else",

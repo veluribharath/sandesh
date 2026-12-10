@@ -82,6 +82,7 @@ final class MessageSorterTests: XCTestCase {
     func testFolderTitles() {
         XCTAssertEqual(MessageFolder.transactions(.finance).title, "Transactions › Finance")
         XCTAssertEqual(MessageFolder.promotions(.others).title, "Promotions")
+        XCTAssertEqual(MessageFolder.mainList.title, "Not sorted")
     }
 }
 

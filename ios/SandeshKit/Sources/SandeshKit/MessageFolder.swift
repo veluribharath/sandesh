@@ -4,7 +4,8 @@ import Foundation
 /// `ILMessageFilterAction` and `ILMessageFilterSubAction`, without importing IdentityLookup, so
 /// the rules can be tested anywhere. The filter extension turns these into the real values.
 public enum MessageFolder: Equatable {
-    /// Keep it out of the filter folders: it shows in the main list, as a contact's would.
+    /// Not sorted by Sandesh (`.allow`). It shows wherever iOS puts unknown senders: the main
+    /// list, or Unknown Senders when "Screen Unknown Senders" is on.
     case mainList
     /// Let iOS decide (with "Screen Unknown Senders" on, it goes to Unknown Senders).
     case iosDefault
@@ -15,7 +16,7 @@ public enum MessageFolder: Equatable {
     /// How the folder reads in Messages: "Transactions › Finance".
     public var title: String {
         switch self {
-        case .mainList: return "Main list"
+        case .mainList: return "Not sorted"
         case .iosDefault: return "Unknown Senders"
         case let .transactions(kind): return kind == .others ? "Transactions" : "Transactions › \(kind.title)"
         case let .promotions(kind): return kind == .others ? "Promotions" : "Promotions › \(kind.title)"
@@ -58,7 +59,7 @@ public enum PromotionKind: String, CaseIterable {
 
 /// The user's choices, shared between the app and the filter through an App Group.
 public struct FilterSettings: Codable, Equatable {
-    /// Keep codes in the main list, where they're easiest to find. Off: Transactions.
+    /// Leave codes unsorted, where iOS shows unknown senders. Off: Transactions.
     public var otpsInMainList = true
     /// Send scam texts (fake KYC, electricity cuts, prizes) to Junk.
     public var junkScams = true
