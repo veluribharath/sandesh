@@ -3,9 +3,9 @@ name: iOS
 on:
   push:
     branches: [main]
-    paths: ["ios/**", ".github/workflows/ios.yml"]
+    paths: ["ios/**", "test-vectors/**", ".github/workflows/ios.yml"]
   pull_request:
-    paths: ["ios/**", ".github/workflows/ios.yml"]
+    paths: ["ios/**", "test-vectors/**", ".github/workflows/ios.yml"]
   workflow_dispatch:
 
 jobs:
@@ -29,7 +29,7 @@ jobs:
 
       - name: Check Sandesh never goes online
         run: |
-          if grep -rnE "URLSession|NWConnection|NWPathMonitor|CFNetwork|ILMessageFilterExtensionNetworkURL|deferQueryRequestToNetwork|ILNetworkResponse" ios --include=*.swift --include=*.plist; then
+          if grep -rnE "URLSession|NWConnection|NWPathMonitor|CFNetwork|ILMessageFilterExtensionNetworkURL|deferQueryRequestToNetwork|ILNetworkResponse|WKWebView|SFSafariViewController|(Data|String|NSData|NSString)\(contentsOf|associated-domains|com\.apple\.developer\.networking" ios --include=*.swift --include=*.plist --include=*.entitlements --exclude-dir=Tests; then
             echo "::error::Network code found under ios/. Sandesh must sort messages on the phone only."; exit 1
           fi
 
@@ -53,7 +53,9 @@ jobs:
             CODE_SIGNING_ALLOWED=NO build | tail -n 40
           test -d build/Build/Products/Debug-iphonesimulator/Sandesh.app/PlugIns/SandeshFilter.appex
 
+      # Screenshots cost extra macOS minutes, so only when run by hand (Actions > iOS > Run workflow).
       - name: Screenshots in the iPhone simulator
+        if: github.event_name == 'workflow_dispatch'
         working-directory: ios
         shell: bash
         run: |
@@ -69,7 +71,7 @@ jobs:
           mkdir -p screenshots
           shot() {
             xcrun simctl launch --terminate-running-process "$UDID" app.sandesh.ios "${@:2}"
-            sleep 6
+            sleep 3
             xcrun simctl io "$UDID" screenshot "screenshots/$1.png"
           }
           shot 1-setup
@@ -83,6 +85,7 @@ jobs:
       # Artifact downloads are blocked in the cloud sessions that review these, so the
       # screenshots are also printed (smaller, base64) into the log.
       - name: Print screenshots into the log
+        if: github.event_name == 'workflow_dispatch'
         working-directory: ios
         run: |
           mkdir -p small
@@ -94,6 +97,7 @@ jobs:
           done
 
       - uses: actions/upload-artifact@v4
+        if: github.event_name == 'workflow_dispatch'
         with:
           name: sandesh-ios-screenshots
           path: ios/screenshots/

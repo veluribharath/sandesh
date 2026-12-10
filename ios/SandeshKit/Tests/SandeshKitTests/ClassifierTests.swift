@@ -17,6 +17,15 @@ final class SenderParserTests: XCTestCase {
         XCTAssertTrue(SenderParser.parse("98765 43210").isPerson)
     }
 
+    func testFormattedPhoneNumbersArePeople() {
+        XCTAssertTrue(SenderParser.parse("+1 (555) 123-4567").isPerson)
+        XCTAssertTrue(SenderParser.parse("(415) 555-0199").isPerson)
+        XCTAssertTrue(SenderParser.parse("+91\u{00A0}98765\u{00A0}43210").isPerson)
+        XCTAssertEqual(SenderKey.of("+91\u{00A0}98765\u{00A0}43210"), SenderKey.of("9876543210"))
+        // So a friend's "gate code" stays theirs.
+        XCTAssertEqual(Classifier.classify("(415) 555-0199", "My gate code is 4582"), .personal)
+    }
+
     func testShortCodesAreNotPeople() {
         XCTAssertEqual(SenderParser.parse("56161"), .unknown(raw: "56161"))
     }
@@ -92,6 +101,10 @@ final class OtpExtractorTests: XCTestCase {
 
     func testCardEndingIsNeverTheCode() {
         XCTAssertNil(OtpExtractor.extract("OTP was sent for your account ending with 1234"))
+    }
+
+    func testEmojiBeforeTheCode() {
+        XCTAssertEqual(OtpExtractor.extract("🔐🔐🔐🔐🔐🔐🔐🔐🔐🔐🔐🔐🔐🔐🔐🔐 Your OTP is 482913"), "482913")
     }
 
     func testNoKeywordNoOtp() {

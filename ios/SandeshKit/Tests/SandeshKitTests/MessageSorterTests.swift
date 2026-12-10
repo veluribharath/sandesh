@@ -13,9 +13,9 @@ final class MessageSorterTests: XCTestCase {
 
     func testOtpStaysInMainListByDefault() {
         let otp = "482913 is your OTP for login. Do not share."
-        XCTAssertEqual(folder("AX-HDFCBK-T", otp), .mainList)
+        XCTAssertEqual(folder("AX-HDFCBK-T", otp), .unsorted)
         var s = FilterSettings()
-        s.otpsInMainList = false
+        s.leaveCodesUnsorted = false
         XCTAssertEqual(folder("AX-HDFCBK-T", otp, s), .transactions(.others))
     }
 
@@ -56,12 +56,87 @@ final class MessageSorterTests: XCTestCase {
         XCTAssertEqual(folder("AX-FLPKRT-S", "500 SuperCoins credited to your account."), .transactions(.rewards))
     }
 
+    func testMoneyMovedIsFinanceFirst() {
+        XCTAssertEqual(folder("AX-HDFCBK-S", "Rs 299.00 debited from A/c XX1234 via UPI for Jio Prepaid Recharge"), .transactions(.finance))
+        XCTAssertEqual(folder("AD-ICICIB-S", "Rs 1,250.00 debited from A/c XX1234 at Apollo Pharmacy"), .transactions(.finance))
+        XCTAssertEqual(folder("AX-AIRTEL-S", "Rs 500 debited from Airtel Payments Bank A/c XX1234 to swiggy@upi"), .transactions(.finance))
+        XCTAssertEqual(folder("AX-JIOPAY-S", "Rs 500 debited from your JioPay wallet for a bill payment"), .transactions(.finance))
+    }
+
+    func testDoctorTitle() {
+        XCTAssertEqual(folder("AX-CLINIX-S", "Your consultation with Dr. Sharma is confirmed for 5 PM"), .transactions(.health))
+        XCTAssertEqual(folder("AX-CLINIX-S", "Dr Rao has shared your summary"), .transactions(.health))
+    }
+
+    func testCodeWordsThatArentCoupons() {
+        XCTAssertEqual(folder("VK-EXSHOP-P", "Scan the QR code today for our weekend arrivals"), .promotions(.others))
+        XCTAssertEqual(folder("VK-EXSHOP-P", "Dress code formal for the evening sale"), .promotions(.offers))
+        XCTAssertEqual(folder("VK-EXSHOP-P", "New arrivals! Use code FLAT50 at checkout"), .promotions(.coupons))
+        XCTAssertEqual(folder("VK-EXSHOP-P", "New arrivals in store. Questions? Call toll-free 1800 123 4567"), .promotions(.others))
+    }
+
+    func testRuleCanSayCodesArentCodes() {
+        let sender = "AX-EXTRVL-S"
+        let booking = "Your booking reference code is 884210"
+        XCTAssertEqual(folder(sender, booking), .unsorted)
+
+        var s = FilterSettings()
+        s.setRule(.transactions, for: sender, wasCode: true)
+        XCTAssertEqual(folder(sender, booking, s), .transactions(.others))
+        // Clearing the rule forgets that too.
+        s.setRule(nil, for: sender)
+        XCTAssertTrue(s.notCodeSenders.isEmpty)
+        XCTAssertEqual(folder(sender, booking, s), .unsorted)
+    }
+
+    func testJunkOnACodeDoesntHideCodesLater() {
+        let sender = "VM-EXBANK-T"
+        let otp = "482913 is your OTP for login. Do not share."
+        var s = FilterSettings()
+        s.setRule(.junk, for: sender, wasCode: true)
+        XCTAssertTrue(s.notCodeSenders.isEmpty)
+        XCTAssertEqual(folder(sender, otp, s), .junk)
+        // Moving it out of Junk in Settings later still keeps real codes as codes.
+        s.changeRule(key: SenderKey.of(sender), to: .transactions)
+        XCTAssertEqual(folder(sender, otp, s), .unsorted)
+    }
+
+    func testChangingToJunkForgetsCodesChoice() {
+        let sender = "AX-EXTRVL-S"
+        var s = FilterSettings()
+        s.setRule(.transactions, for: sender, wasCode: true)
+        XCTAssertFalse(s.notCodeSenders.isEmpty)
+        s.changeRule(key: SenderKey.of(sender), to: .junk)
+        XCTAssertTrue(s.notCodeSenders.isEmpty)
+    }
+
+    func testDoctorsWithInitialsAndBankDr() {
+        XCTAssertEqual(folder("AX-CLINIX-S", "Appointment with Dr. A. K. Sharma at 5 PM"), .transactions(.health))
+        XCTAssertEqual(folder("AX-CLINIX-S", "Your visit with Dr. S. Rao is confirmed"), .transactions(.health))
+        XCTAssertNotEqual(folder("AX-EXBANK-S", "A/c XX1234 Dr Alert: Rs 500"), .transactions(.health))
+        XCTAssertNotEqual(folder("AX-EXBANK-S", "A/c XX1234 Dr Balance Rs 12,000"), .transactions(.health))
+        XCTAssertNotEqual(folder("AX-EXBANK-S", "Card XX1234 Dr Declined"), .transactions(.health))
+    }
+
+    func testPinCodeIsntACoupon() {
+        XCTAssertNotEqual(folder("VK-EXSHOP-P", "Visit our store at PIN code 560001 for weekend arrivals"), .promotions(.coupons))
+    }
+
+    func testNoRulesForListsOrNothing() {
+        var s = FilterSettings()
+        s.setRule(.junk, for: "AX-HDFCBK-S, +919812345678")
+        s.setRule(.junk, for: "  ")
+        XCTAssertTrue(s.rules.isEmpty)
+        XCTAssertFalse(FilterSettings.canHaveRule("AX-HDFCBK-S, AX-ICICIB-S"))
+        XCTAssertNil(s.rule(for: ""))
+    }
+
     func testSenderRules() {
         var s = FilterSettings()
         s.rules[SenderKey.of("VM-HDFCBK")] = .transactions
         XCTAssertEqual(folder("AX-HDFCBK-S", "Your pre-approved credit card limit is ready, apply now", s), .transactions(.others))
         // Codes from that sender still stay easy to see.
-        XCTAssertEqual(folder("AX-HDFCBK-S", "482913 is your OTP for login. Do not share.", s), .mainList)
+        XCTAssertEqual(folder("AX-HDFCBK-S", "482913 is your OTP for login. Do not share.", s), .unsorted)
 
         s.rules[SenderKey.of("+919000000000")] = .junk
         XCTAssertEqual(folder("+91 90000 00000", "Hello", s), .junk)
@@ -72,17 +147,18 @@ final class MessageSorterTests: XCTestCase {
     }
 
     func testSettingsSurviveOldSaves() throws {
-        let old = Data(#"{"junkScams":false}"#.utf8)
+        let old = Data(#"{"junkScams":false,"otpsInMainList":false}"#.utf8)
         let s = try JSONDecoder().decode(FilterSettings.self, from: old)
         XCTAssertFalse(s.junkScams)
-        XCTAssertTrue(s.otpsInMainList)
+        XCTAssertFalse(s.leaveCodesUnsorted)
         XCTAssertTrue(s.rules.isEmpty)
+        XCTAssertTrue(s.notCodeSenders.isEmpty)
     }
 
     func testFolderTitles() {
         XCTAssertEqual(MessageFolder.transactions(.finance).title, "Transactions › Finance")
         XCTAssertEqual(MessageFolder.promotions(.others).title, "Promotions")
-        XCTAssertEqual(MessageFolder.mainList.title, "Not sorted")
+        XCTAssertEqual(MessageFolder.unsorted.title, "Not sorted")
     }
 }
 

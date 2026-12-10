@@ -42,7 +42,7 @@ extension MessageFilterExtension: ILMessageFilterQueryHandling, ILMessageFilterC
 extension MessageFolder {
     var action: ILMessageFilterAction {
         switch self {
-        case .mainList: return .allow
+        case .unsorted: return .allow
         case .iosDefault: return .none
         case .transactions: return .transaction
         case .promotions: return .promotion
@@ -54,7 +54,7 @@ extension MessageFolder {
         switch self {
         case let .transactions(kind): return kind.subAction
         case let .promotions(kind): return kind.subAction
-        case .mainList, .iosDefault, .junk: return .none
+        case .unsorted, .iosDefault, .junk: return .none
         }
     }
 }
