@@ -12,8 +12,9 @@ package app.sandesh.core
 object RbmAgent {
     private const val ALPHABET = "abcdefghijklmnopqrstuvwxyz234567"
     private val base32 = Regex("""^[a-z2-7]{16,}$""")
-    // An agent id: lowercase words joined by "_", maybe with the "@rbm.goog" domain.
-    private val agentId = Regex("""^[a-z0-9][a-z0-9_.\-]*_[a-z0-9_.\-]+(@[a-z0-9.\-]+)?$""")
+    // An agent id: lowercase words joined by "_", ending in "_agent", maybe with the RBM domain.
+    // Nothing else counts, so a sender that merely decodes to text isn't trusted as a brand.
+    private val agentId = Regex("""^[a-z0-9][a-z0-9_.\-]*_agent(@rbm\.goog)?$""")
 
     /** Names that don't read right with only a capital first letter. */
     private val words = mapOf(

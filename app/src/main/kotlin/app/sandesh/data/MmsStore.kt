@@ -67,10 +67,11 @@ class MmsStore(private val context: Context) {
                     }.getOrNull())?.let { texts += it }
                     type == "application/smil" -> Unit
                     // RCS business chats can keep a rich card's words in JSON: show them as text.
+                    // A part with no words we can read stays an attachment, so nothing goes missing.
                     "json" in type -> runCatching {
                         (c.getString(2) ?: resolver.openInputStream(part)?.use { it.readBytes().toString(Charsets.UTF_8) })
-                            ?.let(RichCardText::extract)?.takeIf { it.isNotBlank() }?.let { texts += it }
-                    }
+                            ?.let(RichCardText::extract)
+                    }.getOrNull()?.takeIf { it.isNotBlank() }?.let { texts += it } ?: run { attachments += Attachment(part, type) }
                     else -> attachments += Attachment(part, type)
                 }
             }

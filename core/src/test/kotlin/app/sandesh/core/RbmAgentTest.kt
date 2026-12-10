@@ -37,6 +37,9 @@ class RbmAgentTest {
         assertNull(RbmAgent.name("someone@example.com"))
         assertNull(RbmAgent.name("abcdefghijklmnopqrstuvwxyz")) // base32 letters, but not text
         assertNull(RbmAgent.name("Mom"))
+        // Decodes to clean text, but isn't an RBM agent id: stays an unknown sender.
+        assertNull(RbmAgent.name("mnqwy3c7nvsv6ylhmfuw4")) // "call_me_again"
+        assertNull(RbmAgent.name("bigbasket_x_agent@evil.example"))
     }
 
     @Test fun parsedAsAnAgentAndNotAPerson() {
