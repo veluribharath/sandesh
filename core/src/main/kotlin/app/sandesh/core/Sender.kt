@@ -18,6 +18,9 @@ sealed interface Sender {
     /** A DLT business header. [type] is null when the header has no suffix. */
     data class Business(val entity: String, val type: MessageType?) : Sender
 
+    /** An RCS business chat (BigBasket, AJIO…), with its readable [name]. See [RbmAgent]. */
+    data class Agent(val id: String, val name: String) : Sender
+
     /** Anything else (short codes, odd formats). */
     data class Unknown(val raw: String) : Sender
 }
@@ -50,6 +53,7 @@ object SenderParser {
         }
         // Some phones strip the operator prefix and show only "HDFCBK".
         if (bareEntity.matches(upper)) return Sender.Business(upper, null)
+        RbmAgent.agentId(raw)?.let { return Sender.Agent(it, RbmAgent.nameOf(it)) }
         return Sender.Unknown(raw)
     }
 }

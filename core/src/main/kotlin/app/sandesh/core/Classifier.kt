@@ -10,6 +10,7 @@ package app.sandesh.core
  *  2. Real people (phone numbers) go to Personal.
  *  3. Business headers: the TRAI suffix decides most cases (-P is always a promotion).
  *  4. Headers without a suffix: look at the words in the message.
+ *  5. RCS business chats: the words decide, and offers are the default.
  */
 object Classifier {
     private val money = Regex(
@@ -57,6 +58,8 @@ object Classifier {
                 MessageType.SERVICE -> byContent(body, default = Category.TRANSACTIONS)
                 null -> byContent(body, default = Category.TRANSACTIONS)
             }
+            // RCS business chats are mostly offers; a real alert or bill still lands in Bank.
+            is Sender.Agent -> byContent(body, default = Category.PROMOTIONS)
             is Sender.Unknown -> byContent(body, default = Category.PERSONAL)
         }
     }

@@ -124,8 +124,8 @@ fun ConversationScreen(
     val sender = SenderParser.parse(address)
     val isPerson = !isGroup && sender is Sender.Person
     val listState = rememberLazyListState()
-    // Businesses' headers (AX-HDFCBK-S) can't receive replies.
-    val canReply = isGroup || sender !is Sender.Business
+    // Businesses' headers (AX-HDFCBK-S) can't receive replies, and RCS business chats need RCS.
+    val canReply = isGroup || (sender !is Sender.Business && sender !is Sender.Agent)
     val name = recipients.joinToString(", ") { Contacts.displayName(context, it) }
     val category = remember(address, messages.lastOrNull()?.key) {
         app.sandesh.data.SavedOverrides.get(context).classify(address, messages.lastOrNull()?.body.orEmpty())

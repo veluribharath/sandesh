@@ -49,6 +49,7 @@ object SenderKey {
     private fun one(address: String): String = when (val s = SenderParser.parse(address)) {
         is Sender.Business -> "biz:${s.entity}"
         is Sender.Person -> "tel:${s.number.filter { it.isDigit() }.takeLast(10)}"
+        is Sender.Agent -> "rbm:${s.id.substringBefore('@')}"
         is Sender.Unknown -> "raw:${s.raw.lowercase().filterNot { it.isWhitespace() || it == '-' }}"
     }
 }

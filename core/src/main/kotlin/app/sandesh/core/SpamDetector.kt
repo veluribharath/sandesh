@@ -43,7 +43,9 @@ object SpamDetector {
         val sender = SenderParser.parse(address)
         if (sender is Sender.Business && sender.type == MessageType.GOVERNMENT) return null
         // A real code from a bank shouldn't vanish; scam texts rarely carry an OTP.
-        if (OtpExtractor.looksLikeOtp(body) && sender is Sender.Business) return null
+        // RCS business senders are verified by Google, so they're held to the same bar as headers.
+        val registered = sender is Sender.Business || sender is Sender.Agent
+        if (OtpExtractor.looksLikeOtp(body) && registered) return null
 
         val hasLink = link.containsMatchIn(body)
         val risky = riskyLink.containsMatchIn(body)
@@ -59,7 +61,7 @@ object SpamDetector {
             else -> null
         }
 
-        if (sender is Sender.Business) {
+        if (registered) {
             // Registered senders: only a dangerous link, or a prize claim with a link.
             return when {
                 risky -> SpamVerdict(reason?.let { "$it, with a suspicious link" } ?: "Has a suspicious link")

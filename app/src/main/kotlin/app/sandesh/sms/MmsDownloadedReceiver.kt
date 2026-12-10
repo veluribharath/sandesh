@@ -5,6 +5,7 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.provider.Telephony
+import app.sandesh.core.AttachmentLabel
 import app.sandesh.core.mms.PduParser
 import app.sandesh.data.MmsStore
 import app.sandesh.notify.Notifications
@@ -54,7 +55,7 @@ class MmsDownloadedReceiver : BroadcastReceiver() {
                 )
                 if (uri != null) {
                     val threadId = Telephony.Threads.getOrCreateThreadId(context, others)
-                    val text = pdu.text.ifBlank { if (pdu.attachments.isNotEmpty()) "📷 Photo" else "MMS" }
+                    val text = pdu.text.ifBlank { AttachmentLabel.of(pdu.attachments.map { it.contentType }).ifEmpty { "MMS" } }
                     Notifications.showIncoming(context, from, text, threadId, group = others.size > 1, chatAddress = others.joinToString(", "))
                 }
             } finally {

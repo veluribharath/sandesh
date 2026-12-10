@@ -26,6 +26,7 @@ class PerfReceiver : BroadcastReceiver() {
                 when (intent.action) {
                     "app.sandesh.perf.SEED" -> seed(app, intent.getIntExtra("messages", 5000))
                     "app.sandesh.perf.BENCH" -> bench(app, intent.getIntExtra("runs", 7))
+                    "app.sandesh.perf.SEED_RCS" -> seedRcs(app)
                 }
             } catch (e: Exception) {
                 Log.e(TAG, "perf hook failed", e)
@@ -62,6 +63,45 @@ class PerfReceiver : BroadcastReceiver() {
             Log.i(TAG, "seeding: ${(i + 1) * 500} of $count after ${SystemClock.elapsedRealtime() - start} ms")
         }
         Log.i(TAG, "seeded $count messages in ${SystemClock.elapsedRealtime() - start} ms")
+    }
+
+    /**
+     * RCS business chats as Google Messages saves them: MMS whose sender is the brand's agent id
+     * in base32. One photo-only card, one rich card with JSON text, one debit alert in plain text.
+     */
+    private fun seedRcs(context: Context) {
+        fun b32(s: String): String {
+            val abc = "abcdefghijklmnopqrstuvwxyz234567"
+            val out = StringBuilder(); var buf = 0; var bits = 0
+            for (b in s.toByteArray()) {
+                buf = (buf shl 8) or (b.toInt() and 0xFF); bits += 8
+                while (bits >= 5) { bits -= 5; out.append(abc[(buf shr bits) and 31]) }
+            }
+            if (bits > 0) out.append(abc[(buf shl (5 - bits)) and 31])
+            return out.toString()
+        }
+        val png = java.io.ByteArrayOutputStream().also {
+            val bmp = android.graphics.Bitmap.createBitmap(320, 180, android.graphics.Bitmap.Config.ARGB_8888)
+            bmp.eraseColor(0xFF2E7D32.toInt())
+            bmp.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it)
+        }.toByteArray()
+        val image = app.sandesh.core.mms.MmsPart("image/png", png, name = "card.png")
+        fun text(t: String) = app.sandesh.core.mms.MmsPart("text/plain", t.toByteArray(), charset = 106)
+        val card = """{"message":{"generalPurposeCard":{"content":{"title":"Fresh fruits, flat 30% off","description":"Order by 6 pm for same-day delivery. Shop now!"}}}}"""
+        val now = System.currentTimeMillis()
+        val chats = listOf(
+            Triple(b32("bigbasket_xjb58qp_agent@rbm.goog"), listOf(image), 0L),
+            Triple(b32("ajio_luxe_q8wr2_agent@rbm.goog"), listOf(image, app.sandesh.core.mms.MmsPart("application/vnd.gsma.botmessage.v1.0+json", card.toByteArray())), 1L),
+            Triple(b32("hdfc_bank_loan_k2m9x1_agent@rbm.goog"), listOf(text("Rs 12,450.00 debited from A/c XX1234 towards your loan EMI on 10-12-26.")), 2L),
+        )
+        val store = app.sandesh.data.MmsStore(context)
+        chats.forEach { (address, parts, ago) ->
+            store.insert(
+                box = Telephony.Mms.MESSAGE_BOX_INBOX, from = address, to = emptyList(), parts = parts,
+                participants = setOf(address), dateMillis = now - ago * 60_000,
+            )
+        }
+        Log.i(TAG, "seeded RCS chats: ${chats.joinToString { it.first }}")
     }
 
     private fun bench(context: Context, runs: Int) {
