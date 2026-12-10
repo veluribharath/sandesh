@@ -80,6 +80,19 @@ jobs:
           shot 5-setup-dark
           ls -la screenshots
 
+      # Artifact downloads are blocked in the cloud sessions that review these, so the
+      # screenshots are also printed (smaller, base64) into the log.
+      - name: Print screenshots into the log
+        working-directory: ios
+        run: |
+          mkdir -p small
+          for f in screenshots/*.png; do
+            sips -Z 1100 "$f" --out "small/$(basename "$f")" >/dev/null
+            echo "SHOT-BEGIN $(basename "$f")"
+            base64 -i "small/$(basename "$f")" | fold -w 2000
+            echo "SHOT-END"
+          done
+
       - uses: actions/upload-artifact@v4
         with:
           name: sandesh-ios-screenshots
