@@ -4,7 +4,11 @@
 # Usage: scripts/perf.sh <base-debug.apk> <new-debug.apk> <new-release.apk>
 set -uo pipefail
 BASE=$1; NEW_DEBUG=$2; NEW_RELEASE=$3
-PKG=io.github.veluribharath.sandesh # the applicationId; classes stay in the app.sandesh package
+# Each APK's own application id: main's builds are app.sandesh, Play builds io.github.veluribharath.sandesh.
+# Classes stay in the app.sandesh package either way, so components are named in full below.
+AAPT=$(ls "${ANDROID_HOME:-$ANDROID_SDK_ROOT}"/build-tools/*/aapt2 | tail -1)
+pkg_of() { "$AAPT" dump badging "$1" | sed -n "s/^package: name='\([^']*\)'.*/\1/p"; }
+PKG=$(pkg_of "$NEW_DEBUG")
 OUT=${GITHUB_STEP_SUMMARY:-/dev/stdout}
 LAUNCHES=10
 
@@ -33,6 +37,8 @@ cold_starts() { # prints the median TotalTime of $LAUNCHES cold launches
 }
 
 measure() { # measure <label> <apk>
+  adb uninstall $PKG >/dev/null 2>&1
+  PKG=$(pkg_of "$2")
   adb uninstall $PKG >/dev/null 2>&1
   adb install -r "$2" >/dev/null
   make_default
