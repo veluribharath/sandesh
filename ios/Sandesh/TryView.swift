@@ -65,6 +65,15 @@ struct TryView: View {
                 }
             }
             .navigationTitle("Try it")
+            .onAppear {
+                // Screenshots pass `-trySample Bank` to start with an example filled in.
+                if sender.isEmpty, message.isEmpty,
+                   let name = UserDefaults.standard.string(forKey: "trySample"),
+                   let sample = Sample.all.first(where: { $0.title == name }) {
+                    sender = sample.sender
+                    message = sample.body
+                }
+            }
             .toolbar {
                 ToolbarItemGroup(placement: .keyboard) {
                     Spacer()

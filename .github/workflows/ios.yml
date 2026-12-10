@@ -53,6 +53,39 @@ jobs:
             CODE_SIGNING_ALLOWED=NO build | tail -n 40
           test -d build/Build/Products/Debug-iphonesimulator/Sandesh.app/PlugIns/SandeshFilter.appex
 
+      - name: Screenshots in the iPhone simulator
+        working-directory: ios
+        shell: bash
+        run: |
+          UDID=$(xcrun simctl list devices available -j | python3 -c '
+          import json, sys
+          devs = [d for rt, ds in json.load(sys.stdin)["devices"].items() if "iOS" in rt for d in ds if d["name"].startswith("iPhone")]
+          pro = [d for d in devs if "Pro" in d["name"] and "Max" not in d["name"]]
+          print((pro or devs)[-1]["udid"])')
+          xcrun simctl boot "$UDID"
+          xcrun simctl bootstatus "$UDID" -b
+          xcrun simctl status_bar "$UDID" override --time "9:41" --batteryState charged --batteryLevel 100 --cellularBars 4 || true
+          xcrun simctl install "$UDID" build/Build/Products/Debug-iphonesimulator/Sandesh.app
+          mkdir -p screenshots
+          shot() {
+            xcrun simctl launch --terminate-running-process "$UDID" app.sandesh.ios "${@:2}"
+            sleep 6
+            xcrun simctl io "$UDID" screenshot "screenshots/$1.png"
+          }
+          shot 1-setup
+          shot 2-try-bank -startTab try -trySample Bank
+          shot 3-try-scam -startTab try -trySample Scam
+          shot 4-settings -startTab settings
+          xcrun simctl ui "$UDID" appearance dark
+          shot 5-setup-dark
+          ls -la screenshots
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: sandesh-ios-screenshots
+          path: ios/screenshots/
+          retention-days: 7
+
       - uses: actions/upload-artifact@v4
         with:
           name: sandesh-ios-simulator-app
