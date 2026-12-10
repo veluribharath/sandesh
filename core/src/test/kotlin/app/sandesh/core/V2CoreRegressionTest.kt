@@ -135,4 +135,13 @@ class V2CoreRegressionTest {
         assertEquals(p1, p2)
         assertEquals(p1.hashCode(), p2.hashCode())
     }
+
+    @Test fun debitWithAnyOtpOrCardPinFooterIsStillATransaction() {
+        listOf(
+            "Rs 500.00 debited from A/c XX1234 on 10-12-26. Do not share any OTP.",
+            "Rs 500.00 debited from A/c XX1234 on 10-12-26. Never share your card PIN/OTP with anyone.",
+        ).forEach { body ->
+            assertNotNull(FinanceParser.parse("VM-HDFCBK-S", body), body)
+        }
+    }
 }

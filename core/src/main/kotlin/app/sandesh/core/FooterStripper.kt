@@ -6,11 +6,11 @@ package app.sandesh.core
  * causes a real debit alert to be treated as an OTP or promotion.
  */
 object FooterStripper {
-    private val credential = """(?:(?:upi|atm|net\s*banking)\s+)?(?:otp|m?pin|cvv|password|passcode|card\s*(?:no\.?|number))"""
+    private val credential = """(?:(?:upi|atm|card|net\s*banking)\s+)?(?:otp|m?pin|cvv|password|passcode|card\s*(?:no\.?|number))"""
     private val sep = """(?:\s*,\s*(?:or|and)\b|\s*(?:[/,&]|\bor\b|\band\b))\s*"""
 
     private val shareWarning = Regex(
-        """\b(?:never|do\s*not|don'?t|pls\s+do\s*not|please\s+do\s*not)\s+(?:share|disclose|tell|reveal)\s+(?:your\s+|the\s+)?$credential(?:$sep(?:your\s+)?$credential)*""",
+        """\b(?:never|do\s*not|don'?t|pls\s+do\s*not|please\s+do\s*not)\s+(?:share|disclose|tell|reveal)\s+(?:your\s+|the\s+|any\s+)?$credential(?:$sep(?:your\s+|any\s+)?$credential)*""",
         RegexOption.IGNORE_CASE,
     )
 

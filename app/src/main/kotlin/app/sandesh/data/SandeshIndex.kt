@@ -146,8 +146,11 @@ class SandeshIndex private constructor(private val context: Context) {
         if (trimmed.isEmpty()) return@synchronized emptyList()
 
         val ftsQuery = buildFtsQuery(trimmed)
+        // FTS drops symbols ("₹500" would match any "500", "a/c" any "a" and "c"), so a query with
+        // symbols is matched literally instead, as Sandesh always did.
+        val hasSymbols = trimmed.any { !it.isLetterOrDigit() && !it.isWhitespace() }
         val keys = LinkedHashSet<String>()
-        if (ftsQuery != null) {
+        if (ftsQuery != null && !hasSymbols) {
             runCatching {
                 db.rawQuery(
                     """
@@ -165,9 +168,7 @@ class SandeshIndex private constructor(private val context: Context) {
             }
         }
 
-        // Also run LIKE when the query contains symbols/substrings FTS tokenizers split on (e.g. "₹500", "a/c", "@").
-        val needsLike = ftsQuery == null || trimmed.any { !it.isLetterOrDigit() && !it.isWhitespace() }
-        if (needsLike && keys.size < limit) {
+        if (ftsQuery == null || hasSymbols) {
             val like = likePattern(trimmed)
             db.rawQuery(
                 """
