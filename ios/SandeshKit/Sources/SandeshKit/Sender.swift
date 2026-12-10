@@ -29,7 +29,8 @@ public enum MessageType: Equatable {
 public enum SenderParser {
     private static let dltHeader = Pattern(#"^[A-Z]{2}-([A-Z0-9]{3,9})(?:-([PSTG]))?$"#, ignoreCase: false)
     private static let bareEntity = Pattern(#"^[A-Z][A-Z0-9]{5}$"#, ignoreCase: false)
-    private static let phone = Pattern(#"^\+?[0-9][0-9 \-]{7,15}$"#, ignoreCase: false)
+    // Also "+1 (555) 123-4567", "98765.43210" and non-breaking spaces, as iPhones show or paste them.
+    private static let phone = Pattern(#"^\+?\(?[0-9][0-9 \-().\u00A0]{7,20}$"#, ignoreCase: false)
 
     public static func parse(_ address: String) -> Sender {
         let raw = address.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -49,7 +50,7 @@ public enum SenderParser {
         if phone.matchesWhole(raw) {
             let digits = raw.filter(\.isASCIIDigit)
             // 5–6 digit short codes are businesses, not people.
-            return digits.count >= 10 ? .person(number: raw) : .unknown(raw: raw)
+            return (10...15).contains(digits.count) ? .person(number: raw) : .unknown(raw: raw)
         }
         // Some phones strip the operator prefix and show only "HDFCBK".
         if bareEntity.matchesWhole(upper) { return .business(entity: upper, type: nil) }
@@ -81,6 +82,11 @@ public enum SenderKey {
         case let .person(number): return "tel:\(String(number.filter(\.isASCIIDigit).suffix(10)))"
         case let .unknown(raw): return "raw:\(raw.lowercased().filter { !$0.isWhitespace && $0 != "-" })"
         }
+    }
+
+    /// The header behind a business key ("HDFCBK"), to tell apart senders with the same name.
+    public static func header(_ key: String) -> String? {
+        key.hasPrefix("biz:") ? String(key.dropFirst(4)) : nil
     }
 
     /// How a key reads to a person: "HDFC Bank", "98765 43210".

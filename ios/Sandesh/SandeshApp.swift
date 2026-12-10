@@ -5,7 +5,7 @@ import SandeshKit
 struct SandeshApp: App {
     @StateObject private var model = SettingsModel()
     // Which tab opens first. Normally "setup"; screenshots pass `-startTab try` or `-startTab settings`.
-    @State private var tab = UserDefaults.standard.string(forKey: "startTab") ?? "setup"
+    @State private var tab = launchArgument("startTab") ?? "setup"
 
     var body: some Scene {
         WindowGroup {
@@ -39,12 +39,17 @@ final class SettingsModel: ObservableObject {
         settings = storage.load()
     }
 
-    func rule(for sender: String) -> SenderRule? { settings.rule(for: sender) }
+    /// False when the App Group isn't set up: choices then stay in the app and the filter can't see them.
+    var isShared: Bool { storage.isShared }
 
-    /// Sets or clears (nil) the rule for everything from `sender`.
-    func setRule(_ rule: SenderRule?, for sender: String) {
-        let key = SenderKey.of(sender)
-        guard !key.isEmpty else { return }
-        settings.rules[key] = rule
-    }
+    func rule(for sender: String) -> SenderRule? { settings.rule(for: sender) }
+}
+
+/// A `-name value` launch argument, used only by screenshot runs of debug builds.
+func launchArgument(_ name: String) -> String? {
+    #if DEBUG
+    let args = ProcessInfo.processInfo.arguments
+    if let i = args.firstIndex(of: "-\(name)"), i + 1 < args.count { return args[i + 1] }
+    #endif
+    return nil
 }

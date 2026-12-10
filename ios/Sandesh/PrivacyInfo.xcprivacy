@@ -17,6 +17,8 @@
 			<array>
 				<!-- App Group defaults shared by the app and its filter extension. -->
 				<string>1C8F.1</string>
+				<!-- The app's own defaults, used only if the App Group is missing. -->
+				<string>CA92.1</string>
 			</array>
 		</dict>
 	</array>

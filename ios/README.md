@@ -14,6 +14,8 @@ Sandesh answers with a folder, using the same rules as the Android app.
 
 The app itself shows how to switch the filter on, lets you paste a message to see where it goes
 (**Try it**), and has settings plus per-sender choices ("always put this sender in Promotions").
+A choice made from a message that looked like a code also tells Sandesh that sender's "codes"
+aren't codes, like moving a chat out of OTPs on Android.
 
 **Privacy:** sorting runs on the phone. The filter never defers to a server, has no network code
 and keeps nothing. CI fails if network APIs appear under `ios/`.
@@ -52,4 +54,9 @@ turn on Sandesh. **iOS 16–18:** Settings › (Apps ›) Messages › Unknown &
 Sandesh.
 
 Every change under `ios/` runs the **iOS** workflow: the rule tests on Linux, then a
-simulator build on macOS.
+simulator build on macOS. Run it by hand (*Actions › iOS › Run workflow*) to also get simulator
+screenshots of each tab.
+
+Both apps also run the shared cases in [`test-vectors/sorting.tsv`](../test-vectors/sorting.tsv),
+so a rule changed on one side has to keep working on the other. Android-only senders (RCS business
+chats) aren't ported: the iPhone filter only sees SMS senders.

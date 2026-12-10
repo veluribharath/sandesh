@@ -21,7 +21,8 @@ struct Pattern {
         return regex.firstMatch(in: text, range: NSRange(location: 0, length: ns.length)) != nil
     }
 
-    /// Whether the whole of `text` matches, like Kotlin's `matches`.
+    /// Whether the whole of `text` matches, like Kotlin's `matches`. Only the first match is
+    /// checked, so use it with patterns anchored by `^…$`, as all of Sandesh's are.
     func matchesWhole(_ text: String) -> Bool {
         let ns = text as NSString
         guard let m = regex.firstMatch(in: text, range: NSRange(location: 0, length: ns.length)) else { return false }

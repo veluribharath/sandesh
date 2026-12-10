@@ -14,8 +14,18 @@ struct SettingsView: View {
     var body: some View {
         NavigationStack {
             Form {
+                if !model.isShared {
+                    Section {
+                        Label {
+                            Text("The filter can't see these settings, so it uses the defaults. Turn on the App Group \(SettingsStorage.appGroup) for both Sandesh targets in Xcode, then reinstall.")
+                        } icon: {
+                            Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.orange)
+                        }
+                    }
+                }
+
                 Section {
-                    Toggle("Leave codes unsorted", isOn: $model.settings.otpsInMainList)
+                    Toggle("Leave codes unsorted", isOn: $model.settings.leaveCodesUnsorted)
                     Toggle("Send scam texts to Junk", isOn: $model.settings.junkScams)
                     Toggle("Sort offers into Promotions", isOn: $model.settings.sortPromotions)
                 } footer: {
@@ -28,16 +38,24 @@ struct SettingsView: View {
                             .foregroundStyle(.secondary)
                     } else {
                         ForEach(sortedRules) { entry in
-                            HStack {
-                                Text(SenderKey.label(entry.id))
-                                Spacer()
-                                Text(entry.rule.title).foregroundStyle(.secondary)
+                            Picker(selection: ruleBinding(entry.id)) {
+                                ForEach(SenderRule.allCases) { rule in
+                                    Text(rule.title).tag(rule)
+                                }
+                            } label: {
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text(SenderKey.label(entry.id))
+                                    // Two headers can share a name ("HDFC Bank"), so show which one.
+                                    if let header = SenderKey.header(entry.id), header != SenderKey.label(entry.id) {
+                                        Text(header).font(.caption).foregroundStyle(.secondary)
+                                    }
+                                }
                             }
-                            .accessibilityElement(children: .combine)
+                            .pickerStyle(.menu)
                         }
                         .onDelete { offsets in
                             let keys = offsets.map { sortedRules[$0].id }
-                            keys.forEach { model.settings.rules[$0] = nil }
+                            keys.forEach { model.settings.removeRule(key: $0) }
                         }
                     }
                 } header: {
@@ -60,10 +78,17 @@ struct SettingsView: View {
         }
     }
 
+    private func ruleBinding(_ key: String) -> Binding<SenderRule> {
+        Binding(
+            get: { model.settings.rules[key] ?? .personal },
+            set: { model.settings.rules[key] = $0 }
+        )
+    }
+
     private var sortedRules: [RuleEntry] {
         model.settings.rules
             .map { RuleEntry(id: $0.key, rule: $0.value) }
-            .sorted { SenderKey.label($0.id) < SenderKey.label($1.id) }
+            .sorted { (SenderKey.label($0.id), $0.id) < (SenderKey.label($1.id), $1.id) }
     }
 }
 

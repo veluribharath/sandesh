@@ -8,11 +8,25 @@ public struct SettingsStorage {
     static let key = "filterSettings.v1"
 
     private let defaults: UserDefaults
+    /// False when the App Group isn't available and settings fell back to the app's own defaults,
+    /// which the filter can't read. The app warns about it in Settings.
+    public let isShared: Bool
 
     /// Falls back to the app's own defaults when the App Group isn't set up (e.g. unsigned builds),
     /// so the app still works; the filter then uses the built-in defaults.
     public init(defaults: UserDefaults? = UserDefaults(suiteName: SettingsStorage.appGroup)) {
         self.defaults = defaults ?? .standard
+        isShared = defaults != nil && Self.appGroupAvailable
+    }
+
+    /// `UserDefaults(suiteName:)` succeeds even without the App Group entitlement, so on iPhone
+    /// also check that the group's shared folder exists.
+    private static var appGroupAvailable: Bool {
+        #if os(iOS)
+        return FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: appGroup) != nil
+        #else
+        return true
+        #endif
     }
 
     public func load() -> FilterSettings {

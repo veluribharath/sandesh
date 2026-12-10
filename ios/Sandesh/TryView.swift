@@ -50,7 +50,7 @@ struct TryView: View {
                     Section("Goes to") {
                         ResultRow(decision: decision)
                     }
-                    if !SenderKey.of(sender).isEmpty {
+                    if FilterSettings.canHaveRule(sender) {
                         Section {
                             Picker("Always put \(SenderKey.label(SenderKey.of(sender))) in", selection: ruleBinding) {
                                 Text("Sandesh decides").tag(SenderRule?.none)
@@ -59,16 +59,22 @@ struct TryView: View {
                                 }
                             }
                         } footer: {
-                            Text("Codes from this sender are still left unsorted, unless you pick Junk.")
+                            Text(ruleFooter)
+                        }
+                    }
+                    Section {
+                        Button("Clear", role: .destructive) {
+                            sender = ""
+                            message = ""
                         }
                     }
                 }
             }
             .navigationTitle("Try it")
             .onAppear {
-                // Screenshots pass `-trySample Bank` to start with an example filled in.
+                // Screenshots pass `-trySample Bank` to start with an example filled in (debug only).
                 if sender.isEmpty, message.isEmpty,
-                   let name = UserDefaults.standard.string(forKey: "trySample"),
+                   let name = launchArgument("trySample"),
                    let sample = Sample.all.first(where: { $0.title == name }) {
                     sender = sample.sender
                     message = sample.body
@@ -83,11 +89,28 @@ struct TryView: View {
         }
     }
 
+    /// Whether the rules alone (no choice of yours) see this message as a code.
+    private var looksLikeCode: Bool { Classifier.classify(sender, message) == .otp }
+
     private var ruleBinding: Binding<SenderRule?> {
         Binding(
             get: { model.rule(for: sender) },
-            set: { model.setRule($0, for: sender) }
+            set: { model.settings.setRule($0, for: sender, wasCode: looksLikeCode) }
         )
+    }
+
+    private var ruleFooter: String {
+        let key = SenderKey.of(sender)
+        if model.settings.notCodeSenders.contains(key) {
+            return "You told Sandesh this sender's messages aren't codes, so your choice covers them too."
+        }
+        if looksLikeCode && model.rule(for: sender) == nil {
+            return "This looks like a code. If it isn't, pick a folder and Sandesh will stop treating this sender's messages as codes."
+        }
+        if model.rule(for: sender) == .junk { return "Everything from this sender goes to Junk." }
+        return model.settings.leaveCodesUnsorted
+            ? "Codes from this sender are still left unsorted, unless you pick Junk."
+            : "Codes from this sender still go to Transactions, unless you pick Junk."
     }
 }
 
@@ -112,7 +135,7 @@ private struct ResultRow: View {
 
     private var symbol: String {
         switch decision.folder {
-        case .mainList: return "key"
+        case .unsorted: return "key"
         case .iosDefault: return "person"
         case .transactions: return "indianrupeesign.circle"
         case .promotions: return "tag"
