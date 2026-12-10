@@ -47,6 +47,9 @@ android {
         // Sandesh's own screens are English; keep library text (fingerprint prompt, screen reader
         // labels) only in the languages this family's phones use, not the 80-odd others.
         resourceConfigurations += listOf("en", "hi", "te")
+        // Ship native symbol tables in the AAB, so Play Console can read native crashes from
+        // library code (Sandesh has none of its own) and stops warning about missing symbols.
+        ndk { debugSymbolLevel = "SYMBOL_TABLE" }
     }
 
     // One fixed debug key for every build (local and CI), so a new APK installs as an
