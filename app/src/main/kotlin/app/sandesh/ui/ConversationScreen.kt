@@ -191,7 +191,8 @@ fun ConversationScreen(
                     Box {
                         IconButton(onClick = { menu = true }) { Sym(R.drawable.sym_more_vert, "More options") }
                         DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-                            if (!isGroup) DropdownMenuItem(
+                            // Android's block list holds phone numbers; an RCS brand's id can't go there.
+                            if (!isGroup && sender !is Sender.Agent) DropdownMenuItem(
                                 text = { Text("Block") },
                                 leadingIcon = { Sym(R.drawable.sym_block, null) },
                                 onClick = { menu = false; confirmBlock = true },
@@ -405,7 +406,7 @@ private fun Bubble(row: ChatRow.Bubble, showSender: Boolean, selected: Boolean, 
     val (otp, tx) = remember(m.key, m.body) {
         val sender = if (m.isIncoming) SenderParser.parse(m.address) else null
         val otp = if (sender != null && (sender !is Sender.Person || OtpExtractor.looksLikeOtpFromPerson(m.body))) OtpExtractor.extract(m.body) else null
-        val tx = if (sender is Sender.Business) FinanceParser.parse(m.address, m.body) else null
+        val tx = if (sender is Sender.Business || sender is Sender.Agent) FinanceParser.parse(m.address, m.body) else null
         otp to tx
     }
     val bodyText = remember(m.body, fg) { if (m.body.isNotBlank()) linkify(m.body, fg) else null }

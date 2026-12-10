@@ -18,12 +18,28 @@ sealed interface Sender {
     /** A DLT business header. [type] is null when the header has no suffix. */
     data class Business(val entity: String, val type: MessageType?) : Sender
 
-    /** An RCS business chat (BigBasket, AJIO…), with its readable [name]. See [RbmAgent]. */
-    data class Agent(val id: String, val name: String) : Sender
+    /**
+     * An RCS business chat (BigBasket, AJIO…), with its readable [name]. See [RbmAgent].
+     * [verified] when the id carries Google's RBM domain.
+     */
+    data class Agent(val id: String, val name: String) : Sender {
+        val verified: Boolean get() = RbmAgent.isVerified(id)
+    }
 
     /** Anything else (short codes, odd formats). */
     data class Unknown(val raw: String) : Sender
 }
+
+/**
+ * The business behind a sender, for matching banks, wallets and shops: the DLT entity
+ * ("HDFCBK"), or an RCS brand's name ("HDFC Bank Loan"). Null for people and unknown senders.
+ */
+val Sender.entity: String?
+    get() = when (this) {
+        is Sender.Business -> entity
+        is Sender.Agent -> name
+        else -> null
+    }
 
 enum class MessageType { PROMOTIONAL, SERVICE, TRANSACTIONAL, GOVERNMENT }
 

@@ -25,7 +25,13 @@ data class MmsPart(
 ) {
     val isText get() = contentType.startsWith("text/plain")
     val isSmil get() = contentType == "application/smil"
-    val text: String? get() = if (isText) Charsets.decode(data, charset ?: Charsets.UTF8) else null
+    /** An RCS rich card's JSON, kept small so a big JSON file is never read whole. */
+    val isCardJson get() = isRichCardJson(contentType) && data.size <= MAX_CARD_JSON
+    val text: String? get() = when {
+        isText -> Charsets.decode(data, charset ?: Charsets.UTF8)
+        isCardJson -> app.sandesh.core.RichCardText.extract(data.toString(kotlin.text.Charsets.UTF_8)).ifBlank { null }
+        else -> null
+    }
 }
 
 data class MmsHeaders(
@@ -48,7 +54,16 @@ data class MmsPdu(val headers: MmsHeaders, val parts: List<MmsPart> = emptyList(
     /** The message text (all text parts joined). */
     val text: String get() = parts.mapNotNull { it.text }.joinToString("\n").trim()
     /** Photos, videos, audio, contact cards… everything that isn't text or layout. */
-    val attachments: List<MmsPart> get() = parts.filterNot { it.isText || it.isSmil }
+    val attachments: List<MmsPart> get() = parts.filterNot { it.isText || it.isSmil || (it.isCardJson && it.text != null) }
+}
+
+/** Largest rich-card JSON part we read for its text. */
+const val MAX_CARD_JSON = 64 * 1024
+
+/** JSON that may be an RCS rich card ("application/vnd.gsma.botmessage.v1.0+json", "application/json"). */
+fun isRichCardJson(contentType: String): Boolean {
+    val t = contentType.lowercase().substringBefore(';').trim()
+    return t == "application/json" || (t.startsWith("application/vnd.gsma.bot") && t.endsWith("json"))
 }
 
 /** Strips "/TYPE=PLMN" from "+919876543210/TYPE=PLMN". */
