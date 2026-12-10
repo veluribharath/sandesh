@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.SharedPreferences
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
+import app.sandesh.core.SenderKey
 import app.sandesh.core.SpamDetector
 import app.sandesh.core.SpamVerdict
 import app.sandesh.settings.Prefs
@@ -11,7 +12,8 @@ import app.sandesh.settings.Prefs
 /**
  * Decides which chats go to the Spam folder. Nothing is deleted or changed in the SMS database:
  * a spam chat is only hidden from the tabs and stays silent. The user's own word wins both ways:
- * "Not spam" keeps a sender out for good, "Report spam" puts one in. Saved contacts are never spam.
+ * "Not spam" keeps a sender out for good, "Move to spam" puts one in, even a saved contact. Automatic
+ * detection is behind Settings > Try new features; the user's own "Move to spam" always works.
  */
 class SpamFilter private constructor(private val context: Context, private val sp: SharedPreferences) {
     @Volatile private var notSpam: Set<String> = sp.getStringSet(NOT_SPAM, emptySet()).orEmpty().toSet()
@@ -25,29 +27,65 @@ class SpamFilter private constructor(private val context: Context, private val s
     fun markSeen(now: Long = System.currentTimeMillis()) { seenAt = now; sp.edit().putLong(SEEN_AT, now).apply() }
 
     fun verdict(address: String, body: String, incoming: Boolean = true): SpamVerdict? {
+        // Spam goes by sender. A group's address would match one member's number, so groups are
+        // never spam, whatever was said about their members.
+        if (isGroup(address)) return null
+        val keys = keys(address)
+        if (keys.any { it in notSpam }) return null
+        if (keys.any { it in reported }) return SpamVerdict(REPORTED_REASON)
         if (!Prefs.get(context).isOn(app.sandesh.settings.Feature.SPAM)) return null
-        val key = normalize(address)
-        if (key in notSpam) return null
-        if (key in reported) return SpamVerdict("You reported this sender as spam")
         if (!incoming) return null
         if (!Prefs.get(context).hideSpam) return null
-        if (address.contains(',')) return null // group chats
         if (Contacts.isSaved(context, address)) return null
         return SpamDetector.check(address, body)
     }
 
-    /** Back to the inbox, and never flagged again. */
-    fun markNotSpam(addresses: Collection<String>) = update { n, r -> (n + addresses.map(::normalize)) to (r - addresses.map(::normalize).toSet()) }
+    /** Back to the inbox, and never flagged again. Returns what was there before, for Undo. */
+    fun markNotSpam(addresses: Collection<String>): Map<String, Mark> = set(addresses, Mark.NOT_SPAM)
 
-    fun report(addresses: Collection<String>) = update { n, r -> (n - addresses.map(::normalize).toSet()) to (r + addresses.map(::normalize)) }
+    /** Into Spam, with all the sender's future texts. Returns what was there before, for Undo. */
+    fun report(addresses: Collection<String>): Map<String, Mark> = set(addresses, Mark.SPAM)
 
-    private fun update(change: (Set<String>, Set<String>) -> Pair<Set<String>, Set<String>>) = synchronized(this) {
-        val (n, r) = change(notSpam, reported)
-        notSpam = n; reported = r
-        sp.edit().putStringSet(NOT_SPAM, n).putStringSet(REPORTED, r).apply()
+    /** Puts back what [report] or [markNotSpam] returned. */
+    fun restore(before: Map<String, Mark>) = synchronized(this) {
+        before.forEach { (address, mark) -> put(address, mark) }
+        save()
     }
 
+    enum class Mark { NONE, SPAM, NOT_SPAM }
+
+    private fun set(addresses: Collection<String>, mark: Mark): Map<String, Mark> = synchronized(this) {
+        val before = LinkedHashMap<String, Mark>()
+        addresses.filterNot(::isGroup).forEach { a ->
+            if (before.keys.any { SenderKey.of(it) == SenderKey.of(a) }) return@forEach
+            val keys = keys(a)
+            before[a] = when {
+                keys.any { it in reported } -> Mark.SPAM
+                keys.any { it in notSpam } -> Mark.NOT_SPAM
+                else -> Mark.NONE
+            }
+            put(a, mark)
+        }
+        save()
+        before
+    }
+
+    /** Clears every key this sender may be saved under, then saves [mark] under its [SenderKey]. */
+    private fun put(address: String, mark: Mark) {
+        val keys = keys(address)
+        notSpam = notSpam - keys
+        reported = reported - keys
+        when (mark) {
+            Mark.SPAM -> reported = reported + SenderKey.of(address)
+            Mark.NOT_SPAM -> notSpam = notSpam + SenderKey.of(address)
+            Mark.NONE -> Unit
+        }
+    }
+
+    private fun save() = sp.edit().putStringSet(NOT_SPAM, notSpam).putStringSet(REPORTED, reported).apply()
+
     companion object {
+        const val REPORTED_REASON = "You moved this sender to Spam"
         private const val NOT_SPAM = "not_spam"
         private const val REPORTED = "reported"
         private const val SEEN_AT = "seen_at"
@@ -57,7 +95,15 @@ class SpamFilter private constructor(private val context: Context, private val s
             instance ?: SpamFilter(context.applicationContext, context.applicationContext.getSharedPreferences("spam", Context.MODE_PRIVATE)).also { instance = it }
         }
 
-        /** "+91 98111-11111" and "9811111111" are the same sender. */
+        fun isGroup(address: String) = address.contains(',')
+
+        /**
+         * Where a sender may be saved: its [SenderKey] (so AX-BFLFIN-P and VM-BFLFIN-T, or an RBM
+         * agent's two spellings, are one sender), and the older [normalize] key from v0.7.0.
+         */
+        fun keys(address: String): Set<String> = setOf(SenderKey.of(address), normalize(address))
+
+        /** v0.7.0's key: "+91 98111-11111" and "9811111111" are the same sender. */
         fun normalize(address: String): String {
             // An RCS brand is the same sender whether its id is written out or in base32.
             app.sandesh.core.RbmAgent.agentId(address)?.let { return "RBM:" + it.substringBefore('@').uppercase() }

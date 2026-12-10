@@ -171,10 +171,14 @@ class MainActivity : FragmentActivity() {
                 // Turning scam filtering on or off re-sorts the inbox right away.
                 LaunchedEffect(prefs.hideSpam, prefs.isOn(Feature.SPAM)) { viewModel.spamSettingsChanged(prefs.hideSpam, prefs.isOn(Feature.SPAM)) }
                 // A switched-off feature's screen can't stay open.
-                LaunchedEffect(prefs.isOn(Feature.UPCOMING), prefs.isOn(Feature.SPAM)) {
-                    if ((screen == Screen.Upcoming && !prefs.isOn(Feature.UPCOMING)) || (screen == Screen.Spam && !prefs.isOn(Feature.SPAM))) screen = Screen.Inbox
+                LaunchedEffect(prefs.isOn(Feature.UPCOMING)) {
+                    // The Spam folder stays: chats the user moved there are still in it.
+                    if (screen == Screen.Upcoming && !prefs.isOn(Feature.UPCOMING)) screen = Screen.Inbox
                 }
                 val toBin = prefs.isOn(Feature.RECENTLY_DELETED)
+                // Where the Spam folder's back arrow goes: the inbox, or Settings when opened from there.
+                var spamBack by remember { mutableStateOf<Screen>(Screen.Inbox) }
+                var inboxNotice by remember { mutableStateOf<app.sandesh.ui.InboxNotice?>(null) }
                 val nav: @Composable () -> Unit = { HomeNavigationBar(screen, prefs.isOn(Feature.UPCOMING)) { screen = it } }
 
                 when (val s = screen) {
@@ -189,7 +193,11 @@ class MainActivity : FragmentActivity() {
                         onMarkRead = viewModel::markRead,
                         onMoveToCategory = viewModel::moveToCategory,
                         onUndoMove = viewModel::undoMove,
-                        onOpenSpam = { screen = Screen.Spam },
+                        onMoveToSpam = { chats -> viewModel.reportSpam(chats.map { it.address }, chats.map { it.threadId }) },
+                        onUndoSpam = viewModel::undoSpam,
+                        notice = inboxNotice,
+                        onNoticeShown = { inboxNotice = null },
+                        onOpenSpam = { spamBack = Screen.Inbox; screen = Screen.Spam },
                         found = found,
                         starred = starred,
                         newSearch = prefs.isOn(Feature.STARS),
@@ -212,9 +220,10 @@ class MainActivity : FragmentActivity() {
                         LaunchedEffect(Unit) { app.sandesh.data.SpamFilter.get(this@MainActivity).markSeen() }
                         SpamScreen(
                         chats = conversations.orEmpty().filter { it.isSpam },
-                        onBack = { screen = Screen.Inbox },
+                        onBack = { screen = spamBack },
                         onOpen = { screen = Screen.Thread(it.threadId, it.address, back = Screen.Spam) },
                         onNotSpam = { viewModel.markNotSpam(listOf(it.address)) },
+                        onUndoNotSpam = viewModel::undoSpam,
                         onDeleteAll = viewModel::deleteThreads,
                         deleteToBin = toBin,
                     )
@@ -252,7 +261,7 @@ class MainActivity : FragmentActivity() {
                         sims = remember { activeSims(this@MainActivity) },
                         versionName = BuildConfig.VERSION_NAME,
                         bottomBar = nav,
-                        onOpenSpam = { screen = Screen.Spam },
+                        onOpenSpam = { spamBack = Screen.Settings; screen = Screen.Spam },
                         onOpenRecentlyDeleted = { screen = Screen.RecentlyDeleted },
                     )
                     is Screen.Thread -> {
@@ -270,7 +279,16 @@ class MainActivity : FragmentActivity() {
                             onStar = viewModel::toggleStar,
                             focusKey = s.focusKey,
                             deleteToBin = toBin,
-                            onReportSpam = if (!prefs.isOn(Feature.SPAM)) null else ({ viewModel.reportSpam(listOf(s.address)); viewModel.close(); screen = Screen.Inbox }),
+                            onReportSpam = {
+                                viewModel.reportSpam(listOf(s.address), listOf(s.threadId)); viewModel.close(); screen = Screen.Inbox
+                                inboxNotice = app.sandesh.ui.InboxNotice("Chat moved to Spam", viewModel::undoSpam)
+                            },
+                            isSpam = conversations?.let { list -> list.firstOrNull { it.threadId == s.threadId }?.isSpam == true },
+                            // Same as Move to spam: back to the inbox, where the chat now is, with Undo.
+                            onNotSpam = {
+                                viewModel.markNotSpam(listOf(s.address)); viewModel.close(); screen = Screen.Inbox
+                                inboxNotice = app.sandesh.ui.InboxNotice("Chat moved back to your inbox", viewModel::undoSpam)
+                            },
                         )
                     }
                     is Screen.New -> NewMessageScreen(

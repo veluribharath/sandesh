@@ -57,6 +57,8 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.layout.ContentScale
@@ -96,8 +98,11 @@ fun ConversationScreen(
     onBlock: () -> Unit,
     onDeleteMessages: (List<Message>) -> Unit = {},
     initialSelection: Set<String> = emptySet(),
-    /** Null hides "Report spam" (the Spam feature is off). */
+    /** "Move to spam" in the menu; null hides it. */
     onReportSpam: (() -> Unit)? = null,
+    /** The chat is in the Spam folder: the menu offers "Not spam" instead. Null (not known yet) offers neither. */
+    isSpam: Boolean? = false,
+    onNotSpam: () -> Unit = {},
     /** Null hides starring (the feature is off). */
     starred: Set<String>? = null,
     onStar: (List<Message>) -> Unit = {},
@@ -197,8 +202,13 @@ fun ConversationScreen(
                                 leadingIcon = { Sym(R.drawable.sym_block, null) },
                                 onClick = { menu = false; confirmBlock = true },
                             )
-                            if (onReportSpam != null && !isGroup && !Contacts.isSaved(context, address)) DropdownMenuItem(
-                                text = { Text("Report spam") },
+                            if (isGroup || isSpam == null) Unit
+                            else if (isSpam) DropdownMenuItem(
+                                text = { Text("Not spam") },
+                                leadingIcon = { Sym(R.drawable.sym_verified_user, null) },
+                                onClick = { menu = false; onNotSpam() },
+                            ) else if (onReportSpam != null) DropdownMenuItem(
+                                text = { Text("Move to spam") },
                                 leadingIcon = { Sym(R.drawable.sym_report, null) },
                                 onClick = { menu = false; onReportSpam() },
                             )
@@ -352,9 +362,23 @@ fun SelectionBar(
     allStarred: Boolean = false,
     onPin: (() -> Unit)? = null,
     allPinned: Boolean = false,
+    onSpam: (() -> Unit)? = null,
 ) {
     TopAppBar(
-        title = { Text("$count selected") },
+        title = {
+            // With many actions on a small phone or big text, "2 selected" doesn't fit: show just "2".
+            val full = "$count selected"
+            val style = androidx.compose.ui.text.TextStyle.Default.merge(MaterialTheme.typography.titleLarge)
+            val measurer = androidx.compose.ui.text.rememberTextMeasurer()
+            androidx.compose.foundation.layout.BoxWithConstraints {
+                val fits = measurer.measure(full, style, maxLines = 1).size.width <= constraints.maxWidth
+                Text(
+                    if (fits) full else "$count",
+                    maxLines = 1,
+                    modifier = androidx.compose.ui.Modifier.semantics { contentDescription = full },
+                )
+            }
+        },
         navigationIcon = { IconButton(onClick = onClose) { Sym(R.drawable.sym_close, "Clear selection") } },
         actions = {
             if (onPin != null) IconButton(onClick = onPin) {
@@ -366,6 +390,7 @@ fun SelectionBar(
             }
             if (onCopy != null) IconButton(onClick = onCopy) { Sym(R.drawable.sym_content_copy, "Copy text") }
             if (onMove != null) IconButton(onClick = onMove) { Sym(R.drawable.sym_drive_file_move, "Move to category") }
+            if (onSpam != null) IconButton(onClick = onSpam) { Sym(R.drawable.sym_report, "Move to spam") }
             IconButton(onClick = onDelete) { Sym(R.drawable.sym_delete, "Delete") }
         },
         colors = androidx.compose.material3.TopAppBarDefaults.topAppBarColors(

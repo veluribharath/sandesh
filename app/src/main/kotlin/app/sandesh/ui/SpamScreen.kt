@@ -37,6 +37,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.sandesh.R
+import kotlinx.coroutines.launch
 import app.sandesh.data.Contacts
 import app.sandesh.data.Conversation
 
@@ -53,8 +54,19 @@ fun SpamScreen(
     onNotSpam: (Conversation) -> Unit,
     onDeleteAll: (Set<Long>) -> Unit,
     deleteToBin: Boolean = false,
+    onUndoNotSpam: () -> Unit = {},
 ) {
     var confirmDelete by remember { mutableStateOf(false) }
+    val snackbar = remember { androidx.compose.material3.SnackbarHostState() }
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    val notSpam: (Conversation) -> Unit = { c ->
+        onNotSpam(c)
+        scope.launch {
+            snackbar.currentSnackbarData?.dismiss()
+            val r = snackbar.showSnackbar("Moved back to your inbox", actionLabel = "Undo", duration = androidx.compose.material3.SnackbarDuration.Long)
+            if (r == androidx.compose.material3.SnackbarResult.ActionPerformed) onUndoNotSpam()
+        }
+    }
     androidx.activity.compose.BackHandler(onBack = onBack)
     Scaffold(
         topBar = {
@@ -66,9 +78,10 @@ fun SpamScreen(
                 },
             )
         },
+        snackbarHost = { androidx.compose.material3.SnackbarHost(snackbar) },
     ) { padding ->
         if (chats.isEmpty()) {
-            EmptyState(R.drawable.sym_verified_user, "No spam", "Messages that look like scams will wait here, silently.", Modifier.padding(padding))
+            EmptyState(R.drawable.sym_verified_user, "No spam", "Messages that look like scams, and chats you move here, will wait here silently.", Modifier.padding(padding))
             return@Scaffold
         }
         LazyColumn(
@@ -78,14 +91,14 @@ fun SpamScreen(
         ) {
             item {
                 Text(
-                    "These look like scams (fake KYC or electricity warnings, prizes, job offers), or come from senders you reported. " +
+                    "These look like scams (fake KYC or electricity warnings, prizes, job offers), or come from senders you moved here. " +
                         "They arrive silently. Never share an OTP or click their links.",
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(bottom = 4.dp),
                 )
             }
-            items(chats, key = { it.threadId }) { c -> SpamCard(c, { onOpen(c) }, { onNotSpam(c) }) }
+            items(chats, key = { it.threadId }) { c -> SpamCard(c, { onOpen(c) }, { notSpam(c) }) }
         }
     }
     if (confirmDelete) AlertDialog(

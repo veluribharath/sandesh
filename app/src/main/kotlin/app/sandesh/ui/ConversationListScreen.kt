@@ -71,6 +71,7 @@ import app.sandesh.core.Category
 import app.sandesh.core.Direction
 import app.sandesh.data.Contacts
 import app.sandesh.data.Conversation
+import app.sandesh.data.SpamFilter
 import app.sandesh.data.Message
 import kotlinx.coroutines.launch
 
@@ -113,6 +114,12 @@ fun ConversationListScreen(
     /** A Mark all read button at the top of a tab that has unread chats. */
     markAllRead: Boolean = false,
     tabStyle: TabStyle = TabStyle.SCROLL,
+    /** Hides the chats' senders in the Spam folder; null hides the button. */
+    onMoveToSpam: ((List<Conversation>) -> Unit)? = null,
+    onUndoSpam: () -> Unit = {},
+    /** A one-time snackbar to show on arrival, e.g. after "Move to spam" in a chat. */
+    notice: InboxNotice? = null,
+    onNoticeShown: () -> Unit = {},
 ) {
     val context = LocalContext.current
     val haptics = rememberHaptics()
@@ -129,6 +136,32 @@ fun ConversationListScreen(
     val snackbar = remember { SnackbarHostState() }
     val selecting = selected.isNotEmpty()
     androidx.activity.compose.BackHandler(enabled = selecting) { selected = emptySet() }
+    fun showUndo(message: String, onUndo: () -> Unit) = scope.launch {
+        snackbar.currentSnackbarData?.dismiss()
+        val result = snackbar.showSnackbar(message, actionLabel = "Undo", duration = SnackbarDuration.Long)
+        if (result == SnackbarResult.ActionPerformed) onUndo()
+    }
+    LaunchedEffect(notice) {
+        val n = notice ?: return@LaunchedEffect
+        onNoticeShown()
+        showUndo(n.message, n.onUndo)
+    }
+    // Spam goes by sender, so group chats can't be moved there.
+    val moveToSpam: ((List<Conversation>) -> Unit)? = onMoveToSpam?.takeIf {
+        conversations.orEmpty().any { it.threadId in selected && !SpamFilter.isGroup(it.address) }
+    }?.let { move ->
+        { all ->
+            val chats = all.filterNot { SpamFilter.isGroup(it.address) }
+            val groups = all.size - chats.size
+            selected = emptySet()
+            if (chats.isNotEmpty()) {
+                move(chats)
+                haptics.confirm()
+                val what = (if (chats.size == 1) "Chat" else "${chats.size} chats") + " moved to Spam"
+                showUndo(if (groups == 0) what else "$what. Group chats stay.", onUndoSpam)
+            }
+        }
+    }
     val toggle: (Conversation) -> Unit = { c ->
         // Someone who found press-and-hold on their own doesn't need the tip.
         if (selected.isEmpty() && longPressTip) onDismissTip()
@@ -139,7 +172,10 @@ fun ConversationListScreen(
     // Likely scams stay out of the tabs; they wait in the Spam folder.
     val inbox = remember(conversations) { conversations.orEmpty().filterNot { it.isSpam } }
     val spamCount = remember(conversations) { conversations.orEmpty().count { it.isSpam } }
-    val newSpam = remember(conversations, spamSeenAt) { conversations.orEmpty().count { it.isSpam && it.unread > 0 && it.date > spamSeenAt } }
+    val newSpam = remember(conversations, spamSeenAt) { conversations.orEmpty().count {
+        // Only what Sandesh hid on its own: chats you moved to Spam yourself need no announcing.
+        it.isSpam && it.spamReason != app.sandesh.data.SpamFilter.REPORTED_REASON && it.unread > 0 && it.date > spamSeenAt
+    } }
     val unreadByTab = remember(inbox) {
         inbox.filter { it.unread > 0 }.groupingBy { it.category }.eachCount()
     }
@@ -193,6 +229,7 @@ fun ConversationListScreen(
                 onMove = { picking = true },
                 onPin = if (pinned == null) null else ({ onTogglePin(selected); haptics.confirm(); selected = emptySet() }),
                 allPinned = pinned != null && selected.all { it in pinned },
+                onSpam = moveToSpam?.let { m -> { m(conversations.orEmpty().filter { it.threadId in selected }) } },
             ) else Column(Modifier.statusBarsPadding()) {
                 SearchPill(
                     searching = searching,
@@ -257,6 +294,7 @@ fun ConversationListScreen(
             MoveToCategoryDialog(
                 chats = chats,
                 onDismiss = { picking = false },
+                onSpam = moveToSpam?.let { m -> { picking = false; m(chats) } },
                 onPick = { to ->
                     picking = false
                     selected = emptySet()
@@ -675,6 +713,12 @@ private fun EmptyForCategory(c: Category) = when (c) {
 }
 
 /**
+ * A snackbar the inbox shows once when it opens, with Undo. Not a data class on purpose: each
+ * notice is new by identity, so two with the same text in a row both show.
+ */
+class InboxNotice(val message: String, val onUndo: () -> Unit)
+
+/**
  * Picks the right tab for the selected chats when the automatic sorting got it wrong.
  * The choice is remembered per sender, so their new messages land there too.
  */
@@ -683,6 +727,8 @@ internal fun MoveToCategoryDialog(
     chats: List<Conversation>,
     onDismiss: () -> Unit,
     onPick: (Category?) -> Unit,
+    /** Adds a Spam row; null leaves it out. */
+    onSpam: (() -> Unit)? = null,
 ) {
     val colors = MaterialTheme.colorScheme
     val current = chats.map { it.category }.toSet()
@@ -706,6 +752,10 @@ internal fun MoveToCategoryDialog(
                 if (anyOverridden) {
                     androidx.compose.material3.HorizontalDivider(Modifier.padding(vertical = 8.dp))
                     PickerRow(R.drawable.sym_auto_mode, "Automatic", "Let Sandesh sort ${if (chats.size == 1) "it" else "them"} again", false) { onPick(null) }
+                }
+                if (onSpam != null) {
+                    androidx.compose.material3.HorizontalDivider(Modifier.padding(vertical = 8.dp))
+                    PickerRow(R.drawable.sym_report, "Spam", "Out of your tabs, with no alerts", false, onSpam)
                 }
             }
         },

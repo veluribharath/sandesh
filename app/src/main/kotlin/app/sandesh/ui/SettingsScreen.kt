@@ -160,8 +160,8 @@ fun SettingsScreen(
                             "Fake KYC, electricity, prize and job texts from unknown numbers arrive silently in Spam. Nothing is deleted.",
                             prefs.hideSpam, prefs::updateHideSpam,
                         )
-                        LinkRow(R.drawable.sym_report, "Spam", "See what was moved, or put it back", onOpenSpam)
                     }
+                    LinkRow(R.drawable.sym_report, "Spam", "See what was moved, or put it back", onOpenSpam)
                     if (prefs.isOn(Feature.RECENTLY_DELETED)) {
                         LinkRow(R.drawable.sym_restore_from_trash, "Recently deleted", "Put back chats deleted in the last 30 days", onOpenRecentlyDeleted)
                     }

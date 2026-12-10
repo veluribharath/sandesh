@@ -64,7 +64,7 @@ class MoveToCategoryScreenshotTest {
     private val nav: @Composable () -> Unit = { HomeNavigationBar(Screen.Inbox) {} }
 
     @Test fun selected() = shot("move-selected") {
-        ConversationListScreen(inbox, null, {}, {}, {}, nav, initialTab = Category.PROMOTIONS, initialSelection = setOf(40L))
+        ConversationListScreen(inbox, null, {}, {}, {}, nav, initialTab = Category.PROMOTIONS, initialSelection = setOf(40L), onMoveToSpam = {})
     }
 
     @Test fun deleteToRecentlyDeleted() = screenShot("delete-to-bin") {
@@ -74,7 +74,7 @@ class MoveToCategoryScreenshotTest {
     @Test fun picker() = screenShot("move-picker") {
         ConversationListScreen(
             inbox, null, {}, {}, {}, nav,
-            initialTab = Category.PROMOTIONS, initialSelection = setOf(40L), initialPicker = true,
+            initialTab = Category.PROMOTIONS, initialSelection = setOf(40L), initialPicker = true, onMoveToSpam = {},
         )
     }
 
