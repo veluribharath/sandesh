@@ -294,26 +294,30 @@ private sealed interface ChatRow {
 }
 
 private fun chatRows(messages: List<Message>): List<ChatRow> {
-    val out = ArrayList<ChatRow>()
+    val out = ArrayList<ChatRow>(messages.size + 16)
+    // One calendar for the whole chat: making one per message was most of the cost of opening a long chat.
+    val cal = Calendar.getInstance()
+    val days = LongArray(messages.size) { dayKey(messages[it].date, cal) }
     var lastDay = -1L
+    fun together(a: Int, b: Int): Boolean {
+        val x = messages.getOrNull(a) ?: return false
+        val y = messages.getOrNull(b) ?: return false
+        return x.isIncoming == y.isIncoming && x.address == y.address &&
+            days[a] == days[b] && kotlin.math.abs(y.date - x.date) < 10 * 60_000
+    }
     messages.forEachIndexed { i, m ->
-        val day = dayKey(m.date)
+        val day = days[i]
         if (day != lastDay) {
             out += ChatRow.Day(dayLabel(m.date), "d$day")
             lastDay = day
         }
-        val prev = messages.getOrNull(i - 1)
-        val next = messages.getOrNull(i + 1)
-        fun together(a: Message?, b: Message?) = a != null && b != null &&
-            a.isIncoming == b.isIncoming && a.address == b.address &&
-            dayKey(a.date) == dayKey(b.date) && kotlin.math.abs(b.date - a.date) < 10 * 60_000
-        out += ChatRow.Bubble(m, first = !together(prev, m), last = !together(m, next))
+        out += ChatRow.Bubble(m, first = !together(i - 1, i), last = !together(i, i + 1))
     }
     return out
 }
 
-private fun dayKey(millis: Long): Long {
-    val c = Calendar.getInstance().apply { timeInMillis = millis }
+private fun dayKey(millis: Long, c: Calendar = Calendar.getInstance()): Long {
+    c.timeInMillis = millis
     return c.get(Calendar.YEAR) * 1000L + c.get(Calendar.DAY_OF_YEAR)
 }
 
@@ -397,8 +401,15 @@ private fun Bubble(row: ChatRow.Bubble, showSender: Boolean, selected: Boolean, 
     }
     // From a phone number only a service-style code ("OTP", "verification code") gets the
     // Copy chip, as in the inbox: a friend's "gate code is 4582" is just a message.
-    val otp = if (m.isIncoming && (SenderParser.parse(m.address) !is Sender.Person || OtpExtractor.looksLikeOtpFromPerson(m.body))) OtpExtractor.extract(m.body) else null
-    val tx = if (m.isIncoming && SenderParser.parse(m.address) is Sender.Business) FinanceParser.parse(m.address, m.body) else null
+    // Parsed once per message, not again on every redraw while scrolling.
+    val (otp, tx) = remember(m.key, m.body) {
+        val sender = if (m.isIncoming) SenderParser.parse(m.address) else null
+        val otp = if (sender != null && (sender !is Sender.Person || OtpExtractor.looksLikeOtpFromPerson(m.body))) OtpExtractor.extract(m.body) else null
+        val tx = if (sender is Sender.Business) FinanceParser.parse(m.address, m.body) else null
+        otp to tx
+    }
+    val bodyText = remember(m.body, fg) { if (m.body.isNotBlank()) linkify(m.body, fg) else null }
+    val time = remember(m.date) { android.text.format.DateFormat.getTimeFormat(context).format(java.util.Date(m.date)) }
 
     Column(
         Modifier
@@ -423,7 +434,7 @@ private fun Bubble(row: ChatRow.Bubble, showSender: Boolean, selected: Boolean, 
                     if (a.isImage) AttachmentImage(a.uri)
                     else Text("📎 ${a.contentType}", style = MaterialTheme.typography.bodyMedium)
                 }
-                if (m.body.isNotBlank()) Text(linkify(m.body, fg), style = MaterialTheme.typography.bodyLarge, color = fg)
+                if (bodyText != null) Text(bodyText, style = MaterialTheme.typography.bodyLarge, color = fg)
                 if (otp != null) {
                     Spacer(Modifier.height(10.dp))
                     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -448,7 +459,7 @@ private fun Bubble(row: ChatRow.Bubble, showSender: Boolean, selected: Boolean, 
                     Spacer(Modifier.width(4.dp))
                 }
                 Text(
-                    android.text.format.DateFormat.getTimeFormat(context).format(java.util.Date(m.date)),
+                    time,
                     style = MaterialTheme.typography.labelSmall,
                     color = colors.onSurfaceVariant,
                 )
@@ -477,12 +488,15 @@ private fun status(m: Message): Triple<Int, String, androidx.compose.ui.graphics
     }
 }
 
+private val PHONE = Regex("""(?<!\d)((\+91[\s-]?)?[6-9]\d{9}|18[06]0[\s-]?\d{3}[\s-]?\d{4})(?!\d)""")
+private val SCHEME = Regex("""^https?://""", RegexOption.IGNORE_CASE)
+
 /** Web links and phone numbers in a message become tappable. */
 private fun linkify(body: String, color: androidx.compose.ui.graphics.Color): AnnotatedString {
     val style = TextLinkStyles(SpanStyle(color = color, textDecoration = TextDecoration.Underline, fontWeight = FontWeight.Medium))
     val spans = buildList {
         Patterns.WEB_URL.matcher(body).let { mt -> while (mt.find()) add(Triple(mt.start(), mt.end(), "url")) }
-        Regex("""(?<!\d)((\+91[\s-]?)?[6-9]\d{9}|18[06]0[\s-]?\d{3}[\s-]?\d{4})(?!\d)""").findAll(body).forEach { add(Triple(it.range.first, it.range.last + 1, "tel")) }
+        PHONE.findAll(body).forEach { add(Triple(it.range.first, it.range.last + 1, "tel")) }
     }.sortedBy { it.first }
     if (spans.isEmpty()) return AnnotatedString(body)
     return buildAnnotatedString {
@@ -494,7 +508,7 @@ private fun linkify(body: String, color: androidx.compose.ui.graphics.Color): An
             val target = when (kind) {
                 "tel" -> "tel:" + text.filter { it.isDigit() || it == '+' }
                 // "HTTPS://Bank.in" is a full link too; only bare "bank.in/x" needs a scheme.
-                else -> Regex("""^https?://""", RegexOption.IGNORE_CASE).find(text)
+                else -> SCHEME.find(text)
                     ?.let { m -> m.value.lowercase() + text.substring(m.value.length) } ?: "https://$text"
             }
             withLink(LinkAnnotation.Url(target, style)) { append(text) }

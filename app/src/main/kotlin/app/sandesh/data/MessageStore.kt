@@ -10,6 +10,7 @@ import app.sandesh.core.FinanceParser
 import app.sandesh.core.Transaction
 
 /** One SMS or MMS in a conversation. */
+@androidx.compose.runtime.Immutable
 data class Message(
     val id: Long,
     val threadId: Long,
@@ -30,7 +31,8 @@ data class Message(
 /** A transaction plus where it came from, for the Finance screen. */
 data class FinanceItem(val tx: Transaction, val date: Long, val threadId: Long, val address: String)
 
-/** One row in the conversation list. */
+/** One row in the conversation list. Everything a row shows is worked out once, off the main thread. */
+@androidx.compose.runtime.Immutable
 data class Conversation(
     val threadId: Long,
     /** One address, or several joined by ", " for a group conversation. */
@@ -43,9 +45,15 @@ data class Conversation(
     val overridden: Boolean = false,
     /** Why this chat is in the Spam folder, or null when it isn't. */
     val spamReason: String? = null,
+    /** Contact names as the row shows them, or null to look them up when drawn (tests). */
+    val name: String? = null,
+    /** The code to show in big digits, for an OTP chat. */
+    val otp: String? = if (category == Category.OTP) OtpExtractor.extract(snippet) else null,
+    /** The amount chip, for a bank chat. */
+    val tx: Transaction? = if (category == Category.TRANSACTIONS) FinanceParser.parse(address, snippet) else null,
 ) {
     val isSpam get() = spamReason != null
-    val recipients get() = address.split(", ").filter { it.isNotBlank() }
+    val recipients: List<String> = address.split(", ").filter { it.isNotBlank() }
     val isGroup get() = recipients.size > 1
 }
 
@@ -70,41 +78,74 @@ class MessageStore(private val context: Context) {
         Telephony.Sms.READ,
     )
 
+    private companion object {
+        /** Just enough to find each thread's newest message and count unread ones. */
+        val LIGHT = arrayOf(Telephony.Sms._ID, Telephony.Sms.THREAD_ID, Telephony.Sms.DATE, Telephony.Sms.TYPE, Telephony.Sms.READ)
+    }
+
     private val mms = MmsStore(context)
     private val overrides = SavedOverrides.get(context)
     private val spam = SpamFilter.get(context)
 
-    /** Newest message of each conversation (SMS or MMS), sorted newest first. */
+    /**
+     * Newest message of each conversation (SMS or MMS), sorted newest first.
+     *
+     * Two passes keep this fast on a phone with years of SMS: the first walks the newest
+     * [scanLimit] messages reading only small columns (no bodies), to find each thread's newest
+     * message and its unread count; the second fetches body and sender for just those newest
+     * messages, one row per chat. Reading every body used to move megabytes across processes.
+     */
     fun conversations(scanLimit: Int = 8000): List<Conversation> {
-        val latest = HashMap<Long, Message>()
+        val latestId = HashMap<Long, Long>()     // thread -> newest SMS id
+        val latestDate = HashMap<Long, Long>()
         val unread = HashMap<Long, Int>()
-        query(null, null, "${Telephony.Sms.DATE} DESC", scanLimit) { m ->
-            if (m.threadId !in latest) latest[m.threadId] = m
-            if (m.isIncoming && !m.read) unread[m.threadId] = (unread[m.threadId] ?: 0) + 1
+        resolver.query(Telephony.Sms.CONTENT_URI, LIGHT, null, null, "${Telephony.Sms.DATE} DESC")?.use { c ->
+            var n = 0
+            while (n < scanLimit && c.moveToNext()) {
+                n++
+                val thread = c.getLong(1)
+                if (thread !in latestId) { latestId[thread] = c.getLong(0); latestDate[thread] = c.getLong(2) }
+                if (c.getInt(3) == Telephony.Sms.MESSAGE_TYPE_INBOX && c.getInt(4) == 0) unread[thread] = (unread[thread] ?: 0) + 1
+            }
+        }
+        val latest = HashMap<Long, Message>(latestId.size * 2)
+        latestId.values.chunked(500).forEach { ids ->
+            query("${Telephony.Sms._ID} IN (${ids.joinToString(",")})", null, "${Telephony.Sms.DATE} DESC") { m ->
+                if (m.threadId !in latest) latest[m.threadId] = m
+            }
         }
         // MMS: keep a row only if it's newer than the thread's newest SMS.
+        val newerMms = HashMap<Long, MmsStore.Row>()
         mms.rows(null, null, limit = 2000).forEach { row ->
             if (row.box == Telephony.Mms.MESSAGE_BOX_INBOX && !row.read) unread[row.threadId] = (unread[row.threadId] ?: 0) + 1
-            val current = latest[row.threadId]
-            if (current == null || (!current.isMms && row.date > current.date)) latest[row.threadId] = mmsMessage(row, "")
+            val smsDate = latestDate[row.threadId]
+            if (row.threadId !in newerMms && (smsDate == null || row.date > smsDate)) newerMms[row.threadId] = row
+        }
+        newerMms.forEach { (thread, row) ->
+            // The MMS may have been deleted since the scan above: fall back to the SMS, or drop the chat.
+            val full = runCatching { mmsMessage(row, null) }.getOrNull()
+            if (full != null) latest[thread] = full
         }
         val recipients = threadRecipients(context)
-        return latest.values.sortedByDescending { it.date }.mapNotNull { m0 ->
-            // The MMS may have been deleted since the scan above: drop the row rather than crash.
-            val m = if (m0.isMms) mms.rows("${Telephony.Mms._ID} = ${m0.id}", null).firstOrNull()?.let { mmsMessage(it, null) } ?: return@mapNotNull null else m0
-            val address = recipients[m.threadId]?.takeIf { it.isNotEmpty() }?.joinToString(", ") ?: m.address
+        return latest.values.sortedByDescending { it.date }.map { m ->
+            val people = recipients[m.threadId]?.filter { it.isNotBlank() }?.takeIf { it.isNotEmpty() }
+            val address = people?.joinToString(", ") ?: m.address
+            val category = overrides.classify(address, m.body)
+            val snippet = m.body.ifBlank { if (m.attachments.isNotEmpty()) "📷 Photo" else "" }
             Conversation(
                 threadId = m.threadId,
                 address = address,
-                snippet = m.body.ifBlank { if (m.attachments.isNotEmpty()) "📷 Photo" else "" },
+                snippet = snippet,
                 date = m.date,
                 unread = unread[m.threadId] ?: 0,
                 // A conversation's tab follows its sender and newest message,
                 // unless the user moved this sender to a tab of their choice.
-                category = overrides.classify(address, m.body),
+                category = category,
                 overridden = overrides.forAddress(address) != null,
                 // Detection reads only what the sender wrote; a sender the user reported stays in Spam either way.
                 spamReason = spam.verdict(address, m.body, incoming = m.isIncoming)?.reason,
+                // Looked up here, off the main thread, so scrolling the inbox never waits on Contacts.
+                name = address.split(", ").filter { it.isNotBlank() }.joinToString(", ") { Contacts.displayName(context, it) },
             )
         }
     }
