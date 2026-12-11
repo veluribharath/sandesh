@@ -102,7 +102,21 @@ class PerfReceiver : BroadcastReceiver() {
                 participants = setOf(address), dateMillis = now - ago * 60_000,
             )
         }
-        Log.i(TAG, "seeded RCS chats: ${chats.joinToString { it.first }}")
+        // The shape Google Messages really writes (read off a Galaxy S21+): the chat's address is
+        // base32("<id with @ as __AT__>_;_<Display Name>_;_<colour>")@bot.rcs.google.com, while
+        // each message's own sender is the plain agent id.
+        val real = listOf(
+            Triple("fashion_factory_kp8x2q1a_agent@rbm.goog", "Fashion Factory", "The BIGGEST DEAL of the Year is HERE @FASHION FACTORY! Get FLAT 60% OFF on Puma, Adidas & more. Hurry! *T&C Apply."),
+            Triple("cfc_c_for_cover_h5t9x2k1_agent@rbm.goog", "C For Cover", "Paatha Cover enni rojulu vaadatharu? Kotha Style tho phone ni meripistharu!"),
+        )
+        real.forEachIndexed { i, (id, name, body) ->
+            val chat = b32("${id.replace("@", "__AT__")}_;_${name}_;_#1B5E20") + "@bot.rcs.google.com"
+            store.insert(
+                box = Telephony.Mms.MESSAGE_BOX_INBOX, from = id, to = emptyList(), parts = listOf(image, text(body)),
+                participants = setOf(chat), dateMillis = now - (3 + i) * 60_000L,
+            )
+        }
+        Log.i(TAG, "seeded RCS chats: ${chats.joinToString { it.first }}, ${real.joinToString { it.second }}")
     }
 
     private fun bench(context: Context, runs: Int) {

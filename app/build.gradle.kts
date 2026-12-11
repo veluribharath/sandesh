@@ -42,8 +42,8 @@ android {
         applicationId = "io.github.veluribharath.sandesh"
         minSdk = 26 // Android 8.0+
         targetSdk = 36
-        versionCode = 20
-        versionName = "0.12.0"
+        versionCode = 21
+        versionName = "0.12.1"
         // Sandesh's own screens are English; keep library text (fingerprint prompt, screen reader
         // labels) only in the languages this family's phones use, not the 80-odd others.
         resourceConfigurations += listOf("en", "hi", "te")
