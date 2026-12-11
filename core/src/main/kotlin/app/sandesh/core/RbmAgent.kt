@@ -59,7 +59,8 @@ object RbmAgent {
             }
             // Any other domain is an email address, not an RCS agent.
             '@' in lower -> null
-            else -> fields(lower)?.takeIf { (id, name) -> withDomain.matches(id) || bare.matches(id) || (name != null && anyId.matches(id)) }?.toInfo()
+            // Without Google's wrapper, only a real agent id shape counts, so no sender can claim a brand name.
+            else -> fields(lower)?.takeIf { (id, _) -> withDomain.matches(id) || bare.matches(id) }?.toInfo()
         }
     }
 

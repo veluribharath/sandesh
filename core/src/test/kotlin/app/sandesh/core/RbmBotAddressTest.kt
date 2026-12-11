@@ -62,6 +62,8 @@ class RbmBotAddressTest {
         assertNull(RbmAgent.parse("not-base32!$bot"))
         assertNull(RbmAgent.parse("aaaaaaaaaaaaaaaaaaaaaaaa$bot")) // decodes to control bytes
         assertIs<Sender.Unknown>(SenderParser.parse("someone@example.com"))
+        // Without the wrapper, a made-up id can't claim a business name.
+        assertNull(RbmAgent.parse("onxw2zlpnzsv6o27ijqw42zakn2xa4dpoj2a")) // "someone_;_Bank Support"
     }
 
     @Test fun idsWithoutAgentDropTheirRandomTail() {
