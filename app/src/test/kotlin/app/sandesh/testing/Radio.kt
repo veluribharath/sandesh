@@ -35,7 +35,8 @@ object GsmPdu {
     /**
      * An SMS-DELIVER (an incoming SMS) from [from] (a number such as "+919811111111" or a sender
      * name such as "AX-HDFCBK") with [text] in the GSM 7-bit alphabet (letters, digits, plain
-     * punctuation). [concat] = (reference, total parts, this part) marks one part of a long SMS.
+     * punctuation). [concat] = (reference, total parts, this part) marks one part of a long SMS,
+     * with an 8-bit concatenation header (IEI 0x00).
      */
     fun deliver(from: String, text: String, concat: Triple<Int, Int, Int>? = null): ByteArray {
         val out = ByteArrayOutputStream()
@@ -45,7 +46,7 @@ object GsmPdu {
         out.write(0x00) // TP-PID
         out.write(0x00) // TP-DCS: GSM 7-bit
         out.write(TIMESTAMP)
-        val header = concat?.let { (ref, total, seq) -> byteArrayOf(0x05, 0x00, 0x03, ref.toByte(), total.toByte(), seq.toByte()) }
+        val header = concat?.let { (ref, total, seq) -> byteArrayOf(0x00, 0x03, ref.toByte(), total.toByte(), seq.toByte()) }
         val (septets, packed) = pack7(text, header)
         out.write(septets)
         out.write(packed)
@@ -90,7 +91,7 @@ object GsmPdu {
         val bits = ArrayList<Boolean>()
         fun put(value: Int, n: Int) = repeat(n) { bits += (value shr it) and 1 == 1 }
         if (header != null) {
-            put(header.size, 8)
+            put(header.size, 8) // UDHL: the header's length, not counting this byte
             header.forEach { put(it.toInt() and 0xFF, 8) }
             while (bits.size % 7 != 0) bits += false // fill bits up to a septet boundary
         }

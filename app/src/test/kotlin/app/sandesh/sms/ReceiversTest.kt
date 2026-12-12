@@ -80,13 +80,21 @@ class ReceiversTest {
     @Test fun aLongSmsInPartsIsSavedAsOneMessage() {
         val first = "Your parcel is out for delivery and will reach you between 2 and 5 pm today. Please keep the "
         val second = "exact amount ready for the cash on delivery order. Thank you for shopping with us."
-        SmsDeliverReceiver().receive(
-            context,
-            smsDeliverIntent(
-                GsmPdu.deliver("+919822222222", first, concat = Triple(7, 2, 1)),
-                GsmPdu.deliver("+919822222222", second, concat = Triple(7, 2, 2)),
-            ),
+        val parts = listOf(
+            GsmPdu.deliver("+919822222222", first, concat = Triple(7, 2, 1)),
+            GsmPdu.deliver("+919822222222", second, concat = Triple(7, 2, 2)),
         )
+        // Android reads each PDU as part n of 2 of message 7, with its own text intact.
+        parts.forEachIndexed { i, pdu ->
+            val sms = android.telephony.SmsMessage.createFromPdu(pdu, "3gpp")
+            val wrapped = android.telephony.SmsMessage::class.java.getDeclaredField("mWrappedSmsMessage").apply { isAccessible = true }.get(sms)
+            val header = wrapped.javaClass.getMethod("getUserDataHeader").invoke(wrapped)
+            val concat = header.javaClass.getField("concatRef").get(header)
+            fun field(n: String) = concat.javaClass.getField(n).getInt(concat)
+            assertEquals(listOf(7, 2, i + 1), listOf(field("refNumber"), field("msgCount"), field("seqNumber")))
+            assertEquals(if (i == 0) first else second, sms.displayMessageBody)
+        }
+        SmsDeliverReceiver().receive(context, smsDeliverIntent(*parts.toTypedArray()))
         assertEquals(first + second, db.rows("sms").single()["body"])
         assertEquals(1, notifications.size)
     }
