@@ -1,0 +1,156 @@
+package app.sandesh.ui
+
+import android.Manifest
+import android.app.NotificationManager
+import android.os.Looper
+import android.provider.Telephony
+import app.sandesh.core.Category
+import app.sandesh.data.MessageStore
+import app.sandesh.notify.Notifications
+import app.sandesh.settings.Feature
+import app.sandesh.settings.Prefs
+import app.sandesh.testing.FakeTelephonyProvider
+import app.sandesh.testing.RecordingSmsManager
+import app.sandesh.testing.resetAppSingletons
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowSubscriptionManager
+
+/** The inbox's actions end to end: open, send, delete with undo, delete for good. */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [35], shadows = [RecordingSmsManager::class])
+class InboxViewModelTest {
+    private val context get() = RuntimeEnvironment.getApplication()
+    private lateinit var db: FakeTelephonyProvider
+    private lateinit var vm: InboxViewModel
+    private val owner = androidx.lifecycle.ViewModelStore()
+
+    @Before fun setUp() {
+        resetAppSingletons()
+        RecordingSmsManager.clear()
+        ShadowSubscriptionManager.setDefaultSmsSubscriptionId(-1)
+        shadowOf(context).grantPermissions(Manifest.permission.POST_NOTIFICATIONS)
+        db = FakeTelephonyProvider.install()
+        val store = MessageStore(context)
+        store.insertIncoming("+919811111111", "Are you home?", 1_000, null)
+        store.insertIncoming("+919811111111", "Call me", 2_000, null)
+        store.insertIncoming("AX-HDFCBK", "482913 is your OTP for login. Do not share it with anyone.", 3_000, null)
+    }
+
+    @After fun tearDown() {
+        // Stop the model's background work before Robolectric tears down the app.
+        owner.clear()
+    }
+
+    /** Runs the main thread's queued work while waiting for the model's IO work to land. */
+    private fun waitUntil(check: () -> Boolean) {
+        val end = System.currentTimeMillis() + 10_000
+        while (System.currentTimeMillis() < end) {
+            shadowOf(Looper.getMainLooper()).idle()
+            if (runCatching(check).getOrDefault(false)) return
+            Thread.sleep(20)
+        }
+        throw AssertionError("condition not met in time")
+    }
+
+    private fun start(bin: Boolean): InboxViewModel {
+        Prefs.get(context).setFeature(Feature.RECENTLY_DELETED, bin)
+        vm = androidx.lifecycle.ViewModelProvider(owner, androidx.lifecycle.ViewModelProvider.AndroidViewModelFactory.getInstance(context))[InboxViewModel::class.java]
+        waitUntil { vm.conversations.value?.size == 2 }
+        return vm
+    }
+
+    private val friendThread get() = db.threadFor(listOf("+919811111111"))
+
+    @Test fun theInboxLoadsSortedIntoTabs() {
+        start(bin = false)
+        val chats = vm.conversations.value!!
+        assertEquals(setOf(Category.PERSONAL, Category.OTP), chats.map { it.category }.toSet())
+        assertEquals(2, chats.single { it.category == Category.PERSONAL }.unread)
+    }
+
+    @Test fun openingAChatReadsItAndClearsItsNotification() {
+        start(bin = false)
+        Notifications.showIncoming(context, "+919811111111", "Call me", friendThread)
+        vm.open(friendThread)
+        waitUntil { vm.messages.value.size == 2 }
+        assertEquals(listOf("Are you home?", "Call me"), vm.messages.value.map { it.body })
+        waitUntil { db.count("sms", "thread_id = $friendThread AND read = 0") == 0 }
+        assertTrue(shadowOf(context.getSystemService(NotificationManager::class.java)).allNotifications.isEmpty())
+    }
+
+    @Test fun oneRecipientGoesAsSmsAndAGroupAsMms() {
+        start(bin = false)
+        vm.send("+919811111111", "Yes, home now", subId = null)
+        waitUntil { RecordingSmsManager.texts.size == 1 }
+        vm.send("+919811111111, +919822222222", "Dinner at 8?", subId = null)
+        waitUntil { RecordingSmsManager.mms.size == 1 }
+        assertEquals(1, db.count("sms", "type = ${Telephony.Sms.MESSAGE_TYPE_OUTBOX}"))
+        assertEquals(1, db.count("pdu"))
+    }
+
+    @Test fun deletingAChatMovesItToRecentlyDeletedAndUndoBringsItBack() {
+        start(bin = true)
+        var moved = -1
+        vm.deleteThreads(listOf(friendThread)) { moved = it }
+        waitUntil { moved == 1 }
+        assertEquals(0, db.count("sms", "address = '+919811111111'"))
+        waitUntil { vm.deleted.value.size == 1 }
+        assertEquals(2, vm.deleted.value.single().messages)
+
+        vm.undoDelete()
+        waitUntil { db.count("sms", "address = '+919811111111'") == 2 }
+        waitUntil { vm.deleted.value.isEmpty() }
+        // The messages come back with their original text and times.
+        assertEquals(listOf("Are you home?", "Call me"), db.rows("sms", "address = '+919811111111'", orderBy = "date").map { it["body"] })
+    }
+
+    @Test fun withoutRecentlyDeletedADeleteIsForGood() {
+        start(bin = false)
+        var called = false
+        vm.deleteThreads(listOf(friendThread)) { called = true }
+        waitUntil { db.count("sms", "address = '+919811111111'") == 0 }
+        vm.undoDelete()
+        Thread.sleep(200)
+        shadowOf(Looper.getMainLooper()).idle()
+        assertEquals(0, db.count("sms", "address = '+919811111111'"))
+        assertEquals(1, db.count("sms"))
+        assertTrue("no 'moved to Recently deleted' snackbar", !called)
+    }
+
+    @Test fun deletingOneMessageInAnOpenChatKeepsTheRest() {
+        start(bin = true)
+        vm.open(friendThread)
+        waitUntil { vm.messages.value.size == 2 }
+        vm.deleteMessages(vm.messages.value.filter { it.body == "Call me" })
+        waitUntil { vm.messages.value.map { it.body } == listOf("Are you home?") }
+        assertEquals(listOf("Are you home?"), db.rows("sms", "address = '+919811111111'").map { it["body"] })
+        waitUntil { vm.deleted.value.size == 1 }
+
+        vm.restoreDeleted(listOf(vm.deleted.value.single().batch))
+        waitUntil { db.count("sms", "address = '+919811111111'") == 2 }
+    }
+
+    @Test fun emptyingRecentlyDeletedRemovesItForGood() {
+        start(bin = true)
+        vm.deleteThreads(listOf(friendThread))
+        waitUntil { vm.deleted.value.size == 1 }
+        vm.emptyDeleted()
+        waitUntil { vm.deleted.value.isEmpty() }
+        assertEquals(0, db.count("sms", "address = '+919811111111'"))
+    }
+
+    @Test fun markReadClearsUnread() {
+        start(bin = false)
+        vm.markRead(listOf(friendThread))
+        waitUntil { db.count("sms", "read = 0") == 1 }
+    }
+}

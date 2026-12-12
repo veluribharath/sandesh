@@ -5,6 +5,7 @@ plugins {
     id("org.jetbrains.kotlin.android")
     id("org.jetbrains.kotlin.plugin.compose")
     id("io.github.takahirom.roborazzi")
+    id("org.jetbrains.kotlinx.kover")
 }
 
 // Release upload signing credentials are never committed to the repo.
