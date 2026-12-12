@@ -70,7 +70,8 @@ object FinanceParser {
     private val notATransaction = Regex(
         // "has requested Rs 300" / "collect request" are UPI asks, not money moved. A bare
         // "request" is fine: alerts often say "if you did not request this transaction".
-        """\b(otp|will be debited|will be credited|is due|due on|due date|has requested|is requesting|requested (?:rs|inr|₹)|collect request|payment request|money request|pre-?approved|loan offer|eligible|apply)\b""",
+        // EPFO passbook SMS quote a PF balance and contribution: not money in a bank account.
+        """\b(otp|passbook\s+balance|epfo?|provident fund|will be debited|will be credited|is due|due on|due date|has requested|is requesting|requested (?:rs|inr|₹)|collect request|payment request|money request|pre-?approved|loan offer|eligible|apply)\b""",
         RegexOption.IGNORE_CASE,
     )
     private const val CREDENTIAL = """(?:otp|(?:(?:upi|atm|card)\s+)?m?pin|cvv|password)"""
@@ -81,9 +82,10 @@ object FinanceParser {
     // Statement and bill notices quote amounts that haven't moved. A payment confirmation
     // may still mention them ("payment of Rs 5,000 received towards your card statement").
     private val billNotice = Regex("""\b(minimum amount|min\.? amt|bill generated|statement)\b""", RegexOption.IGNORE_CASE)
-    // Money that never moved: "Transaction of Rs 499 at SWIGGY failed".
+    // Money that never moved: "Transaction of Rs 499 at SWIGGY failed", or a payment the bank
+    // stopped: "transaction of INR 37.93 has been withheld due to security reasons".
     private val failedWords = Regex(
-        """\b(failed|failure|declined|unsuccessful|not successful|rejected|cancell?ed|insufficient|could not be (?:processed|completed)|was not (?:processed|completed))\b""",
+        """\b(failed|failure|declined|unsuccessful|not successful|rejected|cancell?ed|withheld|on\s+hold|insufficient|could not be (?:processed|completed)|was not (?:processed|completed))\b""",
         RegexOption.IGNORE_CASE,
     )
     // ...unless the SMS reports the money coming back: "Rs 499 for the failed txn has been refunded".
@@ -97,6 +99,17 @@ object FinanceParser {
     )
     private val balance = Regex(
         """(?:avl\.?\s*bal(?:ance)?|available\s+bal(?:ance)?|avbl\s*bal|a/c\s+bal(?:ance)?|\bbal(?:ance)?)\s*(?:is|:|-)?\s*(?:rs\.?|inr|₹)?\s*(-?\d[\d,]*(?:\.\d{1,2})?)""",
+        RegexOption.IGNORE_CASE,
+    )
+    // A card's remaining limit is not money spent: "Avl Limit: INR 9,38,985.26".
+    private val limit = Regex(
+        """(?:av(?:ai)?l(?:able)?\.?\s*(?:credit\s*)?(?:cr\.?\s*)?l(?:i)?mi?t|credit\s*l(?:i)?mi?t|limit\s+available)\s*(?:is|:|-)?\s*(?:rs\.?|inr|₹)?\s*(\d[\d,]*(?:\.\d{1,2})?)""",
+        RegexOption.IGNORE_CASE,
+    )
+    // A spend in another currency ("USD 19.81 spent"): amounts are rupees everywhere else in
+    // the app, so it's left out rather than shown as some other rupee figure in the SMS.
+    private val foreignAmount = Regex(
+        """\b(?:usd|eur|gbp|aed|sgd|aud|cad|jpy|chf|sar|qar|kwd|omr|bhd|thb|myr|hkd|nzd|cny|lkr|npr)\s*\d|\$\s*\d""",
         RegexOption.IGNORE_CASE,
     )
     private val netbanking = Regex("""\b(neft|imps|rtgs|net ?banking)\b""", RegexOption.IGNORE_CASE)
@@ -118,9 +131,12 @@ object FinanceParser {
         // The transaction amount: a Rs/INR figure that isn't the balance, else "debited by 349.00".
         // (Checking the balance first matters when only the balance carries a currency sign.)
         val balances = balance.findAll(body).toList()
-        val txnAmount = amount.findAll(body).firstOrNull { m -> balances.none { b -> m.range.first in b.range } }
+        val notSpent = balances + limit.findAll(body)
+        val txnAmount = amount.findAll(body).firstOrNull { m -> notSpent.none { b -> m.range.first in b.range } }
             ?: verbAmount.find(body)
             ?: return null
+        // A foreign-currency figure before the rupee one is the real amount; we can't show it in rupees.
+        foreignAmount.find(body)?.let { f -> if (f.range.first < txnAmount.range.first) return null }
         val verbs = cardWords.replace(body) { " ".repeat(it.value.length) }
         val debit = debitWords.find(verbs)
         val credit = creditWords.find(verbs)
