@@ -71,7 +71,7 @@ object SenderParser {
         }
         // Some phones strip the operator prefix and show only "HDFCBK".
         if (bareEntity.matches(upper)) return Sender.Business(upper, null)
-        RbmAgent.agentId(raw)?.let { return Sender.Agent(it, RbmAgent.nameOf(it)) }
+        RbmAgent.parse(raw)?.let { return Sender.Agent(it.id, it.name) }
         return Sender.Unknown(raw)
     }
 }
