@@ -47,8 +47,11 @@ android {
         // Sandesh's own screens are English; keep library text (fingerprint prompt, screen reader
         // labels) only in the languages this family's phones use, not the 80-odd others.
         resourceConfigurations += listOf("en", "hi", "te")
-        // Ship native symbol tables in the AAB, so Play Console can read native crashes from
-        // library code (Sandesh has none of its own) and stops warning about missing symbols.
+        // Ship native symbol tables in the AAB for any library that brings unstripped native code.
+        // Today the only native library is androidx.graphics.path (pulled in by Compose), and Google
+        // ships it already stripped, so there is nothing to extract and Play Console still shows its
+        // "no debug symbols" warning. The warning is harmless; this line starts working on its own
+        // if a future library ships symbols.
         ndk { debugSymbolLevel = "SYMBOL_TABLE" }
     }
 
