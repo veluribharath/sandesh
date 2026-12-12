@@ -70,7 +70,8 @@ object FinanceParser {
     private val notATransaction = Regex(
         // "has requested Rs 300" / "collect request" are UPI asks, not money moved. A bare
         // "request" is fine: alerts often say "if you did not request this transaction".
-        """\b(otp|will be debited|will be credited|is due|due on|due date|has requested|is requesting|requested (?:rs|inr|₹)|collect request|payment request|money request|pre-?approved|loan offer|eligible|apply)\b""",
+        // EPFO passbook SMS quote a PF balance and contribution: not money in a bank account.
+        """\b(otp|passbook\s+balance|epfo?|provident fund|will be debited|will be credited|is due|due on|due date|has requested|is requesting|requested (?:rs|inr|₹)|collect request|payment request|money request|pre-?approved|loan offer|eligible|apply)\b""",
         RegexOption.IGNORE_CASE,
     )
     private const val CREDENTIAL = """(?:otp|(?:(?:upi|atm|card)\s+)?m?pin|cvv|password)"""
@@ -81,9 +82,10 @@ object FinanceParser {
     // Statement and bill notices quote amounts that haven't moved. A payment confirmation
     // may still mention them ("payment of Rs 5,000 received towards your card statement").
     private val billNotice = Regex("""\b(minimum amount|min\.? amt|bill generated|statement)\b""", RegexOption.IGNORE_CASE)
-    // Money that never moved: "Transaction of Rs 499 at SWIGGY failed".
+    // Money that never moved: "Transaction of Rs 499 at SWIGGY failed", or a payment the bank
+    // stopped: "transaction of INR 37.93 has been withheld due to security reasons".
     private val failedWords = Regex(
-        """\b(failed|failure|declined|unsuccessful|not successful|rejected|cancell?ed|insufficient|could not be (?:processed|completed)|was not (?:processed|completed))\b""",
+        """\b(failed|failure|declined|unsuccessful|not successful|rejected|cancell?ed|withheld|on\s+hold|insufficient|could not be (?:processed|completed)|was not (?:processed|completed))\b""",
         RegexOption.IGNORE_CASE,
     )
     // ...unless the SMS reports the money coming back: "Rs 499 for the failed txn has been refunded".

@@ -206,3 +206,25 @@ class CardLimitTest {
         kotlin.test.assertEquals(500.0, t.amount)
     }
 }
+
+class BlockedAndPassbookTest {
+    @Test fun withheldPaymentIsNotASpend() {
+        val body = "Dear Customer, your transaction of INR 37.93 on ICICI Bank Credit Card XX4005 at GOOGLE has been withheld due to security reasons. Call 18001080 if not done by you."
+        assertNull(FinanceParser.parse("AX-ICICIB", body))
+    }
+
+    @Test fun paymentOnHoldIsNotASpend() {
+        assertNull(FinanceParser.parse("AX-HDFCBK", "Txn of Rs 2,000 at AMAZON on HDFC Bank Card 1234 is on hold. Reply Y to approve."))
+    }
+
+    @Test fun epfoPassbookBalanceIsSkipped() {
+        val body = "Dear 1001XXXX4321, your passbook balance against MHBAN0012345000 is Rs. 8,63,740/-. Contribution of Rs. 3,600/- for due month 092023 has been received."
+        assertNull(FinanceParser.parse("VM-EPFOHO", body))
+    }
+
+    @Test fun ordinaryCardSpendStillParses() {
+        val t = FinanceParser.parse("AX-ICICIB", "INR 267.30 spent on ICICI Bank Card XX4005 on 30-Oct-23 at SWIGGY. Avl Limit: INR 9,38,000.00")
+        assertEquals(267.30, t!!.amount, 0.001)
+        assertEquals(Direction.DEBIT, t.direction)
+    }
+}
