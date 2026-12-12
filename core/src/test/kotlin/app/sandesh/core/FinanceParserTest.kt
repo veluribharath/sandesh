@@ -188,3 +188,21 @@ class FinanceParserTest {
         assertEquals("Netflix", icici.counterparty)
     }
 }
+
+class CardLimitTest {
+    @Test fun foreignSpendIsNotReadAsTheRupeeLimit() {
+        // A real ICICI alert: the only rupee figure is the card's remaining limit.
+        kotlin.test.assertNull(FinanceParser.parse("VM-ICICIT-S", "USD 19.81 spent on ICICI Bank Card XX9003 on 30-Oct-23 on GOOGLE *Google Play. Avl Limit: INR 9,38,985.26. If not you, call 1800 2662/SMS BLOCK 9003 to 9215676766."))
+    }
+
+    @Test fun rupeeSpendSkipsTheLimit() {
+        val t = kotlin.test.assertNotNull(FinanceParser.parse("VM-ICICIT-S", "INR 1,250.00 spent on ICICI Bank Card XX9003 on 30-Oct-23 at SWIGGY. Avl Limit: INR 9,38,985.26. If not you, call 1800 2662."))
+        kotlin.test.assertEquals(1250.0, t.amount)
+        kotlin.test.assertEquals(Direction.DEBIT, t.direction)
+    }
+
+    @Test fun limitBeforeTheSpend() {
+        val t = kotlin.test.assertNotNull(FinanceParser.parse("AX-HDFCBK-S", "Available limit Rs 50,000.00. Rs 500 spent on HDFC Bank Credit Card XX1234 at AMAZON on 01-12-26."))
+        kotlin.test.assertEquals(500.0, t.amount)
+    }
+}

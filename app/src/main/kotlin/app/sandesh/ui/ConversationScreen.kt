@@ -143,11 +143,15 @@ fun ConversationScreen(
 
     var focused by remember(focusKey) { mutableStateOf(focusKey) }
     var didInitialScroll by remember { mutableStateOf(false) }
+    // The last row index we scrolled for: "near the bottom" means near the end of the list as it
+    // was, so a new message keeps you at the bottom but older rows loading in don't strand you.
+    var lastIndexSeen by remember { mutableStateOf(-1) }
     LaunchedEffect(rows.size, focusKey) {
-        if (rows.isEmpty()) return@LaunchedEffect
+        if (rows.isEmpty()) { didInitialScroll = false; lastIndexSeen = -1; return@LaunchedEffect }
         val target = focused?.let { k -> rows.indexOfFirst { it.key == k } }?.takeIf { it >= 0 }
-        val nearBottom = !didInitialScroll ||
-            (listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0) >= rows.lastIndex - 3
+        val lastVisible = listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0
+        val nearBottom = !didInitialScroll || lastVisible >= lastIndexSeen - 3
+        lastIndexSeen = rows.lastIndex
         if (target != null) {
             listState.scrollToItem(maxOf(0, target - 1))
             didInitialScroll = true

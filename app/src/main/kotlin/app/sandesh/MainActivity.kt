@@ -299,7 +299,11 @@ class MainActivity : FragmentActivity() {
                         onOpenRecentlyDeleted = { screen = Screen.RecentlyDeleted },
                     )
                     is Screen.Thread -> key(s.threadId) {
-                        val messages by viewModel.messages.collectAsState()
+                        val loaded by viewModel.messages.collectAsState()
+                        // Until this chat's messages arrive, the flow still holds the last chat's:
+                        // showing them for a frame scrolled to their bottom and stranded this chat
+                        // near its oldest message.
+                        val messages = remember(loaded, s.threadId) { if (loaded.firstOrNull()?.threadId == s.threadId) loaded else emptyList() }
                         val conversations by viewModel.conversations.collectAsState()
                         LaunchedEffect(s.threadId) { viewModel.open(s.threadId) }
                         ConversationScreen(
