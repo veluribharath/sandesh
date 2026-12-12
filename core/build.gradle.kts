@@ -2,6 +2,7 @@
 // unit-tested on any machine, without an Android phone or emulator.
 plugins {
     id("org.jetbrains.kotlin.jvm")
+    id("org.jetbrains.kotlinx.kover")
 }
 
 java {
