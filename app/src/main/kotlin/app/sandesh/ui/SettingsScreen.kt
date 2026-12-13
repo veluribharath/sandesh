@@ -69,6 +69,7 @@ fun SettingsScreen(
     versionName: String,
     onOpenSpam: () -> Unit = {},
     onOpenRecentlyDeleted: () -> Unit = {},
+    onOpenLicenses: () -> Unit = {},
     bottomBar: @Composable () -> Unit = {},
 ) {
     val context = LocalContext.current
@@ -227,6 +228,11 @@ fun SettingsScreen(
                 }
             }
             item { PrivacyCard() }
+            item {
+                Section("About") {
+                    LinkRow(R.drawable.sym_info, "Open-source licenses", "Software that Sandesh is built with", onOpenLicenses)
+                }
+            }
             item {
                 Text(
                     "Sandesh $versionName",

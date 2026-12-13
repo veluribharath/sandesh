@@ -74,7 +74,7 @@ class ScreenshotTest {
     }
 
     @Test fun settings() = shot("settings") {
-        SettingsScreen(Prefs.inMemory(), true, listOf(Sim(1, "SIM 1 · Jio"), Sim(2, "SIM 2 · Airtel")), "0.2.0") {
+        SettingsScreen(Prefs.inMemory(), true, listOf(Sim(1, "SIM 1 · Personal"), Sim(2, "SIM 2 · Work")), "0.2.0") {
             HomeNavigationBar(Screen.Settings) {}
         }
     }
@@ -84,7 +84,7 @@ class ScreenshotTest {
     }
 
     @Test fun conversationBank() = shot("conversation-bank") {
-        ConversationScreen("AD-HDFCBK-S", SampleData.bankMessages, "", {}, { _, _, _ -> }, {}, {})
+        ConversationScreen("AD-MANGOB-S", SampleData.bankMessages, "", {}, { _, _, _ -> }, {}, {})
     }
 
     @Test fun newMessage() = shot("new-message") {
@@ -113,11 +113,13 @@ class ScreenshotTest {
 
     @Test fun financeAccountDetail() = shot("finance-account-detail") {
         FinanceContent("December 2026", false, SampleData.finance, {}, {}, { _, _ -> }, showBalances = true,
-            accounts = SampleData.accounts, accountMessages = { SampleData.hdfcMessages }, initialView = FinanceView.ACCOUNTS,
+            accounts = SampleData.accounts, accountMessages = { SampleData.mangoMessages }, initialView = FinanceView.ACCOUNTS,
             initialAccount = SampleData.accounts.first().key, bottomBar = { HomeNavigationBar(Screen.Finance) {} })
     }
 
     @Test fun financeAccountMessageOpen() = shot("finance-account-message") {
-        AccountDetail(SampleData.accounts.first(), SampleData.hdfcMessages, false, {}, {}, { _, _ -> }, initiallyExpanded = 101)
+        AccountDetail(SampleData.accounts.first(), SampleData.mangoMessages, false, {}, {}, { _, _ -> }, initiallyExpanded = 101)
     }
+
+    @Test fun licenses() = shot("licenses") { OpenSourceLicensesScreen(onBack = {}) }
 }

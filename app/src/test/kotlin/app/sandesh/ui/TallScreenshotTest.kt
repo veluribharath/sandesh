@@ -33,7 +33,7 @@ class TallScreenshotTest {
             updateOtpCleanup(OtpCleanup.DAY)
         }
         captureRoboImage("build/outputs/roborazzi/settings-full.png") {
-            SandeshTheme(prefs) { SettingsScreen(prefs, true, listOf(Sim(1, "SIM 1 · Jio"), Sim(2, "SIM 2 · Airtel")), "0.3.0") }
+            SandeshTheme(prefs) { SettingsScreen(prefs, true, listOf(Sim(1, "SIM 1 · Personal"), Sim(2, "SIM 2 · Work")), "0.3.0") }
         }
     }
 

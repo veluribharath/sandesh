@@ -68,6 +68,7 @@ sealed interface Screen {
     data object Settings : Screen
     data class Spam(val back: Screen = Inbox) : Screen
     data object RecentlyDeleted : Screen
+    data object Licenses : Screen
 }
 
 /**
@@ -179,7 +180,7 @@ class MainActivity : FragmentActivity() {
                     when (val cur = screen) {
                         is Screen.Thread -> { viewModel.close(); screen = cur.back }
                         is Screen.Spam -> screen = cur.back
-                        Screen.RecentlyDeleted -> screen = Screen.Settings
+                        Screen.RecentlyDeleted, Screen.Licenses -> screen = Screen.Settings
                         else -> screen = Screen.Inbox
                     }
                 }
@@ -264,6 +265,7 @@ class MainActivity : FragmentActivity() {
                             onEmpty = viewModel::emptyDeleted,
                         )
                     }
+                    Screen.Licenses -> app.sandesh.ui.OpenSourceLicensesScreen(onBack = { screen = Screen.Settings })
                     Screen.Finance -> {
                         val indexRevision by viewModel.indexRevision.collectAsState()
                         FinanceScreen(
@@ -297,6 +299,7 @@ class MainActivity : FragmentActivity() {
                         bottomBar = navBar,
                         onOpenSpam = { screen = Screen.Spam(back = Screen.Settings) },
                         onOpenRecentlyDeleted = { screen = Screen.RecentlyDeleted },
+                        onOpenLicenses = { screen = Screen.Licenses },
                     )
                     is Screen.Thread -> key(s.threadId) {
                         val loaded by viewModel.messages.collectAsState()
