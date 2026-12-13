@@ -10,6 +10,8 @@ pluginManagement {
         id("org.jetbrains.kotlin.jvm") version "2.0.21"
         id("org.jetbrains.kotlin.plugin.compose") version "2.0.21"
         id("io.github.takahirom.roborazzi") version "1.40.1"
+        // Test coverage reports: ./gradlew :core:koverXmlReport :app:koverXmlReportDebug
+        id("org.jetbrains.kotlinx.kover") version "0.9.1"
     }
 }
 dependencyResolutionManagement {

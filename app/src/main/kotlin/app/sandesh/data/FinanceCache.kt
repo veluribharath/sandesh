@@ -19,6 +19,9 @@ object FinanceCache {
 
     @Volatile private var watching = false
 
+    /** Forgets cached results and the watcher, so each test starts like a fresh install. */
+    internal fun resetForTests() = synchronized(this) { memo.clear(); watching = false }
+
     /** One watcher for the app's lifetime: an SMS saved while no screen is open still clears the cache. */
     private fun watch(context: Context) {
         if (watching) return

@@ -56,6 +56,8 @@ class Starred private constructor(private val sp: SharedPreferences?) {
         private const val KEY = "starred"
         @Volatile private var instance: Starred? = null
 
+        internal fun resetForTests() { instance = null }
+
         fun get(context: Context): Starred = instance ?: synchronized(this) {
             instance ?: Starred(context.applicationContext.getSharedPreferences("starred", Context.MODE_PRIVATE)).also { instance = it }
         }
