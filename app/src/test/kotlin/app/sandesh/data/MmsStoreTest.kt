@@ -12,6 +12,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
+import org.junit.After
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -33,6 +34,8 @@ class MmsStoreTest {
         db = FakeTelephonyProvider.install()
         mms = MmsStore(context)
     }
+
+    @After fun tearDown() = db.shutdown()
 
     private val photo = byteArrayOf(0xFF.toByte(), 0xD8.toByte(), 10, 20, 30, 0xFF.toByte(), 0xD9.toByte())
     private fun text(s: String) = MmsPart("text/plain", s.toByteArray(), Charsets.UTF8)

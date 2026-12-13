@@ -96,6 +96,8 @@ class SpamFilter private constructor(private val context: Context, private val s
         private const val SEEN_AT = "seen_at"
         @Volatile private var instance: SpamFilter? = null
 
+        internal fun resetForTests() { instance = null }
+
         fun get(context: Context): SpamFilter = instance ?: synchronized(this) {
             instance ?: SpamFilter(context.applicationContext, context.applicationContext.getSharedPreferences("spam", Context.MODE_PRIVATE)).also { instance = it }
         }

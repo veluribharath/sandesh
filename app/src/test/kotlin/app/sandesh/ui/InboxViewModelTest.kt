@@ -12,6 +12,7 @@ import app.sandesh.settings.Prefs
 import app.sandesh.testing.FakeTelephonyProvider
 import app.sandesh.testing.RecordingSmsManager
 import app.sandesh.testing.resetAppSingletons
+import androidx.lifecycle.viewModelScope
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -47,7 +48,17 @@ class InboxViewModelTest {
 
     @After fun tearDown() {
         // Stop the model's background work before Robolectric tears down the app.
-        owner.clear()
+        // Cancel the model's work and let it wind down before the fake database closes.
+        if (::vm.isInitialized) {
+            val job = vm.viewModelScope.coroutineContext[kotlinx.coroutines.Job]!!
+            owner.clear()
+            val end = System.currentTimeMillis() + 5_000
+            while (!job.isCompleted && System.currentTimeMillis() < end) {
+                shadowOf(Looper.getMainLooper()).idle()
+                Thread.sleep(10)
+            }
+        }
+        db.shutdown()
     }
 
     /** Runs the main thread's queued work while waiting for the model's IO work to land. */
@@ -99,6 +110,7 @@ class InboxViewModelTest {
 
     @Test fun deletingAChatMovesItToRecentlyDeletedAndUndoBringsItBack() {
         start(bin = true)
+        val before = db.rows("sms", "address = '+919811111111'", orderBy = "date").map { it["body"] to it["date"] }
         var moved = -1
         vm.deleteThreads(listOf(friendThread)) { moved = it }
         waitUntil { moved == 1 }
@@ -110,7 +122,7 @@ class InboxViewModelTest {
         waitUntil { db.count("sms", "address = '+919811111111'") == 2 }
         waitUntil { vm.deleted.value.isEmpty() }
         // The messages come back with their original text and times.
-        assertEquals(listOf("Are you home?", "Call me"), db.rows("sms", "address = '+919811111111'", orderBy = "date").map { it["body"] })
+        assertEquals(before, db.rows("sms", "address = '+919811111111'", orderBy = "date").map { it["body"] to it["date"] })
     }
 
     @Test fun withoutRecentlyDeletedADeleteIsForGood() {
@@ -119,6 +131,7 @@ class InboxViewModelTest {
         vm.deleteThreads(listOf(friendThread)) { called = true }
         waitUntil { db.count("sms", "address = '+919811111111'") == 0 }
         vm.undoDelete()
+        // Nothing should come back; give a wrongly started restore time to land before checking.
         Thread.sleep(200)
         shadowOf(Looper.getMainLooper()).idle()
         assertEquals(0, db.count("sms", "address = '+919811111111'"))
@@ -152,5 +165,49 @@ class InboxViewModelTest {
         start(bin = false)
         vm.markRead(listOf(friendThread))
         waitUntil { db.count("sms", "read = 0") == 1 }
+    }
+
+    @Test fun aNewSmsShowsUpWithoutAskingForAReload() {
+        start(bin = false)
+        MessageStore(context).insertIncoming("+919833333333", "New chat", 4_000, null)
+        waitUntil { vm.conversations.value?.size == 3 }
+    }
+
+    @Test fun movingAChatToAnotherTabCanBeUndone() {
+        start(bin = false)
+        val chat = vm.conversations.value!!.single { it.category == Category.PERSONAL }
+        vm.moveToCategory(listOf(chat), Category.PROMOTIONS)
+        waitUntil { vm.conversations.value!!.single { it.threadId == chat.threadId }.category == Category.PROMOTIONS }
+        assertTrue(vm.conversations.value!!.single { it.threadId == chat.threadId }.overridden)
+        vm.undoMove()
+        waitUntil { vm.conversations.value!!.single { it.threadId == chat.threadId }.category == Category.PERSONAL }
+    }
+
+    @Test fun reportingSpamHidesTheChatSilencesItAndCanBeUndone() {
+        start(bin = false)
+        Notifications.showIncoming(context, "+919811111111", "Call me", friendThread)
+        vm.reportSpam(listOf("+919811111111"), listOf(friendThread))
+        assertTrue(shadowOf(context.getSystemService(NotificationManager::class.java)).allNotifications.isEmpty())
+        waitUntil { vm.conversations.value!!.single { it.threadId == friendThread }.isSpam }
+        vm.undoSpam()
+        waitUntil { !vm.conversations.value!!.single { it.threadId == friendThread }.isSpam }
+        vm.markNotSpam(listOf("+919811111111"))
+        waitUntil { app.sandesh.data.SpamFilter.get(context).verdict("+919811111111", "anything") == null }
+    }
+
+    @Test fun searchFindsEveryMatchingMessage() {
+        start(bin = false)
+        vm.search("call")
+        waitUntil { vm.found.value.map { it.body } == listOf("Call me") }
+        vm.search(" ")
+        waitUntil { vm.found.value.isEmpty() }
+    }
+
+    @Test fun blockingASenderRemovesTheirChat() {
+        val blocked = app.sandesh.testing.FakeBlockedNumbersProvider.install()
+        start(bin = false)
+        vm.block("+919811111111", friendThread)
+        waitUntil { db.count("sms", "address = '+919811111111'") == 0 }
+        assertEquals(setOf("+919811111111"), blocked.blocked)
     }
 }

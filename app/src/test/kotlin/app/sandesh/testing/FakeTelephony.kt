@@ -21,6 +21,8 @@ import java.io.File
  * or MMS the thread for its address, and deleting a thread deletes its SMS and MMS together.
  *
  * Register it with [install]; one instance serves the "sms", "mms" and "mms-sms" authorities.
+ * Receivers and the inbox reach it from several threads at once, so every call is serialized,
+ * and every write notifies observers, as the real provider does. Call [shutdown] after the test.
  */
 class FakeTelephonyProvider : ContentProvider() {
     lateinit var db: SQLiteDatabase
@@ -56,6 +58,7 @@ class FakeTelephonyProvider : ContentProvider() {
     // --- Threads ---
 
     /** The thread for exactly these recipients, made on first use (like Threads.getOrCreateThreadId). */
+    @Synchronized
     fun threadFor(recipients: Collection<String>): Long {
         val ids = recipients.map { it.trim() }.filter { it.isNotEmpty() }.distinct().map(::canonicalId).sorted()
         val key = ids.joinToString(" ")
@@ -90,6 +93,7 @@ class FakeTelephonyProvider : ContentProvider() {
             "mms" -> when {
                 seg.isEmpty() -> Table("pdu", null)
                 seg[0] == "part" -> Table("part", seg.getOrNull(1)?.toLongOrNull())
+                seg[0] in MMS_BOXES -> Table("pdu", seg.getOrNull(1)?.toLongOrNull(), "msg_box = ${MMS_BOXES.getValue(seg[0])}")
                 seg.size >= 2 && seg[1] == "part" -> Table("part", null, "mid = ${seg[0].toLong()}")
                 seg.size >= 2 && seg[1] == "addr" -> Table("addr", null, "msg_id = ${seg[0].toLong()}")
                 seg[0].toLongOrNull() != null -> Table("pdu", seg[0].toLong())
@@ -123,6 +127,7 @@ class FakeTelephonyProvider : ContentProvider() {
     private fun where(t: Table, selection: String?): String? =
         listOfNotNull(selection?.let { "($it)" }, t.id?.let { "_id = $it" }, t.extraWhere).joinToString(" AND ").ifEmpty { null }
 
+    @Synchronized
     override fun query(uri: Uri, projection: Array<out String>?, selection: String?, args: Array<out String>?, sort: String?): Cursor {
         return when (val t = route(uri)) {
             is Table -> db.query(t.name, projection, where(t, selection), args, null, null, sort)
@@ -136,7 +141,10 @@ class FakeTelephonyProvider : ContentProvider() {
         }
     }
 
-    override fun insert(uri: Uri, values: ContentValues?): Uri? {
+    @Synchronized
+    override fun insert(uri: Uri, values: ContentValues?): Uri? = insertRow(uri, values)?.also { changed(it) }
+
+    private fun insertRow(uri: Uri, values: ContentValues?): Uri? {
         val v = ContentValues(values ?: ContentValues())
         return when (val t = route(uri)) {
             is Table -> when (t.name) {
@@ -147,7 +155,10 @@ class FakeTelephonyProvider : ContentProvider() {
                     }
                     ContentUris.withAppendedId(Telephony.Sms.CONTENT_URI, db.insertOrThrow("sms", null, v))
                 }
-                "pdu" -> ContentUris.withAppendedId(Telephony.Mms.CONTENT_URI, db.insertOrThrow("pdu", null, v))
+                "pdu" -> {
+                    MMS_BOXES[uri.pathSegments.firstOrNull()]?.let { v.put(Telephony.Mms.MESSAGE_BOX, it) }
+                    ContentUris.withAppendedId(Telephony.Mms.CONTENT_URI, db.insertOrThrow("pdu", null, v))
+                }
                 "part" -> {
                     t.extraWhere?.substringAfter("mid = ")?.toLongOrNull()?.let { v.put(Telephony.Mms.Part.MSG_ID, it) }
                     val id = db.insertOrThrow("part", null, v)
@@ -164,13 +175,24 @@ class FakeTelephonyProvider : ContentProvider() {
         }
     }
 
+    @Synchronized
     override fun update(uri: Uri, values: ContentValues?, selection: String?, args: Array<out String>?): Int =
         when (val t = route(uri)) {
             is Table -> db.update(t.name, values, where(t, selection), args)
             else -> 0
-        }
+        }.also { if (it > 0) changed(uri) }
 
-    override fun delete(uri: Uri, selection: String?, args: Array<out String>?): Int =
+    @Synchronized
+    override fun delete(uri: Uri, selection: String?, args: Array<out String>?): Int {
+        db.beginTransaction()
+        try {
+            return deleteRows(uri, selection, args).also { db.setTransactionSuccessful(); if (it > 0) changed(uri) }
+        } finally {
+            db.endTransaction()
+        }
+    }
+
+    private fun deleteRows(uri: Uri, selection: String?, args: Array<out String>?): Int =
         when (val t = route(uri)) {
             is Table -> when (t.name) {
                 "pdu" -> {
@@ -188,6 +210,13 @@ class FakeTelephonyProvider : ContentProvider() {
             ThreadId -> 0
         }
 
+    /** Tells observers, like the real provider: the changed URI, and the combined SMS+MMS one. */
+    private fun changed(uri: Uri) {
+        val resolver = context?.contentResolver ?: return
+        resolver.notifyChange(uri, null)
+        resolver.notifyChange(Telephony.MmsSms.CONTENT_URI, null)
+    }
+
     private fun idsOf(table: String, where: String?, args: Array<out String>?): List<Long> =
         db.query(table, arrayOf("_id"), where, args, null, null, null).use { c ->
             buildList { while (c.moveToNext()) add(c.getLong(0)) }
@@ -201,6 +230,7 @@ class FakeTelephonyProvider : ContentProvider() {
 
     fun partFile(partId: Long) = File(partDir, "part-$partId")
 
+    @Synchronized
     override fun openFile(uri: Uri, mode: String): ParcelFileDescriptor? {
         val t = route(uri) as? Table
         val partId = t?.takeIf { it.name == "part" }?.id ?: throw java.io.FileNotFoundException(uri.toString())
@@ -211,8 +241,16 @@ class FakeTelephonyProvider : ContentProvider() {
 
     override fun getType(uri: Uri): String? = null
 
+    /** Closes the database and deletes the part files. */
+    @Synchronized
+    override fun shutdown() {
+        runCatching { db.close() }
+        partDir.deleteRecursively()
+    }
+
     // --- Helpers for assertions ---
 
+    @Synchronized
     fun rows(table: String, where: String? = null, orderBy: String = "_id"): List<Map<String, String?>> =
         db.rawQuery("SELECT * FROM $table" + (where?.let { " WHERE $it" } ?: "") + " ORDER BY $orderBy", null).use { c ->
             buildList {
@@ -220,10 +258,16 @@ class FakeTelephonyProvider : ContentProvider() {
             }
         }
 
+    @Synchronized
     fun count(table: String, where: String? = null): Int =
         db.rawQuery("SELECT COUNT(*) FROM $table" + (where?.let { " WHERE $it" } ?: ""), null).use { it.moveToFirst(); it.getInt(0) }
 
     companion object {
+        private val MMS_BOXES = mapOf(
+            "inbox" to Telephony.Mms.MESSAGE_BOX_INBOX, "sent" to Telephony.Mms.MESSAGE_BOX_SENT,
+            "drafts" to Telephony.Mms.MESSAGE_BOX_DRAFTS, "outbox" to Telephony.Mms.MESSAGE_BOX_OUTBOX,
+        )
+
         fun install(): FakeTelephonyProvider {
             val info = android.content.pm.ProviderInfo().apply { authority = "sms;mms;mms-sms" }
             val provider = Robolectric.buildContentProvider(FakeTelephonyProvider::class.java).create(info).get()
@@ -249,7 +293,11 @@ class FakeBlockedNumbersProvider : ContentProvider() {
 
     override fun onCreate() = true
     override fun query(uri: Uri, p: Array<out String>?, s: String?, a: Array<out String>?, o: String?): Cursor? = null
-    override fun insert(uri: Uri, values: ContentValues?): Uri? = null
+    override fun insert(uri: Uri, values: ContentValues?): Uri? {
+        val number = values?.getAsString("original_number") ?: return null
+        blocked += number
+        return ContentUris.withAppendedId(uri, blocked.size.toLong())
+    }
     override fun update(uri: Uri, values: ContentValues?, s: String?, a: Array<out String>?) = 0
     override fun delete(uri: Uri, s: String?, a: Array<out String>?) = 0
     override fun getType(uri: Uri): String? = null
@@ -280,14 +328,15 @@ fun eventually(timeoutMs: Long = 5_000, check: () -> Boolean) {
  * gives every test new preferences and databases, but `object`s and companions outlive a test.
  */
 fun resetAppSingletons() {
-    fun clear(owner: Class<*>, vararg fields: String) = fields.forEach { name ->
-        owner.getDeclaredField(name).apply { isAccessible = true }.set(null, null)
-    }
-    clear(app.sandesh.data.SavedOverrides::class.java, "loaded", "sp")
-    clear(app.sandesh.settings.Prefs::class.java, "instance")
-    clear(app.sandesh.data.SpamFilter::class.java, "instance")
+    app.sandesh.data.SavedOverrides.resetForTests()
+    app.sandesh.settings.Prefs.resetForTests()
+    app.sandesh.data.SpamFilter.resetForTests()
+    app.sandesh.data.Starred.resetForTests()
+    app.sandesh.data.Pinned.resetForTests()
+    app.sandesh.data.FinanceCache.resetForTests()
+    app.sandesh.data.Contacts.clearCache() // screenshot tests preload sample contact names
     app.sandesh.data.SandeshIndex.resetForTests()
     app.sandesh.data.RecentlyDeleted.resetForTests()
-    // FileProvider remembers each test's (temporary, per-test) cache folder; forget the last one.
+    // FileProvider (AndroidX) remembers each test's temporary cache folder and has no reset of its own.
     (androidx.core.content.FileProvider::class.java.getDeclaredField("sCache").apply { isAccessible = true }.get(null) as MutableMap<*, *>).clear()
 }

@@ -47,6 +47,8 @@ class Pinned private constructor(private val sp: SharedPreferences?) {
         private const val KEY = "pinned"
         @Volatile private var instance: Pinned? = null
 
+        internal fun resetForTests() { instance = null }
+
         fun get(context: Context): Pinned = instance ?: synchronized(this) {
             instance ?: Pinned(context.applicationContext.getSharedPreferences("pinned", Context.MODE_PRIVATE)).also { instance = it }
         }

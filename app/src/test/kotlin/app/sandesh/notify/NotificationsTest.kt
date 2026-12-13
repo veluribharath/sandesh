@@ -137,7 +137,14 @@ class NotificationsTest {
     }
 
     @Test fun groupMessagesHaveNoQuickReplyAndAreNeverSpam() {
-        Notifications.showIncoming(context, "+919811111111", "See you all at 8", threadId = 14, group = true, chatAddress = "+919811111111, +919822222222")
+        // One member was reported, and the text would trip the scam rules from a lone number.
+        Prefs.get(context).setFeature(app.sandesh.settings.Feature.SPAM, true)
+        SpamFilter.get(context).report(listOf("+919811111111"))
+        val scammy = "Your KYC is pending and your account will be blocked today. Call 9876543210 now."
+        Notifications.showIncoming(context, "+919811111111", scammy, threadId = 14)
+        assertTrue("sanity: the same text one-to-one is silenced", all.isEmpty())
+
+        Notifications.showIncoming(context, "+919811111111", scammy, threadId = 14, group = true, chatAddress = "+919811111111, +919822222222")
         assertEquals(listOf("Mark as read"), all.single().actionTitles)
     }
 

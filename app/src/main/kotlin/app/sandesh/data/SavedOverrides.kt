@@ -17,6 +17,9 @@ object SavedOverrides {
     @Volatile var revision: Int = 0
         private set
 
+    /** Forgets the loaded choices, so each test starts like a fresh install. */
+    internal fun resetForTests() = synchronized(this) { loaded = null; sp = null }
+
     fun get(context: Context): CategoryOverrides = loaded ?: synchronized(this) {
         loaded ?: run {
             val prefs = context.applicationContext.getSharedPreferences("category_overrides", Context.MODE_PRIVATE)

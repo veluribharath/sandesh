@@ -17,6 +17,7 @@ import app.sandesh.testing.resetAppSingletons
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.After
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -43,6 +44,8 @@ class SmsSendingTest {
         ShadowSubscriptionManager.setDefaultSmsSubscriptionId(-1)
         db = FakeTelephonyProvider.install()
     }
+
+    @After fun tearDown() = db.shutdown()
 
     private fun onlyRow() = db.rows("sms").single()
 
@@ -197,9 +200,11 @@ class SmsSendingTest {
 
     @Test fun respondViaMessageWithoutTextSendsNothing() {
         val service = Robolectric.buildService(HeadlessSmsSendService::class.java).create().get()
+        // Both are turned away before any work is queued, and the service stops itself.
         service.onStartCommand(Intent(android.telephony.TelephonyManager.ACTION_RESPOND_VIA_MESSAGE, Uri.parse("smsto:+919811111111")), 0, 1)
+        assertTrue(shadowOf(service).isStoppedBySelf)
         service.onStartCommand(Intent("something.else"), 0, 2)
-        Thread.sleep(100)
+        assertTrue(shadowOf(service).isStoppedBySelf)
         assertTrue(RecordingSmsManager.texts.isEmpty())
         assertNull(db.rows("sms").firstOrNull())
     }

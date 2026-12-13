@@ -12,6 +12,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
+import org.junit.After
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -36,6 +37,8 @@ class MessageStoreTest {
         db = FakeTelephonyProvider.install()
         store = MessageStore(context)
     }
+
+    @After fun tearDown() = db.shutdown()
 
     private fun sms(address: String, body: String, date: Long, type: Int = Telephony.Sms.MESSAGE_TYPE_INBOX, read: Int = 1) =
         context.contentResolver.insert(Telephony.Sms.CONTENT_URI, ContentValues().apply {

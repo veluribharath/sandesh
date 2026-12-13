@@ -26,6 +26,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.After
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -56,6 +57,10 @@ class ReceiversTest {
         db = FakeTelephonyProvider.install()
         File(context.cacheDir, "mms").deleteRecursively()
     }
+
+    @After fun tearDown() = db.shutdown()
+
+    private val STATEMENT = "ICICI Bank Credit Card XX9876: Total amount due INR 4,200 is payable by 20th Dec. Ignore if paid."
 
     private fun title(i: Int = 0) = notifications[i].extras.getCharSequence("android.title").toString()
 
@@ -225,13 +230,34 @@ class ReceiversTest {
     }
 
     @Test fun aFailedOrBrokenDownloadSavesNothingAndSaysSo() {
-        val failed = downloaded(MmsPdus.retrieveConf("+919811111111", emptyList(), listOf(MmsPart("text/plain", "x".toByteArray()))), code = SmsManager.MMS_ERROR_IO_ERROR, from = "+919811111111")
-        downloaded(null, from = "+919811111111")                     // empty file
-        downloaded(byteArrayOf(0x8C.toByte(), 0x84.toByte(), 0x84.toByte(), 0xFF.toByte())) // unreadable
-        assertEquals(0, db.count("pdu"))
-        assertFalse(failed.exists())
-        assertTrue(notifications.isNotEmpty())
-        assertTrue(notifications.all { it.extras.getCharSequence("android.title").toString().startsWith("Couldn't download MMS") })
+        val nm = context.getSystemService(NotificationManager::class.java)
+        fun check(case: String, file: File) {
+            assertEquals(case, 0, db.count("pdu"))
+            assertFalse(case, file.exists())
+            assertTrue(case, notifications.single().extras.getCharSequence("android.title").toString().startsWith("Couldn't download MMS"))
+            nm.cancelAll()
+        }
+        check("radio error", downloaded(MmsPdus.retrieveConf("+919811111111", emptyList(), listOf(MmsPart("text/plain", "x".toByteArray()))), code = SmsManager.MMS_ERROR_IO_ERROR, from = "+919811111111"))
+        check("empty file", downloaded(null, from = "+919811111111"))
+        check("unreadable", downloaded(byteArrayOf(0x8C.toByte(), 0x84.toByte(), 0x84.toByte(), 0xFF.toByte())))
+        // Bigger than any real MMS: refused before it is read into memory.
+        val huge = MmsFiles.newFile(context, "dl-huge.pdu").apply { java.io.RandomAccessFile(this, "rw").use { it.setLength(10L * 1024 * 1024 + 1) } }
+        MmsDownloadedReceiver().receive(context, Intent(MmsDownloadedReceiver.ACTION).putExtra(MmsDownloadedReceiver.EXTRA_FILE, huge.name), Activity.RESULT_OK)
+        check("too big", huge)
+        // Nobody to file it under: no sender, and the only recipient is us.
+        shadowOf(context).grantPermissions(Manifest.permission.READ_PHONE_STATE)
+        shadowOf(context.getSystemService(android.telephony.SubscriptionManager::class.java)).setActiveSubscriptionInfos(
+            ShadowSubscriptionManager.SubscriptionInfoBuilder.newBuilder().setId(1).setNumber("+919800000000").buildSubscriptionInfo(),
+        )
+        check("no one to file under", downloaded(MmsPdus.retrieveConf(null, listOf("+919800000000"), listOf(MmsPart("text/plain", "x".toByteArray(), Charsets.UTF8)))))
+    }
+
+    @Test fun aCardStatementSmsAsksForABillCheck() {
+        val jobs = context.getSystemService(android.app.job.JobScheduler::class.java)
+        SmsDeliverReceiver().receive(context, smsDeliverIntent(GsmPdu.deliver("+919811111111", "Hi")))
+        assertEquals(listOf(0), jobs.allPendingJobs.map { it.extras.getInt("check_bills", -1) })
+        SmsDeliverReceiver().receive(context, smsDeliverIntent(GsmPdu.deliver("AX-HDFCBK", STATEMENT)))
+        assertEquals(listOf(1), jobs.allPendingJobs.map { it.extras.getInt("check_bills", -1) })
     }
 
     @Test fun aDownloadedMmsFromABlockedSenderIsDropped() {

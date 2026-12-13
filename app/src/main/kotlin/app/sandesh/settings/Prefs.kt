@@ -118,6 +118,8 @@ class Prefs private constructor(private val sp: SharedPreferences?) {
 
         @Volatile private var instance: Prefs? = null
 
+        internal fun resetForTests() { instance = null }
+
         fun get(context: Context): Prefs = instance ?: synchronized(this) {
             instance ?: Prefs(context.applicationContext.getSharedPreferences("settings", Context.MODE_PRIVATE)).also { instance = it }
         }
