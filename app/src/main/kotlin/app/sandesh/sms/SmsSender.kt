@@ -20,16 +20,17 @@ object SmsSender {
         val sub = subId?.takeIf { it >= 0 } ?: SubscriptionManager.getDefaultSmsSubscriptionId().takeIf { it >= 0 }
         val uri = store.insertOutgoing(address, text, sub) ?: return
 
-        val manager = Radio.smsManager(context, sub)
-        val parts = manager.divideMessage(text) // long texts go out as several SMS
-        val sent = ArrayList<PendingIntent>()
-        val delivered = ArrayList<PendingIntent?>()
-        parts.forEachIndexed { i, _ ->
-            sent += statusIntent(context, SendStatusReceiver.ACTION_SENT, uri, i)
-            // Ask for a delivery report only for the last part.
-            delivered += if (i == parts.lastIndex) statusIntent(context, SendStatusReceiver.ACTION_DELIVERED, uri, i) else null
-        }
+        // Once it's in the outbox, any failure must turn it Failed, or it would show "sending" forever.
         try {
+            val manager = Radio.smsManager(context, sub)
+            val parts = manager.divideMessage(text) // long texts go out as several SMS
+            val sent = ArrayList<PendingIntent>()
+            val delivered = ArrayList<PendingIntent?>()
+            parts.forEachIndexed { i, _ ->
+                sent += statusIntent(context, SendStatusReceiver.ACTION_SENT, uri, i)
+                // Ask for a delivery report only for the last part.
+                delivered += if (i == parts.lastIndex) statusIntent(context, SendStatusReceiver.ACTION_DELIVERED, uri, i) else null
+            }
             manager.sendMultipartTextMessage(address, null, parts, sent, delivered)
         } catch (e: Exception) {
             store.markFailed(uri)

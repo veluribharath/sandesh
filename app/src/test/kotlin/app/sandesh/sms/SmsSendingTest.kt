@@ -101,6 +101,14 @@ class SmsSendingTest {
         assertEquals(Telephony.Sms.MESSAGE_TYPE_FAILED.toString(), onlyRow()["type"])
     }
 
+    @Test fun aFailureBeforeSendingAlsoMarksTheMessageFailed() {
+        // The SMS service is down when the long text is split into parts; it never reaches the radio.
+        RecordingSmsManager.refuseToSplit = true
+        SmsSender.send(context, "+919811111111", "Hello")
+        assertEquals("not stuck on sending", Telephony.Sms.MESSAGE_TYPE_FAILED.toString(), onlyRow()["type"])
+        assertTrue(RecordingSmsManager.texts.isEmpty())
+    }
+
     // --- SendStatusReceiver ---
 
     private fun outgoing(): Uri = MessageStore(context).insertOutgoing("+919811111111", "Hello", null)!!
