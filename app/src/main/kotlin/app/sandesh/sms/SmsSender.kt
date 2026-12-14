@@ -33,7 +33,8 @@ object SmsSender {
             }
             manager.sendMultipartTextMessage(address, null, parts, sent, delivered)
         } catch (e: Exception) {
-            store.markFailed(uri)
+            android.util.Log.w("SandeshSms", "SMS could not be handed to the radio", e)
+            runCatching { store.markFailed(uri) }
         }
     }
 
