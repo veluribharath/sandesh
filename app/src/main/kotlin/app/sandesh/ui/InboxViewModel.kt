@@ -176,8 +176,8 @@ class InboxViewModel(app: Application) : AndroidViewModel(app) {
             val current = openThread
             if (current != null) {
                 val threadMsgs = runCatching { store.messages(current) }.getOrNull()
-                // Unchanged (the usual case after an unrelated reload): keep the list the chat already has.
-                if (threadMsgs != null && openThread == current && threadMsgs != _messages.value) _messages.value = threadMsgs
+                // StateFlow skips a value equal to the one it has, so an unchanged chat isn't redrawn.
+                if (threadMsgs != null && openThread == current) _messages.value = threadMsgs
             }
         } catch (e: SecurityException) {
             // Not the default SMS app (yet, or any more): nothing to show, and nothing kept.
@@ -241,7 +241,10 @@ class InboxViewModel(app: Application) : AndroidViewModel(app) {
             val started = android.os.SystemClock.elapsedRealtime()
             // Messages first, so the chat shows at once. Marking it read writes to Android's SMS
             // store and that write wakes the inbox observer; done first, it held the chat back.
+            // Shown as read, since it's about to be: the reload that marking it read sets off then
+            // finds the same list and the chat isn't redrawn.
             val loaded = runCatching { store.messages(threadId) }.getOrDefault(emptyList())
+                .map { if (it.read) it else it.copy(read = true) }
             if (openThread == threadId) _messages.value = loaded
             android.util.Log.i(TAG, "chat loaded: ${loaded.size} messages in ${android.os.SystemClock.elapsedRealtime() - started} ms")
             runCatching { store.markThreadRead(threadId) }

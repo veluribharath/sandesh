@@ -98,7 +98,6 @@ class SandeshIndex private constructor(private val context: Context) {
         reclassifyLocked(policySignature())
     }
 
-    /** Immediately reflects a thread being marked read in the local index (no waiting for observer). */
     /**
      * Runs [writePhone] (marking the thread read in Android's SMS store), then the same change
      * here, with no sync in between: a sync then finds the unread counts agree and has nothing
@@ -110,7 +109,8 @@ class SandeshIndex private constructor(private val context: Context) {
         Unit
     }
 
-    fun markThreadReadLocal(threadId: Long) = synchronized(lock) {
+    /** The index half of [markThreadRead]; callers go through that so the two writes stay together. */
+    private fun markThreadReadLocal(threadId: Long) {
         db.beginTransaction()
         try {
             val clearedSms = db.update("messages", ContentValues().apply { put("read", 1) }, "thread_id = ? AND is_mms = 0 AND type = ? AND read = 0", arrayOf(threadId.toString(), Telephony.Sms.MESSAGE_TYPE_INBOX.toString()))
@@ -335,7 +335,12 @@ class SandeshIndex private constructor(private val context: Context) {
 
     fun isPopulated(): Boolean = synchronized(lock) { metaInt(META_PARSER_VERSION) == PARSER_VERSION }
 
+    /** How many full rebuilds this index has done; tests use it to check a sync took the cheap path. */
+    internal var fullRebuilds = 0
+        private set
+
     private fun fullRebuild(store: MessageStore, policySig: String) {
+        fullRebuilds++
         val recipients = threadRecipients(context)
         val allSms = store.allSms()
         val allMms = store.allMms()

@@ -292,7 +292,8 @@ class MessageStore(private val context: Context) {
         // the phone's write and the index's would see the unread counts disagree and rebuild the
         // whole index (about 2 s on a phone with 10,000 messages), holding up everything else.
         index.markThreadRead(threadId) {
-            mms.markThreadRead(threadId)
+            // A phone with no MMS support can refuse the MMS write; the texts still get marked read.
+            runCatching { mms.markThreadRead(threadId) }
             resolver.update(
                 Telephony.Sms.CONTENT_URI,
                 ContentValues().apply {
