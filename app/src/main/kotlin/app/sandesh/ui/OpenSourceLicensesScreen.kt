@@ -53,6 +53,17 @@ val openSourceParts = listOf(
     ),
 )
 
+/**
+ * Splits the license into paragraphs, so the long text scrolls smoothly. The file's hard line breaks
+ * and indents are for an 80-column terminal, so a paragraph's lines are joined and wrap to the phone's
+ * width. A block of short lines (the title at the top) keeps its line breaks.
+ */
+internal fun licenseParagraphs(text: String): List<String> =
+    text.replace("\r\n", "\n").split(Regex("\n\\s*\n")).map { p ->
+        val lines = p.lines().map { it.trim() }.filter { it.isNotEmpty() }
+        lines.joinToString(if (lines.size > 1 && lines.all { it.length <= 45 }) "\n" else " ")
+    }.filter { it.isNotBlank() }
+
 /** Lists the open-source parts and shows the license text, read from the app itself (no internet). */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -61,10 +72,7 @@ fun OpenSourceLicensesScreen(onBack: () -> Unit) {
     val license = remember {
         runCatching {
             context.resources.openRawResource(R.raw.apache_license_2_0).bufferedReader().use { it.readText() }
-        }.getOrDefault("")
-            // Paragraphs separately, so the long text scrolls smoothly. The file's hard line breaks and
-            // indents are for an 80-column terminal; joined up, each paragraph wraps to the phone's width.
-            .split(Regex("\n\\s*\n")).map { p -> p.lines().map { it.trim() }.filter { it.isNotEmpty() }.joinToString(" ") }.filter { it.isNotBlank() }
+        }.getOrDefault("").let(::licenseParagraphs)
     }
     androidx.activity.compose.BackHandler(onBack = onBack)
     Scaffold(
