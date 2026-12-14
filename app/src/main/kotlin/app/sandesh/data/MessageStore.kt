@@ -288,17 +288,21 @@ class MessageStore(private val context: Context) {
     }
 
     fun markThreadRead(threadId: Long) {
-        mms.markThreadRead(threadId)
-        resolver.update(
-            Telephony.Sms.CONTENT_URI,
-            ContentValues().apply {
-                put(Telephony.Sms.READ, 1)
-                put(Telephony.Sms.SEEN, 1)
-            },
-            "${Telephony.Sms.THREAD_ID} = ? AND ${Telephony.Sms.READ} = 0",
-            arrayOf(threadId.toString()),
-        )
-        runCatching { index.markThreadReadLocal(threadId) }
+        // Under the index lock: these writes wake the inbox observer, and a sync that ran between
+        // the phone's write and the index's would see the unread counts disagree and rebuild the
+        // whole index (about 2 s on a phone with 10,000 messages), holding up everything else.
+        index.markThreadRead(threadId) {
+            mms.markThreadRead(threadId)
+            resolver.update(
+                Telephony.Sms.CONTENT_URI,
+                ContentValues().apply {
+                    put(Telephony.Sms.READ, 1)
+                    put(Telephony.Sms.SEEN, 1)
+                },
+                "${Telephony.Sms.THREAD_ID} = ? AND ${Telephony.Sms.READ} = 0",
+                arrayOf(threadId.toString()),
+            )
+        }
     }
 
     /** Deletes single messages (SMS or MMS) from the phone. */

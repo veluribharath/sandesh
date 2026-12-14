@@ -99,6 +99,17 @@ class SandeshIndex private constructor(private val context: Context) {
     }
 
     /** Immediately reflects a thread being marked read in the local index (no waiting for observer). */
+    /**
+     * Runs [writePhone] (marking the thread read in Android's SMS store), then the same change
+     * here, with no sync in between: a sync then finds the unread counts agree and has nothing
+     * to do. If [writePhone] fails the index is left alone, and the next sync notices.
+     */
+    fun markThreadRead(threadId: Long, writePhone: () -> Unit) = synchronized(lock) {
+        writePhone()
+        runCatching { markThreadReadLocal(threadId) }
+        Unit
+    }
+
     fun markThreadReadLocal(threadId: Long) = synchronized(lock) {
         db.beginTransaction()
         try {
