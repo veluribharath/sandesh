@@ -193,6 +193,38 @@ class MessageStoreTest {
         assertEquals(1, db.count("sms", "read = 0"))
     }
 
+    @Test fun markThreadReadKeepsTheIndexInStepSoTheNextSyncIsCheap() {
+        val mine = "+919811111111"
+        sms(mine, "one", 1_000, read = 0)
+        sms(mine, "two", 2_000, read = 0)
+        sms("+919899999999", "other chat", 3_000, read = 0)
+        val thread = db.threadFor(listOf(mine))
+        store.conversations()
+        val index = SandeshIndex.get(context)
+        val rebuilds = index.fullRebuilds
+
+        store.markThreadRead(thread)
+
+        assertEquals(0, index.conversations().first { it.threadId == thread }.unread)
+        // The phone and the index now agree on the unread counts, so syncing finds nothing to redo.
+        store.conversations()
+        assertEquals(rebuilds, index.fullRebuilds)
+        assertEquals(1, index.conversations().sumOf { it.unread })
+    }
+
+    @Test fun aFailedPhoneWriteLeavesTheIndexUnread() {
+        val mine = "+919811111111"
+        sms(mine, "one", 1_000, read = 0)
+        val thread = db.threadFor(listOf(mine))
+        store.conversations()
+        val index = SandeshIndex.get(context)
+
+        val failed = runCatching { index.markThreadRead(thread) { error("SMS store refused the write") } }
+
+        assertTrue(failed.isFailure)
+        assertEquals(1, index.conversations().first { it.threadId == thread }.unread)
+    }
+
     // --- Deleting ---
 
     @Test fun deleteMessagesRemovesExactlyThoseSmsAndMms() {
