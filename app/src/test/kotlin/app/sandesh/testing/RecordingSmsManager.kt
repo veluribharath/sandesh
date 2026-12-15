@@ -46,6 +46,7 @@ class RecordingSmsManager : ShadowSmsManager() {
     /** Like the real one for plain text: 160 characters fit one SMS, longer texts go 153 to a part. */
     @Implementation
     fun divideMessage(text: String?): ArrayList<String> {
+        if (refuseToSplit) throw UnsupportedOperationException("Sms is not supported (test)")
         val t = text.orEmpty()
         return if (t.length <= 160) arrayListOf(t) else ArrayList(t.chunked(153))
     }
@@ -58,9 +59,11 @@ class RecordingSmsManager : ShadowSmsManager() {
         val mms = java.util.Collections.synchronizedList(ArrayList<Mms>())
         val downloads = java.util.Collections.synchronizedList(ArrayList<Download>())
         @Volatile var refuse = false
+        /** Fail before sending, the way divideMessage does when the phone's SMS service is down. */
+        @Volatile var refuseToSplit = false
 
         fun clear() {
-            texts.clear(); mms.clear(); downloads.clear(); refuse = false
+            texts.clear(); mms.clear(); downloads.clear(); refuse = false; refuseToSplit = false
         }
     }
 }

@@ -57,10 +57,12 @@ object MmsSender {
             subId = sub,
         ) ?: return
 
-        MmsFiles.pruneOld(context)
         val fileName = "send-$transactionId.pdu"
-        val file = MmsFiles.newFile(context, fileName)
+        var file: java.io.File? = null
+        // Once it's in the outbox, any failure must turn it Failed, or it would show "sending" forever.
         try {
+            MmsFiles.pruneOld(context)
+            file = MmsFiles.newFile(context, fileName)
             file.writeBytes(PduComposer.sendReq(recipients, parts, transactionId))
             val sent = PendingIntent.getBroadcast(
                 context, transactionId.hashCode(),
@@ -70,8 +72,9 @@ object MmsSender {
             )
             Radio.smsManager(context, sub).sendMultimediaMessage(context, MmsFiles.uriFor(context, file), null, null, sent)
         } catch (e: Exception) {
+            android.util.Log.w("SandeshMms", "MMS could not be handed to the radio", e)
             runCatching { store.setBox(row, MmsStore.BOX_FAILED) }
-            file.delete()
+            file?.delete()
         }
     }
 
