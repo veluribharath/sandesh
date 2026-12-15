@@ -26,9 +26,9 @@ import org.robolectric.annotation.GraphicsMode
 class MoveToCategoryScreenshotTest {
     private val now = System.currentTimeMillis()
 
-    // An HDFC message full of offer words lands in Deals by the rules.
+    // A bank message full of offer words lands in Deals by the rules.
     private val misfiled = Conversation(
-        40, "VM-HDFCBK", "Your credit card statement is ready. Get 5% cashback offer on bill payment, pay now.",
+        40, "VM-MANGOB", "Your credit card statement is ready. Get 5% cashback offer on bill payment, pay now.",
         now - 20 * 60_000L, 1, Category.PROMOTIONS,
     )
     private val inbox = SampleData.conversations + misfiled

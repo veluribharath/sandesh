@@ -22,5 +22,13 @@ object SenderNames {
         "EPFOHO" to "EPFO", "LICIND" to "LIC", "APOLLO" to "Apollo", "OLACAB" to "Ola", "UBERIN" to "Uber",
     )
 
-    fun friendly(entity: String): String = names[entity.uppercase()] ?: entity
+    // Made-up senders for screenshots, so store images show no real bank's or shop's name.
+    private val screenshotNames = java.util.concurrent.ConcurrentHashMap<String, String>()
+
+    /** For screenshot tests only: friendly names for made-up sender headers. */
+    fun registerForScreenshots(extra: Map<String, String>) {
+        extra.forEach { (header, name) -> screenshotNames[header.uppercase()] = name }
+    }
+
+    fun friendly(entity: String): String = entity.uppercase().let { names[it] ?: screenshotNames[it] } ?: entity
 }

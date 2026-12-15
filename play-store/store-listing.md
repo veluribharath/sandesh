@@ -55,7 +55,7 @@ COMPLETE DEFAULT SMS & MMS APP
 • Send and receive SMS and MMS (photos and group texts via your carrier)
 • Dual-SIM picker with sent and delivered ticks
 • Quick-reply from notifications and "reply with a message" when declining calls
-• Messages stay in Android's standard SMS database—switching to or from Google Messages loses nothing
+• Messages stay in Android's standard SMS database—switching to or from another SMS app loses nothing
 • Light and dark themes with adjustable text sizes
 
 PRIVACY BY DESIGN
@@ -72,6 +72,8 @@ PRIVACY BY DESIGN
 | **App Icon** | `play-store/icon-512.png` | 512 × 512 PNG (opaque) |
 | **Feature Graphic** | `play-store/feature-graphic-1024x500.png` | 1024 × 500 PNG |
 | **Phone Screenshots** | Pick 4–8 from `docs/screenshots/` (e.g. `inbox-light.png`, `inbox-bank-light.png`, `inbox-otp-light.png`, `conversation-light.png`, `finance-light.png`, `inbox-dark.png`) | Min 2 screenshots, 16:9 or 9:16 |
+
+The screenshots use made-up banks, shops and senders (Mango Bank, Bazaarly, Lehar Mobile and so on), so the listing shows no real company's name or trademark. Regenerate them from `app/src/test/kotlin/app/sandesh/ui/SampleData.kt` rather than capturing a real phone.
 
 ---
 
