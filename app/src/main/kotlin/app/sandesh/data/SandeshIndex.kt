@@ -413,7 +413,7 @@ class SandeshIndex private constructor(private val context: Context) {
                 val snippet = m.body.ifBlank { attachmentLabel(m) }
                 val cat = ov.classify(address, m.body)
                 val overridden = ov.forAddress(address) != null
-                val reason = sp.verdict(address, m.body, incoming = m.isIncoming)?.reason
+                val reason = sp.verdict(address, m.body, incoming = m.isIncoming) { recentTextsLocked(m.threadId, m.date) }?.reason
                 insertThread.bindLong(1, m.threadId)
                 insertThread.bindString(2, address)
                 insertThread.bindString(3, snippet)
@@ -521,7 +521,7 @@ class SandeshIndex private constructor(private val context: Context) {
                         val snippet = body.ifBlank { attLabel }
                         val cat = ov.classify(address, body)
                         val overridden = ov.forAddress(address) != null
-                        val reason = sp.verdict(address, body, incoming = incoming)?.reason
+                        val reason = sp.verdict(address, body, incoming = incoming) { recentTextsLocked(tid, date) }?.reason
                         db.insertWithOnConflict(
                             "threads",
                             null,
@@ -567,7 +567,7 @@ class SandeshIndex private constructor(private val context: Context) {
             val threadAddresses = HashMap<Long, String>()
 
             db.rawQuery(
-                "SELECT t.thread_id, t.address, m.body, t.latest_incoming FROM threads t LEFT JOIN messages m ON m.msg_key = t.latest_key",
+                "SELECT t.thread_id, t.address, m.body, t.latest_incoming, t.date FROM threads t LEFT JOIN messages m ON m.msg_key = t.latest_key",
                 null,
             ).use { c ->
                 while (c.moveToNext()) {
@@ -578,7 +578,7 @@ class SandeshIndex private constructor(private val context: Context) {
                     threadAddresses[tid] = address
                     val cat = ov.classify(address, body)
                     val overridden = ov.forAddress(address) != null
-                    val reason = sp.verdict(address, body, incoming = incoming)?.reason
+                    val reason = sp.verdict(address, body, incoming = incoming) { recentTextsLocked(tid, c.getLong(4)) }?.reason
                     threadIds += tid
                     threadUpdates += ContentValues().apply {
                         put("category", cat.name)
@@ -617,6 +617,16 @@ class SandeshIndex private constructor(private val context: Context) {
             db.endTransaction()
         }
         FinanceCache.invalidate() // Finance reads from here: drop what it worked out from the old rows
+    }
+
+    /** Like [MessageStore.recentTexts], from the index: SMS the chat received in the days before [latest]. */
+    private fun recentTextsLocked(threadId: Long, latest: Long): List<String> {
+        val rows = ArrayList<Pair<Int, String>>()
+        db.rawQuery(
+            "SELECT type, body FROM messages WHERE thread_id = ? AND date >= ? AND is_mms = 0 ORDER BY date DESC LIMIT ${RecentTexts.LIMIT}",
+            arrayOf(threadId.toString(), (latest - RecentTexts.WINDOW_MS).toString()),
+        ).use { c -> while (c.moveToNext()) rows += c.getInt(0) to c.getString(1).orEmpty() }
+        return RecentTexts.sinceLastReply(rows)
     }
 
     /** "Photo", "2 photos", "Voice message"... for a message with no text. */
@@ -721,7 +731,7 @@ class SandeshIndex private constructor(private val context: Context) {
     companion object {
         /** Bump whenever core parsing/classification rules change so existing phones auto-reindex. */
         // 4: RCS business chats behind Google Messages' @bot.rcs.google.com addresses (0.12.1).
-        const val PARSER_VERSION = 4
+        const val PARSER_VERSION = 5
 
         private const val META_PARSER_VERSION = "parser_version"
         private const val META_SMS_COUNT = "sms_count"

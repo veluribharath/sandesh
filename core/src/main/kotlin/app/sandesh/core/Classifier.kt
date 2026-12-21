@@ -14,7 +14,7 @@ package app.sandesh.core
  */
 object Classifier {
     private val money = Regex(
-        """(rs\.?|inr|₹)\s?[\d,]+(\.\d+)?|\b(debited|credited|spent|withdrawn|txn|transaction|upi|a/c|acct|avl bal|available balance|emi|bill|due|statement|refund|payment|paid|received)\b""",
+        """${MoneyMoved.CURRENCY}[\d,]+(\.\d+)?|\b(debited|credited|spent|withdrawn|txn|transaction|upi|a/c|acct|avl bal|available balance|emi|bill|due|statement|refund|payment|paid|received)\b""",
         RegexOption.IGNORE_CASE,
     )
     private val promo = Regex(
@@ -25,7 +25,7 @@ object Classifier {
 
     // Money that has actually moved. A real alert wins over footer words like "Not you? Click
     // here" unless it also pushes a sale or a loan.
-    private val amount = Regex("""(rs\.?|inr|₹)\s?[\d,]+(\.\d+)?""", RegexOption.IGNORE_CASE)
+    private val amount = Regex("""${MoneyMoved.CURRENCY}[\d,]+(\.\d+)?""", RegexOption.IGNORE_CASE)
     private val moneyMoved = Regex("""\b(debited|credited|withdrawn|spent|paid|deducted|charged|refunded)\b""", RegexOption.IGNORE_CASE)
     // SBI-style alerts with no currency sign: "A/C X9012 debited by 349.00".
     private val verbAmount = Regex("""\b(?:debited|credited)\s+(?:by|for|with)\s+\d[\d,]*(?:\.\d{1,2})?""", RegexOption.IGNORE_CASE)
@@ -74,6 +74,8 @@ object Classifier {
         val moved = (amount.containsMatchIn(body) && moneyMoved.containsMatchIn(body) || verbAmount.containsMatchIn(body)) &&
             !notMovedYet.containsMatchIn(body)
         return when {
+            // "Rs 500 spent on Card XX1234 ... Cashback offer: T&C apply" is still a bank alert.
+            MoneyMoved.reportedOnAccount(body) -> Category.TRANSACTIONS
             moved && !hardPromo.containsMatchIn(body) -> Category.TRANSACTIONS
             isMoney && !isPromo -> Category.TRANSACTIONS
             isPromo -> Category.PROMOTIONS

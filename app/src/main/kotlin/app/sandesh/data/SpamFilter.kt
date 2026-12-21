@@ -2,8 +2,10 @@ package app.sandesh.data
 
 import android.content.Context
 import android.content.SharedPreferences
+import android.provider.Telephony
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
+import app.sandesh.core.OtpExtractor
 import app.sandesh.core.SenderKey
 import app.sandesh.core.SpamDetector
 import app.sandesh.core.SpamVerdict
@@ -27,8 +29,18 @@ class SpamFilter private constructor(private val context: Context, private val s
 
     fun markSeen(now: Long = System.currentTimeMillis()) { seenAt = now; sp.edit().putLong(SEEN_AT, now).apply() }
 
-    /** [incoming] false (the newest message is the user's own) still honours a report, but skips detection. */
-    fun verdict(address: String, body: String, incoming: Boolean = true): SpamVerdict? {
+    /**
+     * [incoming] false (the newest message is the user's own) still honours a report, but skips detection.
+     *
+     * [earlier] gives the chat's other recent texts (see [RecentTexts]), asked for only when [body] itself
+     * looks fine: a scammer's "Sir kindly do it fast" must not bring the whole chat back to the inbox.
+     */
+    fun verdict(
+        address: String,
+        body: String,
+        incoming: Boolean = true,
+        earlier: () -> List<String> = { emptyList() },
+    ): SpamVerdict? {
         // Spam goes by sender. A group's address would match one member's number, so groups are
         // never spam, whatever was said about their members.
         if (isGroup(address)) return null
@@ -39,7 +51,11 @@ class SpamFilter private constructor(private val context: Context, private val s
         if (!incoming) return null
         if (!Prefs.get(context).hideSpam) return null
         if (Contacts.isSaved(context, address)) return null
-        return SpamDetector.check(address, body)
+        SpamDetector.check(address, body)?.let { return it }
+        // One bad text from a bank's or shop's registered header must not hide its real alerts, nor one
+        // from a short code (many businesses share those), and a code never goes missing.
+        if (SpamDetector.isRegistered(address) || isShortCode(address) || OtpExtractor.looksLikeOtp(body)) return null
+        return earlier().firstNotNullOfOrNull { SpamDetector.check(address, it) }
     }
 
     /** Back to the inbox, and never flagged again. Returns what was there before, for Undo. */
@@ -102,6 +118,8 @@ class SpamFilter private constructor(private val context: Context, private val s
             instance ?: SpamFilter(context.applicationContext, context.applicationContext.getSharedPreferences("spam", Context.MODE_PRIVATE)).also { instance = it }
         }
 
+        private fun isShortCode(address: String) = address.none { it.isLetter() } && address.count { it.isDigit() } < 10
+
         fun isGroup(address: String) = address.contains(',')
 
         /**
@@ -118,4 +136,19 @@ class SpamFilter private constructor(private val context: Context, private val s
             return if (digits.length >= 10 && address.none { it.isLetter() }) digits.takeLast(10) else address.trim().uppercase()
         }
     }
+}
+
+/**
+ * Which of a chat's texts can keep it in Spam: those received in the last [WINDOW_MS] and since the
+ * user last wrote back. Replying shows the user trusts the sender, and a wrong guess wears off.
+ */
+object RecentTexts {
+    const val WINDOW_MS = 30L * 24 * 60 * 60 * 1000
+    const val LIMIT = 50
+
+    /** [newestFirst] pairs each message's type (Telephony.Sms.TYPE) with its text. */
+    fun sinceLastReply(newestFirst: List<Pair<Int, String>>): List<String> =
+        newestFirst.filter { it.first != Telephony.Sms.MESSAGE_TYPE_DRAFT }
+            .takeWhile { it.first == Telephony.Sms.MESSAGE_TYPE_INBOX }
+            .map { it.second }
 }

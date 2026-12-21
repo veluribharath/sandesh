@@ -11,6 +11,8 @@ import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -660,11 +662,7 @@ private fun ConversationRow(
                 Text(conv.category.label, style = MaterialTheme.typography.labelMedium, color = colors.primary)
             }
             if (otp != null) {
-                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(vertical = 6.dp)) {
-                    OtpCode(otp, Modifier.weight(1f, fill = false))
-                    Spacer(Modifier.width(12.dp))
-                    CopyButton(otp)
-                }
+                OtpWithCopy(otp, Modifier.padding(vertical = 6.dp))
             }
             Row(verticalAlignment = Alignment.Top) {
                 Text(
@@ -689,7 +687,21 @@ private fun ConversationRow(
     }
 }
 
-/** The code in big, spaced digits, easy to read out over the phone. */
+/** The code and its Copy button, which moves below the code when large text leaves no room beside it. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun OtpWithCopy(code: String, modifier: Modifier = Modifier) {
+    FlowRow(
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+        modifier = modifier,
+    ) {
+        OtpCode(code, Modifier.align(Alignment.CenterVertically))
+        CopyButton(code, Modifier.align(Alignment.CenterVertically))
+    }
+}
+
+/** The code in big, spaced digits, easy to read out over the phone. Wraps rather than ever hiding a digit. */
 @Composable
 fun OtpCode(code: String, modifier: Modifier = Modifier) {
     Surface(color = MaterialTheme.colorScheme.tertiaryContainer, shape = MaterialTheme.shapes.small, modifier = modifier) {
@@ -699,7 +711,6 @@ fun OtpCode(code: String, modifier: Modifier = Modifier) {
             fontWeight = FontWeight.Bold,
             color = MaterialTheme.colorScheme.onTertiaryContainer,
             modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
-            maxLines = 1,
         )
     }
 }

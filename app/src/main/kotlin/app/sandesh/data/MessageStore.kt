@@ -354,6 +354,18 @@ class MessageStore(private val context: Context) {
         recipientsForThread(context, threadId).filter { it.isNotBlank() }.takeIf { it.isNotEmpty() }?.joinToString(", ")
             ?: messages(threadId).lastOrNull { it.address.isNotBlank() }?.address.orEmpty()
 
+    /** The SMS a chat has received lately, for [SpamFilter.verdict]. Read from the phone, not the index, which may be behind. */
+    fun recentTexts(threadId: Long, now: Long = System.currentTimeMillis()): List<String> {
+        val rows = ArrayList<Pair<Int, String>>()
+        query(
+            "${Telephony.Sms.THREAD_ID} = ? AND ${Telephony.Sms.DATE} >= ?",
+            arrayOf(threadId.toString(), (now - RecentTexts.WINDOW_MS).toString()),
+            "${Telephony.Sms.DATE} DESC",
+            limit = RecentTexts.LIMIT,
+        ) { rows += it.type to it.body }
+        return RecentTexts.sinceLastReply(rows)
+    }
+
     /** Thread for one address, or for a group when [address] lists several ("a, b"). */
     fun threadIdFor(address: String): Long =
         Telephony.Threads.getOrCreateThreadId(context, splitRecipients(address).toSet())
