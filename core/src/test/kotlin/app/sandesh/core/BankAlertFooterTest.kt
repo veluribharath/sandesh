@@ -72,10 +72,18 @@ class BankAlertFooterTest {
         listOf(
             "Rs 5,000 spent on HDFC Bank Card XX1234 at CROMA on 05-12-26. Eligible for EMI. T&C apply.",
             "Rs 500 debited from A/c XX1234 to VPA swiggy@icici. Cashback offer: 10% off on next order, T&C apply",
+            "Rs 500 paid from A/c XX1234 to VPA swiggy@icici. Cashback offer, T&C apply",
+            "Paid Rs.899.00 to AMAZON using Card XX1234. Eligible for EMI.",
         ).forEach { body ->
             assertEquals(Category.TRANSACTIONS, Classifier.classify("AX-HDFCBK-S", body), body)
             assertEquals(Direction.DEBIT, assertNotNull(FinanceParser.parse("AX-HDFCBK-S", body), body).direction, body)
         }
+    }
+
+    @Test fun anOfferForPayingWithACardIsStillADeal() {
+        val offer = "Rs 500 cashback offer when your bill is paid with Card XX1234! T&C apply"
+        assertEquals(Category.PROMOTIONS, Classifier.classify("AX-HDFCBK-S", offer))
+        assertNull(FinanceParser.parse("AX-HDFCBK-S", offer))
     }
 
     @Test fun advertsAreStillNotTransactions() {

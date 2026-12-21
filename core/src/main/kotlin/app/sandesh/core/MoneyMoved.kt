@@ -10,7 +10,9 @@ internal object MoneyMoved {
     const val CURRENCY = """(?:rs\.?|inr|₹|(?<![a-z])(?:rs|inr)\s*:)\s*"""
 
     private const val VERB = """(?:debited|credited|withdrawn|spent|deducted|charged|sent|dr(?=\.?\s+from\b)|cr(?=\.?\s+to\b))"""
-    private val moved = Regex("""\b$VERB\b""", RegexOption.IGNORE_CASE)
+    // "paid" counts only next to the amount: "Rs 500 cashback when your bill is paid" is an offer.
+    private const val PAID = """(?:\bpaid\s+$CURRENCY\d|$CURRENCY\d[\d,.]*\s+(?:(?:has\s+been|was|is)\s+)?paid\b)"""
+    private val moved = Regex("""\b$VERB\b|$PAID""", RegexOption.IGNORE_CASE)
     private val amount = Regex("""$CURRENCY\d|\b(?:debited|credited)\s+(?:by|for|with)\s+\d""", RegexOption.IGNORE_CASE)
     // "to be debited", "will be credited": nothing has moved yet.
     private val notYet = Regex("""\b(?:to|will|shall|can|may|would)\s+be\s+(?:\w+\s+)?$VERB\b""", RegexOption.IGNORE_CASE)
