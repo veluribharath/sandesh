@@ -7,6 +7,7 @@ import android.provider.Telephony
 import app.sandesh.notify.Notifications
 import app.sandesh.settings.Feature
 import app.sandesh.settings.Prefs
+import app.sandesh.testing.FakeTelephonyProvider
 import app.sandesh.testing.resetAppSingletons
 import org.junit.Assert.assertEquals
 import org.junit.Before
@@ -83,6 +84,32 @@ class SpamFollowUpTest {
         insert(stranger, harmless, now)
         assertEquals(false, isSpam())
         assertEquals(1, alerts(stranger, harmless))
+    }
+
+    @Test fun replyingWithAPhotoCountsToo() {
+        val provider = FakeTelephonyProvider.install()
+        try {
+            insert(stranger, scam, now - 5 * minute)
+            context.contentResolver.insert(Telephony.Mms.CONTENT_URI, ContentValues().apply {
+                put(Telephony.Mms.THREAD_ID, 1L)
+                put(Telephony.Mms.DATE, (now - 2 * minute) / 1000)
+                put(Telephony.Mms.MESSAGE_BOX, Telephony.Mms.MESSAGE_BOX_SENT)
+                put(Telephony.Mms.MESSAGE_TYPE, 128) // m-send-req
+                put(Telephony.Mms.READ, 1)
+            })
+            insert(stranger, harmless, now)
+            assertEquals(false, isSpam())
+            assertEquals(1, alerts(stranger, harmless))
+        } finally { provider.shutdown() }
+    }
+
+    /** Only the words services use for codes count from a phone number, as in the inbox. */
+    @Test fun aScammersOwnCodeDoesNotBringTheChatBack() {
+        val followUp = "Sir my SBI employee code is 4582, call me"
+        insert(stranger, scam, now - 5 * minute)
+        insert(stranger, followUp, now)
+        assertEquals(true, isSpam())
+        assertEquals(0, alerts(stranger, followUp))
     }
 
     @Test fun anOldFlagWearsOff() {

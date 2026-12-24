@@ -619,11 +619,11 @@ class SandeshIndex private constructor(private val context: Context) {
         FinanceCache.invalidate() // Finance reads from here: drop what it worked out from the old rows
     }
 
-    /** Like [MessageStore.recentTexts], from the index: SMS the chat received in the days before [latest]. */
+    /** Like [MessageStore.recentTexts], from the index: SMS received in the days before [latest], since any reply. */
     private fun recentTextsLocked(threadId: Long, latest: Long): List<String> {
         val rows = ArrayList<Pair<Int, String>>()
         db.rawQuery(
-            "SELECT type, body FROM messages WHERE thread_id = ? AND date >= ? AND is_mms = 0 ORDER BY date DESC LIMIT ${RecentTexts.LIMIT}",
+            "SELECT type, body FROM messages WHERE thread_id = ? AND date >= ? AND (is_mms = 0 OR type != ${Telephony.Sms.MESSAGE_TYPE_INBOX}) ORDER BY date DESC LIMIT ${RecentTexts.LIMIT}",
             arrayOf(threadId.toString(), (latest - RecentTexts.WINDOW_MS).toString()),
         ).use { c -> while (c.moveToNext()) rows += c.getInt(0) to c.getString(1).orEmpty() }
         return RecentTexts.sinceLastReply(rows)

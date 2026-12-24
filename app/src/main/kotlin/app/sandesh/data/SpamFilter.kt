@@ -5,7 +5,7 @@ import android.content.SharedPreferences
 import android.provider.Telephony
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
-import app.sandesh.core.OtpExtractor
+import app.sandesh.core.Classifier
 import app.sandesh.core.SenderKey
 import app.sandesh.core.SpamDetector
 import app.sandesh.core.SpamVerdict
@@ -54,7 +54,7 @@ class SpamFilter private constructor(private val context: Context, private val s
         SpamDetector.check(address, body)?.let { return it }
         // One bad text from a bank's or shop's registered header must not hide its real alerts, nor one
         // from a short code (many businesses share those), and a code never goes missing.
-        if (SpamDetector.isRegistered(address) || isShortCode(address) || OtpExtractor.looksLikeOtp(body)) return null
+        if (SpamDetector.isRegistered(address) || isShortCode(address) || Classifier.looksLikeOtp(address, body)) return null
         return earlier().firstNotNullOfOrNull { SpamDetector.check(address, it) }
     }
 

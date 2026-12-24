@@ -86,6 +86,43 @@ class BankAlertFooterTest {
         assertNull(FinanceParser.parse("AX-HDFCBK-S", offer))
     }
 
+    /** "Apply now" pushes something, even next to a card number and "credited"; "T&C apply" doesn't. */
+    @Test fun applyNowIsAnAdvert() {
+        listOf(
+            "Rs 500 cashback credited to Card XX1234 on your first EMI! Apply now",
+            "Flat 20% off! Rs 5,00,000 credited to A/c XX1234 in 5 mins. Apply now",
+        ).forEach { body ->
+            assertEquals(Category.PROMOTIONS, Classifier.classify("AX-HDFCBK-S", body), body)
+            assertNull(FinanceParser.parse("AX-HDFCBK-S", body), body)
+        }
+        assertNotNull(FinanceParser.parse("AX-HDFCBK-S", "Rs 900 debited from Card XX1234 at CROMA. Offer T&C apply for EMI."))
+    }
+
+    /** "hrs. 5000" is not five thousand rupees. */
+    @Test fun wordsEndingInRsAreNotACurrency() {
+        listOf(
+            "Within 24 hrs 5000 customers debited Card XX1234. T&C apply",
+            "Valid for 24 hrs. 5000 points credited to Card XX1234. T&C apply",
+            "Special offers 5000 points credited to Card XX1234",
+        ).forEach { assertNull(FinanceParser.parse("AX-HDFCBK-S", it), it) }
+        // A capital R still starts "Rs" when the bank leaves out a space.
+        val glued = assertNotNull(FinanceParser.parse("AX-HDFCBK-S", "A/c XX1234 debited forRs.500.00 on 05-12-26. AvlBalRs10234.50"))
+        assertEquals(500.0, glued.amount)
+        assertEquals(10234.5, glued.balance)
+    }
+
+    @Test fun sbiDebitCardWithAFooter() {
+        val body = "Dear Customer, transaction number 5432 for Rs.3000 by SBI Debit Card X1234 done at 12345678 on 05Dec26. Never share your OTP. T&C apply"
+        assertNull(OtpExtractor.extract(body))
+        assertEquals(3000.0, assertNotNull(FinanceParser.parse("AD-ATMSBI-S", body)).amount)
+        assertEquals("482913", OtpExtractor.extract("Use 482913 for transaction number 5432 for Rs.3000 by SBI Debit Card X1234. Never share your OTP."))
+    }
+
+    @Test fun yourOwnCardIsNotTheMerchant() {
+        assertNull(FinanceParser.parse("AX-HDFCBK-T", withdrawal)!!.counterparty)
+        assertEquals("SWIGGY", FinanceParser.parse("AX-HDFCBK-S", "Rs.499 debited from HDFC Bank Card x1234 at SWIGGY on 05-12-26")!!.counterparty)
+    }
+
     @Test fun advertsAreStillNotTransactions() {
         listOf(
             "Get Rs 5,00,000 credited to your A/c XX1234 today. Apply now",

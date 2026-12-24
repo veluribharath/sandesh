@@ -64,6 +64,9 @@ object Classifier {
         }
     }
 
+    /** Whether a message from [address] is a one-time code, as the tabs see it. */
+    fun looksLikeOtp(address: String, body: String): Boolean = looksLikeOtp(SenderParser.parse(address), body)
+
     /** From a phone number (most likely a person) only service-style code words count. */
     private fun looksLikeOtp(sender: Sender, body: String): Boolean =
         if (sender is Sender.Person) OtpExtractor.looksLikeOtpFromPerson(body) else OtpExtractor.looksLikeOtp(body)

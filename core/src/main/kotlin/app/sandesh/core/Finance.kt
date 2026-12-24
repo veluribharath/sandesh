@@ -122,8 +122,8 @@ object FinanceParser {
         """\b(?:at|to|towards|from|by|trf to|transfer to|paid to|info:?)\s+(?:vpa\s+|merchant\s+)?([A-Za-z][A-Za-z0-9&.' _-]{1,38}?)(?=\s+(?:on|ref|refno|ref\.?\s*no|via|upi|avl|bal|for|from|thru|using|dated|at|is|has|was)\b|[.,;(]|\s*$)""",
         RegexOption.IGNORE_CASE,
     )
-    // "from ICICI Bank Acct XX7788" names your own account, not who was paid.
-    private val accountRef = Regex("""\b(a/c|acct|account|ac)\b|\bx{2,}\d""", RegexOption.IGNORE_CASE)
+    // "from ICICI Bank Acct XX7788" or "HDFC Bank Card x1234" names your own account, not who was paid.
+    private val accountRef = Regex("""\b(a/c|acct|account|ac)\b|\bx{2,}\d|\bcard\s+(?:no\.?\s*)?[x*]*\d{3,}""", RegexOption.IGNORE_CASE)
     private val ignoreCounterparty = Regex("""^(a/c|acct|account|card|your|you|xx|rs|inr|bank|beneficiary|block)\b|\b(?:debit|credit)\s+card\b""", RegexOption.IGNORE_CASE)
 
     fun parse(address: String, body: String): Transaction? {
