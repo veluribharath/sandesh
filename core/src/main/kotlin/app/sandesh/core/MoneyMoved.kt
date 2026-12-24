@@ -23,12 +23,39 @@ internal object MoneyMoved {
     private val amount = Regex("""$CURRENCY\d|\b(?:debited|credited)\s+(?:by|for|with)\s+\d""", RegexOption.IGNORE_CASE)
     // "to be debited", "will be credited": nothing has moved yet.
     private val notYet = Regex("""\b(?:to|will|shall|can|may|would)\s+be\s+(?:\w+\s+)?$VERB\b""", RegexOption.IGNORE_CASE)
-    // "Get Rs 5,00,000 credited to your A/c XX1234", "Apply now": something being sold.
-    // Not "T&C apply for EMI", which is a footer.
-    private val pitch = Regex(
-        """\bget\s+(?:up\s*to\s+)?(?:an?\s+)?(?:$CURRENCY|loan)|\b(?:instant|pre-?approved)\s+(?:personal\s+)?loan\b|\bloan\s+(?:offer|up\s*to)\b|(?<!(?:t&c|t&cs|tnc|terms|conditions|charges)\s)\bapply\s+(?:now|today|here|online|for)\b""",
+    private val loanPitch = Regex(
+        """\b(?:get|avail)\s+(?:an?\s+)?loan\b|\b(?:instant|pre-?approved)\s+(?:personal\s+)?loan\b|\bloan\s+(?:offer|up\s*to)\b""",
         RegexOption.IGNORE_CASE,
     )
+    // "Get Rs 5,00,000 credited to your A/c XX1234", "Apply now": something being sold.
+    // Not "T&C apply for EMI", which is a footer.
+    private val offer = Regex(
+        """\bget\s+(?:up\s*to\s+)?$CURRENCY|(?<!(?:t&c|t&cs|tnc|terms|conditions|charges)\s)\bapply\s+(?:now|today|here|online|for)\b""",
+        RegexOption.IGNORE_CASE,
+    )
+
+    // A spend stated as a fact: "Rs 5,000 spent", "debited for Rs 700.00". Banks add offers to these
+    // ("Convert to EMI, apply now"), while adverts promise money coming in ("Rs 5,00,000 credited").
+    private const val SPENT = """(?:spent|debited|withdrawn|deducted|charged)"""
+    private val spend = Regex(
+        """$CURRENCY\d[\d,.]*\s+(?:(?:has\s+been|was|is)\s+)?$SPENT\b|\b$SPENT\s+(?:(?:by|for|with)\s+)?$CURRENCY\d""",
+        RegexOption.IGNORE_CASE,
+    )
+    // ...but not as a condition: "when Rs 5,000 is spent", "every Rs 100 spent", "Rs 5,000 spent on Card XX1234?"
+    private val condition = Regex("""\b(?:when|if|once|every|each|min(?:imum)?|above|over)\b""", RegexOption.IGNORE_CASE)
+    private val sentenceEnd = Regex("""[!?]|\.(?=\s|$)""")
+
+    // "Not you?" asks about the spend; it doesn't make the spend a question.
+    private val notYou = Regex("""\bnot\s+(?:done\s+by\s+)?(?:you|u)\s*\?""", RegexOption.IGNORE_CASE)
+
+    private fun statesSpend(body: String): Boolean = notYou.replace(body, ". ").let { text ->
+        spend.findAll(text).any { m ->
+            val before = text.substring(0, m.range.first).split(sentenceEnd).last()
+            val end = sentenceEnd.find(text, m.range.last + 1)?.value
+            !condition.containsMatchIn(before) && end != "?"
+        }
+    }
+
     private val account = Regex(
         """\b(?:a/c|acct|account|card|ac)\s*(?:no\.?|number)?\s*(?:ending\s*(?:with|in)?)?\s*[:.]?\s*[x*.]*\s*\d{3,6}\b""",
         RegexOption.IGNORE_CASE,
@@ -40,5 +67,6 @@ internal object MoneyMoved {
 
     /** [reported], on an account or card named by its digits, as banks do, and not an advert. */
     fun reportedOnAccount(body: String): Boolean =
-        reported(body) && account.containsMatchIn(body) && !pitch.containsMatchIn(body)
+        reported(body) && account.containsMatchIn(body) && !loanPitch.containsMatchIn(body) &&
+            (!offer.containsMatchIn(body) || statesSpend(body))
 }

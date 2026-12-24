@@ -98,6 +98,38 @@ class BankAlertFooterTest {
         assertNotNull(FinanceParser.parse("AX-HDFCBK-S", "Rs 900 debited from Card XX1234 at CROMA. Offer T&C apply for EMI."))
     }
 
+    /** A bank often adds an EMI offer to a real spend. The spend counts, whatever is sold after it. */
+    @Test fun aRealSpendWithAnEmiOfferCounts() {
+        mapOf(
+            "Rs 5,000 spent on HDFC Bank Card XX1234 at CROMA on 05-12-26. Convert to EMI, apply now" to 5000.0,
+            "INR 12,499.00 spent using ICICI Bank Card XX7001 on 05-Dec-26 at FLIPKART. Convert to EMI. Apply online" to 12499.0,
+            "Spent Rs.8999 on Card XX1234 at AMAZON. Get Rs 500 cashback on EMI, apply today" to 8999.0,
+            "A/c XX1234 debited for Rs 700.00 on 05-12-26. Need a credit card? Apply now" to 700.0,
+            "Rs.2000 has been withdrawn from Card XX1234. Apply for a loan at your branch" to 2000.0,
+            "Rs 5,000 spent on Card XX1234 at CROMA on 05-12-26 Not you? Call 18002586161. Convert to EMI, apply now" to 5000.0,
+            "Alert for Card XX1234: Rs 5,000 spent at CROMA. Convert to EMI, apply now" to 5000.0,
+        ).forEach { (body, amount) ->
+            assertEquals(Category.TRANSACTIONS, Classifier.classify("AX-HDFCBK-S", body), body)
+            val t = assertNotNull(FinanceParser.parse("AX-HDFCBK-S", body), body)
+            assertEquals(amount, t.amount, body)
+            assertEquals(Direction.DEBIT, t.direction, body)
+        }
+    }
+
+    /** Offers about spending are not a spend. */
+    @Test fun offersForSpendingAreStillAdverts() {
+        listOf(
+            "Flat 20% off when Rs 5,000 is spent on Card XX1234. Apply now",
+            "Earn 5X points on every Rs 100 spent on Card XX1234! Apply now",
+            "Get Rs 500 cashback if you have spent Rs 5,000 on Card XX1234. Apply now",
+            "10% off on minimum Rs 3,000 spent using Card XX1234. Apply today",
+            "Rs 5,000 spent on Card XX1234? Win a voucher. Apply now",
+        ).forEach { body ->
+            assertEquals(Category.PROMOTIONS, Classifier.classify("AX-HDFCBK-S", body), body)
+            assertNull(FinanceParser.parse("AX-HDFCBK-S", body), body)
+        }
+    }
+
     /** "hrs. 5000" is not five thousand rupees. */
     @Test fun wordsEndingInRsAreNotACurrency() {
         listOf(
