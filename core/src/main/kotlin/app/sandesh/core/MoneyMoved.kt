@@ -13,6 +13,9 @@ internal object MoneyMoved {
      */
     const val CURRENCY = """(?:(?:(?<![a-z])|(?-i:(?<=[a-z])(?=R[Ss]|INR)))(?:rs\.?|inr)(?:\s*:)?|₹)\s*"""
 
+    /** A card with an offer word in its name: "Cashback SBI Card", "Rewards Credit Card". */
+    const val OFFER_CARD = """(?:cashback|rewards?)\s+(?:(?:sbi|hdfc|icici|axis|kotak|hsbc|bank|credit|debit)\s+){0,3}card\b"""
+
     private const val VERB = """(?:debited|credited|withdrawn|spent|deducted|charged|sent|dr(?=\.?\s+from\b)|cr(?=\.?\s+to\b))"""
     // "paid" counts only next to the amount: "Rs 500 cashback when your bill is paid" is an offer.
     private const val PAID = """(?:\bpaid\s+$CURRENCY\d|$CURRENCY\d[\d,.]*\s+(?:(?:has\s+been|was|is)\s+)?paid\b)"""
@@ -43,6 +46,12 @@ internal object MoneyMoved {
     )
     // ...but not as a condition: "when Rs 5,000 is spent", "every Rs 100 spent", "Rs 5,000 spent on Card XX1234?"
     private val condition = Regex("""\b(?:when|if|once|every|each|min(?:imum)?|above|over)\b""", RegexOption.IGNORE_CASE)
+    // ...nor as what an offer is for: "Get Rs 500 cashback on Rs 5,000 spent". Real alerts put any
+    // offer after the spend.
+    private val offerLeadIn = Regex(
+        """\b(?:get|earn|win|avail|enjoy|unlock|discount|voucher|flat\s+\d+|(?!$OFFER_CARD)(?:cashback|rewards?))\b|%\s*off\b""",
+        RegexOption.IGNORE_CASE,
+    )
     private val sentenceEnd = Regex("""[!?]|\.(?=\s|$)""")
 
     // "Not you?" asks about the spend; it doesn't make the spend a question.
@@ -52,7 +61,7 @@ internal object MoneyMoved {
         spend.findAll(text).any { m ->
             val before = text.substring(0, m.range.first).split(sentenceEnd).last()
             val end = sentenceEnd.find(text, m.range.last + 1)?.value
-            !condition.containsMatchIn(before) && end != "?"
+            !condition.containsMatchIn(before) && !offerLeadIn.containsMatchIn(before) && end != "?"
         }
     }
 

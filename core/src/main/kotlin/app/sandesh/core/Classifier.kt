@@ -19,7 +19,7 @@ object Classifier {
     )
     private val promo = Regex(
         // "toll-free" is a helpline in a bank alert, not an offer.
-        """\b(offer|sale|discount|% ?off|flat \d+|deal|coupon|voucher|win|winner|(?<!toll[- ])free|hurry|limited time|shop now|buy now|click|t&c|apply now|pre-?approved|upgrade|exclusive)\b""",
+        """\b(offer|sale|discount|% ?off|flat \d+|deal|coupon|voucher|win|winner|(?<!toll[- ])free|hurry|limited time|shop now|buy now|click|t&c|apply\s+(?:now|today|here|online)|pre-?approved|upgrade|exclusive)\b""",
         RegexOption.IGNORE_CASE,
     )
 
@@ -31,7 +31,7 @@ object Classifier {
     private val verbAmount = Regex("""\b(?:debited|credited)\s+(?:by|for|with)\s+\d[\d,]*(?:\.\d{1,2})?""", RegexOption.IGNORE_CASE)
     private val notMovedYet = Regex("""\bwill be (debited|credited)\b|\bget (rs\.?|inr|₹)""", RegexOption.IGNORE_CASE)
     private val hardPromo = Regex(
-        """\b(sale|% ?off|flat \d+|shop now|buy now|apply now|pre-?approved|loan offer|limited time|hurry|offer)\b""",
+        """\b(sale|% ?off|flat \d+|shop now|buy now|apply\s+(?:now|today|here|online)|pre-?approved|loan offer|limited time|hurry|offer)\b""",
         RegexOption.IGNORE_CASE,
     )
 

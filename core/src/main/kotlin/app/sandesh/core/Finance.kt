@@ -38,7 +38,7 @@ object FinanceParser {
     // "spent on your HDFC Bank Credit Card" is a spend, not a credit. Blanked out
     // (same length, so positions stay put) before looking for debit/credit verbs.
     private val cardWords = Regex(
-        """\b(credit\s*card|debit\s*card|cr\.?\s*card|credit\s*limit|avl\.?\s*credit|available\s+credit|credit\s*lmt)\b""",
+        """\b(credit\s*card|debit\s*card|cr\.?\s*card|credit\s*limit|avl\.?\s*credit|available\s+credit|credit\s*lmt|${MoneyMoved.OFFER_CARD})\b""",
         RegexOption.IGNORE_CASE,
     )
     // Paying a credit card bill moves money between your own accounts: the bank says

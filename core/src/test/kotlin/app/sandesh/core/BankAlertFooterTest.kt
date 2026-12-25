@@ -107,6 +107,9 @@ class BankAlertFooterTest {
             "A/c XX1234 debited for Rs 700.00 on 05-12-26. Need a credit card? Apply now" to 700.0,
             "Rs.2000 has been withdrawn from Card XX1234. Apply for a loan at your branch" to 2000.0,
             "Rs 5,000 spent on Card XX1234 at CROMA on 05-12-26 Not you? Call 18002586161. Convert to EMI, apply now" to 5000.0,
+            // Some cards have an offer word in their name.
+            "Your Cashback SBI Card XX1234 was used: Rs 5,000 spent at CROMA. Convert to EMI, apply now" to 5000.0,
+            "Your Rewards Credit Card XX1234 is charged Rs 5,000 at CROMA. Convert to EMI, apply now" to 5000.0,
             "Alert for Card XX1234: Rs 5,000 spent at CROMA. Convert to EMI, apply now" to 5000.0,
         ).forEach { (body, amount) ->
             assertEquals(Category.TRANSACTIONS, Classifier.classify("AX-HDFCBK-S", body), body)
@@ -124,6 +127,11 @@ class BankAlertFooterTest {
             "Get Rs 500 cashback if you have spent Rs 5,000 on Card XX1234. Apply now",
             "10% off on minimum Rs 3,000 spent using Card XX1234. Apply today",
             "Rs 5,000 spent on Card XX1234? Win a voucher. Apply now",
+            // The offer leads into the amount, in the same sentence.
+            "Get Rs 500 cashback on Rs 5,000 spent on Card XX1234! Apply now",
+            "Flat 10% off on Rs 5,000 spent on Card XX1234. Apply now",
+            "Earn 5X rewards on Rs 5,000 spent using Card XX1234. Apply today",
+            "Extra 10 % off with Rs 5,000 spent on Card XX1234. Apply now",
         ).forEach { body ->
             assertEquals(Category.PROMOTIONS, Classifier.classify("AX-HDFCBK-S", body), body)
             assertNull(FinanceParser.parse("AX-HDFCBK-S", body), body)
