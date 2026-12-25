@@ -69,7 +69,17 @@ object OtpExtractor {
     fun looksLikeOtpFromPerson(body: String): Boolean =
         serviceOtpKeyword.containsMatchIn(notOtpCode.replace(body) { " ".repeat(it.value.length) }) && looksLikeOtp(body)
 
+    /**
+     * A bank alert whose only mention of an OTP is its footer: "Rs.2000 withdrawn from Card x1234.
+     * Never share your OTP. Not you? SMS BLOCK 1234". The number there is not a code. Without money
+     * having moved the footer still counts, because some real codes come with no other clue:
+     * "Use 482913 to log in to NetBanking. Do not share OTP with anyone."
+     */
+    private fun isAlertWithOtpFooter(body: String): Boolean =
+        MoneyMoved.reported(body) && !keyword.containsMatchIn(FooterStripper.stripShareWarnings(notOtpCode.replace(body, " ")))
+
     fun extract(body: String): String? {
+        if (isAlertWithOtpFooter(body)) return null
         val keywords = keyword.findAll(notOtpCode.replace(body) { " ".repeat(it.value.length) }).map { it.range }.toList()
         if (keywords.isEmpty()) return null
 

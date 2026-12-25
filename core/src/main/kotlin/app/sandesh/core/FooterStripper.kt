@@ -14,6 +14,12 @@ object FooterStripper {
         RegexOption.IGNORE_CASE,
     )
 
+    // "HDFC Bank never asks for your OTP", "We will not call you for OTP or PIN".
+    private val askWarning = Regex(
+        """\b(?:never|do(?:es)?\s*not|don'?t|will\s+not|won'?t)\s+(?:ever\s+)?(?:ask|call|request)s?\s+(?:you\s+)?(?:for\s+|to\s+(?:share|disclose)\s+)(?:your\s+|the\s+|any\s+)?$credential(?:$sep(?:your\s+|any\s+)?$credential)*""",
+        RegexOption.IGNORE_CASE,
+    )
+
     /** Removes "Never/Do not share your OTP/PIN/CVV..." warnings while keeping surrounding text intact. */
-    fun stripShareWarnings(body: String): String = shareWarning.replace(body, " ")
+    fun stripShareWarnings(body: String): String = askWarning.replace(shareWarning.replace(body, " "), " ")
 }

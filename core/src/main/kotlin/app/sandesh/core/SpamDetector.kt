@@ -40,13 +40,19 @@ object SpamDetector {
     private val loanBait = Regex("""\b(?:instant loan|loan approved|pre-?approved loan|loan of (?:rs|₹|inr)).{0,60}\b(?:click|download|apply|link|app)""", multiOpts)
     private val urgent = Regex("""\b(?:immediately|urgent(?:ly)?|tonight|today itself|within (?:24|48) ?hrs?|last (?:warning|chance|reminder)|final notice)\b""", opt)
 
+    /**
+     * Registered business headers, and RCS brands on Google's own domain (Google verifies those).
+     * An agent that only decodes to a brand-like name isn't registered.
+     */
+    fun isRegistered(address: String): Boolean = isRegistered(SenderParser.parse(address))
+
+    private fun isRegistered(sender: Sender) = sender is Sender.Business || (sender is Sender.Agent && sender.verified)
+
     fun check(address: String, body: String): SpamVerdict? {
         val sender = SenderParser.parse(address)
         if (sender is Sender.Business && sender.type == MessageType.GOVERNMENT) return null
         // A real code from a bank shouldn't vanish; scam texts rarely carry an OTP.
-        // RCS business senders with Google's RBM domain are verified by Google, so they're held
-        // to the same bar as headers. One that only decodes to an agent-like name isn't.
-        val registered = sender is Sender.Business || (sender is Sender.Agent && sender.verified)
+        val registered = isRegistered(sender)
         if (OtpExtractor.looksLikeOtp(body) && registered) return null
 
         val hasLink = link.containsMatchIn(body)
