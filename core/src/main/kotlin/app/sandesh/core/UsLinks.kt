@@ -2,7 +2,7 @@ package app.sandesh.core
 
 /** The web addresses in a text, and whether they are what they pretend to be. */
 internal class UsLinks(body: String) {
-    private val hosts: List<String> = (withScheme.findAll(body).map { it.groupValues[1] } + bare.findAll(body).map { it.groupValues[1] })
+    private val hosts: List<String> = (withScheme.findAll(body).map { it.groupValues[1] } + bare.findAll(body).filterNot { missingSpace(body, it) }.map { it.groupValues[1] })
         .map { it.lowercase().trimEnd('.') }.distinct().toList()
 
     val any: Boolean get() = hosts.isNotEmpty()
@@ -25,7 +25,12 @@ internal class UsLinks(body: String) {
         val withScheme = Regex("""https?://(?:[^\s/@]+@)?([a-z0-9.-]+)""", opt)
         // "nike.com/sale" or "irs-refund.top" with no https://. Known endings only, so "today.Reply" isn't a link.
         val bare = Regex(
-            """(?<![@\w./-])((?:[a-z0-9-]+\.)+(?:com|net|org|gov|edu|us|co|io|me|ly|gl|gd|gy|to|cc|info|biz|app|link|live|online|site|store|shop|club|pro|win|top|xyz|xin|vip|icu|cfd|sbs|click|buzz|cyou|bond|lat|rest|quest|monster|work|loan|life|world|today|help|ru|cn|tk))(?![\w-]|\.[a-z])""", opt,
+            """(?<![@\w./-])((?:[a-z0-9-]+\.)+(?:com|net|org|gov|edu|us|co|io|me|ly|gl|gd|gy|to|cc|info|biz|app|link|live|online|site|store|shop|club|pro|win|top|xyz|xin|vip|icu|cfd|sbs|click|buzz|cyou|bond|lat|rest|quest|monster|work|loan|life|world|today|help|ru|cn|tk))(?![\w-]|\.[a-z])(/\w)?""", opt,
+        )
+        // Endings that are also everyday words, so "missed your call.Work ran late" looks like an address.
+        val wordEndings = setOf(
+            "me", "to", "us", "info", "app", "link", "live", "online", "site", "store", "shop", "club", "pro", "life", "world", "today", "help",
+            "top", "win", "vip", "icu", "click", "buzz", "bond", "rest", "quest", "monster", "work", "loan",
         )
         val ip = Regex("""\d{1,3}(?:\.\d{1,3}){3}""")
         val apk = Regex("""\.apk\b""", opt)
@@ -53,7 +58,30 @@ internal class UsLinks(body: String) {
 
         fun registrable(host: String) = host.split('.').takeLast(2).joinToString(".")
 
-        fun isOfficial(host: String) = registrable(host) in official || host.substringAfterLast('.') in setOf("gov", "mil")
+        /** Other countries' government sites: "www.gov.uk", "passportindia.gov.in", "ontario.gov.on.ca". */
+        val foreignGov = Regex("""(?:^|\.)gov\.(?:uk|in|au|nz|sg|za|ie|il|br|ph|pk|bd|lk|my|hk|tr|eg|gh|ng|jm|bb|tt|[a-z]{2}\.ca)$""")
+
+        fun isOfficial(host: String) =
+            registrable(host) in official || host.substringAfterLast('.') in setOf("gov", "mil") || foreignGov.containsMatchIn(host)
+
+        /**
+         * A missing space after a full stop, not a link. An everyday-word ending counts as a link when
+         * something follows it ("irs.top/pay"). Without that it must be typed like an address, not like
+         * the start of a sentence, and one that would mean spam also needs a "-", a digit, a brand, or
+         * a place where people put links: after a colon or at the very end.
+         */
+        fun missingSpace(body: String, match: MatchResult): Boolean {
+            val host = match.groupValues[1]
+            val ending = host.substringAfterLast('.')
+            if (ending.lowercase() !in wordEndings || match.groupValues[2].isNotEmpty()) return false
+            if (ending[0].isUpperCase() && ending.drop(1).any { it.isLowerCase() }) return true
+            val placedLikeLink = body.substring(0, match.range.first).trimEnd().endsWith(':') || body.substring(match.range.last + 1).none { it.isLetterOrDigit() }
+            return ending.lowercase() in riskyEndings && !placedLikeLink && host.none { it == '-' || it.isDigit() } && imitated(host.lowercase()) == null
+        }
+
+        /** "pay.sunpass.com" belongs to sunpass.com; "sunpass-pay.com" and "sunpass.billing.cc" don't. */
+        fun plainlyNamed(host: String, brand: String) =
+            registrable(host).let { brand in it && !bait.containsMatchIn(it.replace(brand, "")) }
 
         fun imitated(host: String): String? {
             if (isOfficial(host)) return null
@@ -61,7 +89,7 @@ internal class UsLinks(body: String) {
             // A real ending tucked into the middle: "usps.com-track.top", "ny.gov-dmv.cc".
             val fakeEnding = host.split('.').dropLast(1).any { it.startsWith("com-") || it.startsWith("gov-") || it == "gov" || it.endsWith("-gov") }
             val name = brands.entries.firstOrNull { (b, _) ->
-                words.any { it.startsWith(b) } && (b !in tollBrands || fakeEnding || bait.containsMatchIn(host.replace(b, "")))
+                words.any { it.startsWith(b) } && (b !in tollBrands || fakeEnding || !plainlyNamed(host, b))
             }?.value ?: shortBrands.entries.firstOrNull { (b, _) -> b in words && (fakeEnding || bait.containsMatchIn(host)) }?.value
             return name ?: if (fakeEnding) "an official site" else null
         }

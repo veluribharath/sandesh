@@ -8,8 +8,10 @@ package app.sandesh.core
  * 10-digit numbers, which look just like a person's, so the words have to tell them apart.
  */
 internal enum class UsSender {
-    /** A 3–6 digit carrier-vetted code ("24273"), or a named or RCS-verified brand. */
+    /** A 3–6 digit carrier-vetted code ("24273"), or an RCS-verified brand. */
     TRUSTED,
+    /** A name instead of a number ("USPS", "NY-DMV"). The US has no register of these, so anyone can type one. */
+    NAME,
     /** 800, 888, 877... Always a business, but anyone can rent one. */
     TOLL_FREE,
     /** An ordinary US number: a person, or a small business. */
@@ -28,7 +30,7 @@ internal enum class UsSender {
             val raw = address.trim()
             if (',' in raw) return GROUP
             when (val s = SenderParser.parse(raw)) {
-                is Sender.Business -> return TRUSTED
+                is Sender.Business -> return NAME
                 is Sender.Agent -> return if (s.verified) TRUSTED else OTHER
                 else -> Unit
             }

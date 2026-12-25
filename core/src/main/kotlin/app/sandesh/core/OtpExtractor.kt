@@ -45,13 +45,14 @@ object OtpExtractor {
      * the message must also use a keyword that only one-time codes use.
      */
     fun isSurelyOtp(body: String): Boolean =
-        strongKeyword.containsMatchIn(notOtpCode.replace(body) { " ".repeat(it.value.length) }) && looksLikeOtp(body)
+        if (Region.isUs) UsOtp.isSurelyOtp(body) else strongKeyword.containsMatchIn(notOtpCode.replace(body) { " ".repeat(it.value.length) }) && looksLikeOtp(body)
 
     /**
      * Whether an OTP-looking message may be deleted automatically. Never one from a phone number:
      * that may be a friend ("my gate code is 4582"), and a delete can't be undone.
      */
     fun mayAutoDelete(address: String, body: String): Boolean {
+        if (Region.isUs) return UsSender.of(address) == UsSender.TRUSTED && isSurelyOtp(body)
         val sender = SenderParser.parse(address)
         if (sender is Sender.Person) return false
         if (sender is Sender.Unknown && address.count { it.isDigit() } >= 10 && address.none { it.isLetter() }) return false

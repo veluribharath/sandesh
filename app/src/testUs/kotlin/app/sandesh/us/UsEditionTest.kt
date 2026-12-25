@@ -22,6 +22,7 @@ import app.sandesh.settings.Feature
 import app.sandesh.settings.Prefs
 import app.sandesh.testing.FakeTelephonyProvider
 import app.sandesh.testing.resetAppSingletons
+import app.sandesh.ui.ConversationScreen
 import app.sandesh.ui.HomeNavigationBar
 import app.sandesh.ui.SandeshTheme
 import org.junit.After
@@ -94,6 +95,26 @@ class UsEditionTest {
         assertEquals(Category.PROMOTIONS, chats.getValue("56457").category)
         assertEquals("Fake unpaid toll notice", chats.getValue("+13125550188").spamReason)
         assertEquals(1, chats.values.count { it.isSpam })
+    }
+
+    @Test fun numbersReadTheSameWithOrWithoutCountryCode() {
+        listOf("+12065550147", "12065550147", "2065550147").forEach { assertEquals("(206) 555-0147", Contacts.displayName(context, it)) }
+        assertFalse(Contacts.isSaved(context, "+12065550147"))
+    }
+
+    @Test fun anUnsavedNumberIsShownOnceInItsChat() {
+        store.insertIncoming("+12065550147", "Hello", 1_000, 1)
+        val chat = store.conversations(forceFullSync = true).single()
+        compose.setContent {
+            SandeshTheme(Prefs.inMemory()) { ConversationScreen(chat.address, store.messages(chat.threadId), "", {}, { _, _, _ -> }, {}, {}) }
+        }
+        compose.onNodeWithText("(206) 555-0147").assertIsDisplayed()
+        compose.onNodeWithText("+12065550147").assertDoesNotExist()
+    }
+
+    @Test fun nothingWakesUpForBills() {
+        val receivers = context.packageManager.getPackageInfo(context.packageName, android.content.pm.PackageManager.GET_RECEIVERS).receivers.orEmpty()
+        assertFalse(receivers.any { it.name.endsWith("BillReminderReceiver") })
     }
 
     @Test fun scamsMakeNoSoundAndCodesSayCode() {

@@ -5,6 +5,7 @@ import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
@@ -40,6 +41,9 @@ class UsSortingTest {
         assertEquals("482913", OtpExtractor.extract("Use code 482913 to approve your $1500.00 transfer"))
         assertNull(OtpExtractor.extract("Never share your code. Call 800-935-9935"))
         assertNull(OtpExtractor.extract("Use promo code 2026 at the store"))
+        assertNull(OtpExtractor.extract("Never share your code. Account 4417"))
+        assertNull(OtpExtractor.extract("Never share your code. Call 800 555 0199"))
+        assertEquals("482913", OtpExtractor.extract("Code to verify your account: 482913"))
     }
 
     @Test fun scamReasonsSayWhatIsWrong() {
@@ -51,6 +55,53 @@ class UsSortingTest {
         listOf("https://tools.usps.com/go", "https://www.chase.com/x", "dmv.ny.gov/pay", "https://chase-dental.com", "https://pineapple-pay.com", "https://purchase.example.com/account").forEach {
             assertNull(SpamDetector.check("+12065550147", "See $it"), it)
         }
+    }
+
+    @Test fun aMissingSpaceIsNotALink() {
+        listOf("call.Work ran late", "home.Rest up", "car.Loan is due", "got home.rest up", "call.Me back", "nike.com/sale").forEach {
+            assertNull(SpamDetector.check("+12065550147", it), it)
+        }
+        listOf("irs-refund.top", "Look: prize4u.click", "claimnow.work/a1", "USPS-HELP.TOP", "uspsinfo.click").forEach {
+            assertNotNull(SpamDetector.check("+12065550147", it), it)
+        }
+    }
+
+    @Test fun aRealTollSiteIsNotALookalike() {
+        listOf("https://pay.sunpass.com", "https://support.ezpassnj.com/x", "https://account.fastrak.org").forEach {
+            assertNull(SpamDetector.check("+12065550147", "See $it"), it)
+        }
+        listOf("https://sunpass-pay.com", "https://sunpass.billing-us.cc", "https://ezpass.com-bill.net", "https://ny.gov-dmv.cc", "https://dmv.gov.pay-now.net").forEach {
+            assertNotNull(SpamDetector.check("+12065550147", "See $it"), it)
+        }
+    }
+
+    @Test fun onlySureCodesMayBeDeleted() {
+        fun may(address: String, body: String) = OtpExtractor.mayAutoDelete(address, body)
+        listOf(
+            "G-482913 is your Google verification code.", "From Citi: use One-Time PIN 551200 to verify your identity",
+            "BofA: DO NOT share this code. We will NEVER call you or text you for it. Code 482913.", "Your Uber code is 4829. Never share this code.",
+        ).forEach { assertTrue(may("22395", it), it) }
+        listOf(
+            "Your confirmation code is 482913 for your reservation", "Your pickup code is 4829. It expires Friday", "Your door code is 4829. Do not share it",
+            "Your Zoom meeting passcode: 482913", "Hinge code: 118204", "Your booking security code is 482913",
+        ).forEach { assertFalse(may("22395", it), it) }
+        // Never from a phone number, a typed name or an email address.
+        listOf("+12065550147", "+18005550134", "UBER", "a@b.com").forEach { assertFalse(may(it, "482913 is your verification code"), it) }
+    }
+
+    @Test fun movedChatsUseUsCodeRules() {
+        val gate = "The gate code is 4582"
+        listOf("+12065550147,+12065550148", "someone@example.com").forEach { sender ->
+            val moved = CategoryOverrides().apply { move(listOf(sender to Category.PERSONAL), Category.PROMOTIONS) }
+            assertEquals(Category.PROMOTIONS, moved.classify(sender, gate), sender)
+            assertFalse(Classifier.looksLikeOtp(sender, gate), sender)
+        }
+    }
+
+    @Test fun aTypedNameIsNotTrusted() {
+        assertFalse(SpamDetector.isRegistered("USPS"))
+        assertTrue(SpamDetector.isRegistered("24273"))
+        assertEquals(Category.TRANSACTIONS, Classifier.classify("LAKEBANK", "Your payment of $40.00 was received"))
     }
 
     @Test fun shortCodesHaveNames() {

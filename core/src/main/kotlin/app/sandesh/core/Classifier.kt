@@ -40,7 +40,7 @@ object Classifier {
     /** Like [classify], but the user's [override] for this sender wins over the rules. */
     fun classify(address: String, body: String, override: CategoryOverride?): Category {
         if (override == null) return classify(address, body)
-        if (override.keepOtps && looksLikeOtp(SenderParser.parse(address), body)) return Category.OTP
+        if (override.keepOtps && looksLikeOtp(address, body)) return Category.OTP
         return override.category
     }
 
@@ -66,7 +66,8 @@ object Classifier {
     }
 
     /** Whether a message from [address] is a one-time code, as the tabs see it. */
-    fun looksLikeOtp(address: String, body: String): Boolean = looksLikeOtp(SenderParser.parse(address), body)
+    fun looksLikeOtp(address: String, body: String): Boolean =
+        if (Region.isUs) UsClassifier.looksLikeOtp(UsSender.of(address), body) else looksLikeOtp(SenderParser.parse(address), body)
 
     /** From a phone number (most likely a person) only service-style code words count. */
     private fun looksLikeOtp(sender: Sender, body: String): Boolean =

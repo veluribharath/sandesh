@@ -427,6 +427,7 @@ class InboxViewModel(app: Application) : AndroidViewModel(app) {
 
     /** Re-arms the daily bill check and posts any reminder that is due today. */
     fun checkBills() {
+        if (!Edition.hasFinance) return
         val now = android.os.SystemClock.elapsedRealtime()
         if (lastBills != 0L && now - lastBills < BILLS_EVERY_MS) return
         lastBills = now

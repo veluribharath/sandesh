@@ -2,7 +2,6 @@ package app.sandesh.settings
 
 import app.sandesh.Edition
 import app.sandesh.byRegion
-import app.sandesh.core.Region
 import android.content.Context
 import android.content.SharedPreferences
 import app.sandesh.core.Category
@@ -33,7 +32,7 @@ enum class Feature(val title: String, val detail: String, val defaultOn: Boolean
     BILL_REMINDERS("Card bill reminders", "A reminder a few days before a credit card bill is due"),
     UPCOMING("Upcoming tab", "Card bills, train and flight tickets, and parcels, read from SMS"),
     // Fake toll and package texts are so common in the US that its edition starts with this on.
-    SPAM("Spam folder", "Likely scam texts arrive silently in a Spam folder. Nothing is deleted.", defaultOn = Region.isUs),
+    SPAM("Spam folder", "Likely scam texts arrive silently in a Spam folder. Nothing is deleted.", defaultOn = Edition.isUs),
     STARS("Starred messages and new search", "Star messages to keep them handy; search shows every matching message"),
     RECENTLY_DELETED("Recently deleted", "Deleted chats wait 30 days in Recently deleted, so you can put them back"),
     PINS("Pin chats", "Keep chosen chats at the top of their tab"),

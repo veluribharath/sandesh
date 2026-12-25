@@ -193,3 +193,37 @@ toll.alert77@example.com	SunPass: a toll invoice for your vehicle is overdue. Pa
 +13125550188	Norton: auto-renewal of $349.99 processed. Call 808-555-0166 to dispute	-	yes
 +13125550188	You owe back taxes. IRS agents will arrest you. Call 808-555-0166 now	-	yes
 bigwin@mail.example.com	You have been selected to receive a $500 Walmart gift card http://wmt-gift.info	-	yes
+# --- From the review of PR 45: genuine texts that must not be hidden or misfiled, and scams that slipped by
++12065550147	Sorry missed your call.Work ran late	PERSONAL	no
++12065550147	Got home.Rest up!	PERSONAL	no
++12065550147	Paying off the car.Loan is due friday	PERSONAL	no
++12065550147	got home.rest up and call me later	PERSONAL	no
++12065550147	Sent the follow-up.Work never ends	PERSONAL	no
+22395	Shop Pay: 482913 is your verification code to complete checkout.	OTP	no
+22395	PayPal: Enter code 482913 at checkout to verify your purchase.	OTP	no
+22395	Affirm: Your verification code for checkout is 482913.	OTP	no
+22395	Checkout.com: 482913 is your one-time code.	OTP	no
+67890	Use code 2026 at checkout. Reply STOP to opt out	PROMOTIONS	no
++18005550134	482-913 is your code. Questions? Call 800-935-9935	OTP	no
++18885550134	Lakeside Credit Union: Your verification code is 482913. Need help? Call 800-555-0134	OTP	no
++18885550134	Lakeside Credit Union: Your verification code is 482913. If you didn't request this, call 800-555-0134	OTP	no
+24273	Chase: You made a $310.00 transaction with DISCOUNT TIRE with card ending 1234.	TRANSACTIONS	no
+93557	Wells Fargo: A purchase of $12.00 was made with your debit card at FLASH PARKING	TRANSACTIONS	no
+78787	Lakeside Bank: card ending 4417 was charged $18.20 at DAILY DEALS LLC	TRANSACTIONS	no
+227898	Capital One: You earned 2% cash back on your $100.00 purchase at KROGER.	TRANSACTIONS	no
+70707	Sephora: $10 reward with any $50 purchase, this week only. Reply STOP to opt out	PROMOTIONS	no
+EZPASS	Your unpaid toll of $4.15 is overdue. Avoid late fees: https://ezpass-bill.cc/pay	-	yes
+NY-DMV	Final notice: unpaid traffic violation. Pay now to avoid suspension https://nydmv-pay.net	-	yes
++12065550147	Visa form is here https://www.gov.uk/apply and https://www.india.gov.in	PERSONAL	no
++12065550147	Pay it on the real site: https://pay.sunpass.com or https://support.ezpassnj.com	PERSONAL	no
++12065550147	Can you renew the vehicle registration? Call me at 206-555-0199	PERSONAL	no
++12065550147	Hey, we got a cash offer on the house!	PERSONAL	no
++18885550134	Your Chase verification code is 482913. If you did not request it call 888-555-0100 now	-	yes
++12065550147	Your number was selected! Claim your $500 gift card: winbig.click	-	yes
++12065550147	Did you get the package? It was held at the store.Shop closes at 5	PERSONAL	no
++12065550147	We are putting in a cash offer on the house, wish us luck	PERSONAL	no
++12065550147	Avoid the DMV today, line is crazy. Call me 206-555-0100	PERSONAL	no
+93557	Wells Fargo: Deposit of $1,250.00 posted from SPECIALS INC	TRANSACTIONS	no
+24273	Chase: Earn $200 when you make a purchase of $500 in 3 months. Apply now.	PROMOTIONS	no
+55555	Dunkin: free coffee with a $2 purchase, today only! msg&data rates may apply	PROMOTIONS	no
+USPS	Your parcel is on hold due to an incomplete address. Update: https://uspost-help.com	-	yes

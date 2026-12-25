@@ -31,7 +31,7 @@ internal object UsSpamDetector {
     private val parcelProblem = rx("""\b(?:held|on hold|pending|undeliverable|re-?deliver\w*|reschedule|returned|suspended|failed|unsuccessful|warehouse|incomplete|incorrect|invalid|missing|unpaid|unable to|could ?n[o']t be|cannot be|can'?t be)\b""")
     private val addressOrFee = rx("""\b(?:(?:incomplete|incorrect|invalid|missing|wrong|update|confirm|verify|unclear)\b.{0,30}\b(?:address|zip|house number|street)|address\b.{0,30}\b(?:incomplete|incorrect|invalid|missing|unclear)|(?:shipping|customs|delivery|redelivery|import|handling) (?:fee|charge|duty|duties))\b""")
 
-    private val bank = rx("""\bchase\s*(?:bank|fraud|alert|card|account|online|security|:)|\b(?:wells ?fargo|bank of america|bofa|capital one|citi ?bank|citi (?:alert|card|fraud)|u\.?s\.? bank|truist|pnc|td bank|navy federal|usaa|zelle (?:payment|transfer)|card services)\b""")
+    private val bank = rx("""\bchase\s*(?:bank|fraud|alert|card|account|online|security|verification|code|:)|\b(?:wells ?fargo|bank of america|bofa|capital one|citi ?bank|citi (?:alert|card|fraud)|u\.?s\.? bank|truist|pnc|td bank|navy federal|usaa|zelle (?:payment|transfer)|card services)\b""")
     private val service = rx("""\b(?:apple ?(?:id|pay|account)|i-?cloud|netflix|paypal|venmo|cash ?app|amazon|coinbase|facebook|instagram|microsoft|walmart|costco|your (?:bank|debit|credit|checking) ?(?:card|account))\b""")
     private val accountTrouble = rx("""\b(?:locked|suspen(?:d|ded|sion)|restrict(?:ed|ion)|limited|disabled|deactivated|on hold|unusual|suspicious|unauthori[sz]ed|fraud\w*|verify|declined|expired|attempt(?:ed)?|did you|authori[sz]e|flagged|pending|compromised|new (?:device|sign-?in|log-?in)|sign-?in from)\b""")
     private val fakeInvoice = rx("""\b(?:you sent|payment of|renew(?:al|ed|s)?|subscription|invoice|order|charged?|purchase|protection plan|geek squad|norton|mcafee|antivirus)\b.{0,120}\$\s?\d|\$\s?\d[\d,.]*.{0,80}\b(?:renew(?:al|ed)?|subscription|invoice|charged?|purchase|geek squad|norton|mcafee|antivirus)\b""")
@@ -52,7 +52,7 @@ internal object UsSpamDetector {
 
     private val loan = rx("""\byou(?:'re|’re|r)?\b.{0,30}\b(?:pre-?approved|approved|pre-?qualif\w+|qualify|eligible)\b.{0,60}\b(?:loans?|funding|line of credit|cash advance|debt)\b|\b(?:loan|debt|student loan) (?:relief|forgiveness|consolidation)\b|\bloan\b.{0,40}\bno credit check\b""")
     private val houseBuyer = rx("""\bcash offer\b.{0,60}\b(?:house|home|property|land)\b|\b(?:house|home|property|land)\b.{0,60}\bcash offer\b|\b(?:buy(?:ing)?|purchas(?:e|ing)|sell(?:ing)?|offer (?:on|for))\b.{0,25}\b(?:house|home|property|land)\b.{0,15}\b(?:at|on) \d{1,6} \w+""")
-    private val buyerPitch = rx("""\bcash offer\b|\b(?:buy(?:ing)?|purchas(?:e|ing))\b.{0,15}\byour (?:house|home|property|land)\b""")
+    private val buyerPitch = rx("""\bcash offer (?:for|on) your\b|\b(?:consider|accept|want|interested in|get) (?:a|our|my) cash offer\b|\b(?:buy(?:ing)?|purchas(?:e|ing))\b.{0,15}\byour (?:house|home|property|land)\b""")
     private val warranty = rx("""\b(?:car|auto|vehicle|extended|home) warranty\b""")
     private val invest = rx("""\b(?:crypto\w*|bitcoin|btc|stocks?|trading|forex|invest\w*)\b.{0,100}\b(?:signals?|vip|group|guaranteed|returns?|profits?|mentor|analyst|insider)\b|\b(?:vip|group)\b.{0,60}\b(?:crypto\w*|bitcoin|stocks?|trading|forex|invest\w*)\b""")
     private val urgentOrExpiring = rx("""\b(?:expir\w+|final (?:notice|reminder)|last chance|coverage (?:ends|lapsed))\b""")
@@ -71,7 +71,10 @@ internal object UsSpamDetector {
         }
 
         val isCode = UsClassifier.looksLikeOtp(sender, body)
-        if (isCode && phoneToCall.containsMatchIn(body)) return SpamVerdict("Fake security code that asks you to call")
+        // Scammers send a made-up code with "Not you? Call us". A real one may give a help line too, so
+        // from a toll-free number it must also name a big bank or service, which text from short codes.
+        val callIfNotYou = phoneToCall.containsMatchIn(body) && notYou.containsMatchIn(body)
+        if (isCode && callIfNotYou && (sender != UsSender.TOLL_FREE || bank.containsMatchIn(body) || service.containsMatchIn(body))) return SpamVerdict("Fake security code that asks you to call")
         // A real code must never go missing.
         if (isCode && !links.risky && links.imitates == null) return null
 
@@ -96,7 +99,7 @@ internal object UsSpamDetector {
 
         return when {
             toll on body && owed on body && threat on body && (badLink || call || answer) -> "Fake unpaid toll notice"
-            motor on body && (owed on body || threat on body) && threat on body && (badLink || call) -> "Fake DMV or traffic fine"
+            motor on body && threat on motor.replace(body, " ") && (badLink || (owed on body && call)) -> "Fake DMV or traffic fine"
             badLink && ((carrier on body && parcelProblem on body && (parcel on body || addressOrFee on body)) || (parcel on body && addressOrFee on body)) ->
                 "Fake package delivery problem"
             // The big banks always text from short codes, never from an ordinary number.

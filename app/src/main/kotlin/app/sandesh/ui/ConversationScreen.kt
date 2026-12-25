@@ -74,8 +74,10 @@ import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withLink
 import androidx.compose.ui.unit.dp
+import app.sandesh.Edition
 import app.sandesh.R
 import app.sandesh.core.Category
+import app.sandesh.core.Classifier
 import app.sandesh.core.FinanceParser
 import app.sandesh.core.OtpExtractor
 import app.sandesh.core.Sender
@@ -188,7 +190,7 @@ fun ConversationScreen(
                             Text(name, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.titleMedium)
                             val sub = when {
                                 isGroup -> "${recipients.size} people"
-                                isPerson && name != address -> address
+                                isPerson && name != address && (!Edition.isUs || Contacts.isSaved(context, address)) -> address
                                 !canReply -> "Business · replies not possible"
                                 else -> null
                             }
@@ -508,7 +510,7 @@ private fun Bubble(
     // Parsed once per message, not again on every redraw while scrolling.
     val (otp, tx) = remember(m.key, m.body) {
         val sender = if (m.isIncoming) SenderParser.parse(m.address) else null
-        val otp = if (sender != null && (sender !is Sender.Person || OtpExtractor.looksLikeOtpFromPerson(m.body))) OtpExtractor.extract(m.body) else null
+        val otp = if (m.isIncoming && Classifier.looksLikeOtp(m.address, m.body)) OtpExtractor.extract(m.body) else null
         val tx = if (sender is Sender.Business || sender is Sender.Agent) FinanceParser.parse(m.address, m.body) else null
         otp to tx
     }
@@ -590,7 +592,7 @@ private fun status(m: Message): Triple<Int, String, androidx.compose.ui.graphics
     }
 }
 
-private val telPattern = if (app.sandesh.core.Region.isUs) Regex("""(?<![\d(])(?:\+?1[\s.-]?)?(?:\([2-9]\d{2}\)\s?|[2-9]\d{2}[\s.-]?)\d{3}[\s.-]?\d{4}(?!\d)""") else Regex("""(?<!\d)((\+91[\s-]?)?[6-9]\d{9}|18[06]0[\s-]?\d{3}[\s-]?\d{4})(?!\d)""")
+private val telPattern = if (Edition.isUs) Regex("""(?<![\d(])(?:\+?1[\s.-]?)?(?:\([2-9]\d{2}\)\s?|[2-9]\d{2}[\s.-]?)\d{3}[\s.-]?\d{4}(?!\d)""") else Regex("""(?<!\d)((\+91[\s-]?)?[6-9]\d{9}|18[06]0[\s-]?\d{3}[\s-]?\d{4})(?!\d)""")
 private val schemePrefix = Regex("""^https?://""", RegexOption.IGNORE_CASE)
 
 /** Web links and phone numbers in a message become tappable (routed through [onOpenLink] for safe confirmation). */

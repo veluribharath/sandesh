@@ -12,7 +12,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.setValue
 import androidx.core.content.ContextCompat
-import app.sandesh.core.Region
+import app.sandesh.Edition
 import app.sandesh.core.Sender
 import app.sandesh.core.SenderNames
 import app.sandesh.core.SenderParser
@@ -70,13 +70,13 @@ object Contacts {
             is Sender.Business -> SenderNames.friendly(s.entity)
             is Sender.Person -> lookupFast(context, address) ?: readable(address)
             is Sender.Agent -> s.name
-            is Sender.Unknown -> (if (Region.isUs) UsShortCodes.nameOf(address) else null) ?: address
+            is Sender.Unknown -> (if (Edition.isUs) UsShortCodes.nameOf(address) else null) ?: address
         }
     }
 
     /** "+12065550147" as "(206) 555-0147" in the US edition; other countries' numbers stay in full. */
     private fun readable(number: String): String =
-        if (Region.isUs) android.telephony.PhoneNumberUtils.formatNumber(number.removePrefix("+1"), "US") ?: number else number
+        if (Edition.isUs) android.telephony.PhoneNumberUtils.formatNumber(number.replace(Regex("""^\+?1(?=\D*[2-9])"""), ""), "US") ?: number else number
 
     /** True when this number is saved in the phone's contacts (even if its display name equals the number). */
     fun isSaved(context: Context, address: String): Boolean {

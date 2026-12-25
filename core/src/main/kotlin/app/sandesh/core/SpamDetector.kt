@@ -44,7 +44,8 @@ object SpamDetector {
      * Registered business headers, and RCS brands on Google's own domain (Google verifies those).
      * An agent that only decodes to a brand-like name isn't registered.
      */
-    fun isRegistered(address: String): Boolean = isRegistered(SenderParser.parse(address))
+    fun isRegistered(address: String): Boolean =
+        if (Region.isUs) UsSender.of(address) == UsSender.TRUSTED else isRegistered(SenderParser.parse(address))
 
     private fun isRegistered(sender: Sender) = sender is Sender.Business || (sender is Sender.Agent && sender.verified)
 
