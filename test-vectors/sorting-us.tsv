@@ -1,0 +1,195 @@
+# US texts and where they should go. Same layout as sorting.tsv:
+# sender <TAB> body <TAB> category (or -) <TAB> spam: yes, no (or -)
+# The wording follows published examples from banks, the FTC and scam reports; names, amounts, numbers and links are made up.
+# --- Codes
+24273	Chase: Your one-time code is 48291357. We'll never call you to ask for it.	OTP	no
+22000	G-482913 is your Google verification code.	OTP	no
+22000	G-482913 is your Google verification code. Don't share your code with anyone.	OTP	no
++18005550134	Your Uber code is 4821. Never share this code.	OTP	no
++12065550147	482913 is your Instagram code. Don't share it.	OTP	no
++12065550147	Your WhatsApp code: 482-913. Don't share this code with others	OTP	no
+73981	BofA: DO NOT share this code. We will NEVER call you or text you for it. Code 482913. Reply HELP if you didn't request it.	OTP	no
+41063	Your Apple Account code is: 482913. Don't share it with anyone. @apple.com #482913 %apple.com	OTP	no
+39041	482 913 is your Facebook confirmation code	OTP	no
+# --- People
++12065550147	Hey! Running 10 min late, order me a coffee?	PERSONAL	no
++12065550147	my gate code is 4582, come on in	PERSONAL	no
++12065550147	Your gate code is 4582, see you Friday	PERSONAL	no
++12065550147	Can you pay me back $45 for dinner? Venmo is fine	PERSONAL	no
++12065550147	Did you see the 50% off sale at Target? https://www.target.com/deals	PERSONAL	no
++12065550147	I'll text Stop by when I leave the office	PERSONAL	no
++12065550147	We hit so much traffic, and the toll was $12 lol	PERSONAL	no
++12065550147	Your package got delivered to my house again, want me to bring it over?	PERSONAL	no
++12065550147	I have jury duty tomorrow, call me at 206-555-0199 after 5	PERSONAL	no
++12065550147	Chase is locked out, can you call him at 206-555-0199?	PERSONAL	no
++12065550147	You won! Photos from the game: https://photos.app.goo.gl/abc123	PERSONAL	no
++12065550147	Are you still selling your house? My brother is looking	PERSONAL	no
++12065550147	Hi, are we still on for golf Saturday?	PERSONAL	no
++12065550147	Hi Mom, I dropped my phone, this is my new number	PERSONAL	no
++12065550147	Job pays $200 a day, call me 206-555-0199 if you want to help with the move	PERSONAL	no
++12065550147, +12065550199	Dinner at 7? Reply STOP to opt out haha	PERSONAL	no
+# --- Bank
+24273	Chase: You made a $42.50 transaction with AMAZON.COM on Mar 15, 2026 at 3:04 PM ET with card ending 1234.	TRANSACTIONS	no
+93557	Wells Fargo: A purchase of $42.50 was made with your debit card at AMAZON.COM	TRANSACTIONS	no
+53849	BofA Alert: Debit card ending 1234 was used for $42.50 at AMAZON.COM on 03/15/2026	TRANSACTIONS	no
+25684	AMEX: A charge of $42.50 was made on your Card ending 1234 at AMAZON.COM on Mar 15.	TRANSACTIONS	no
+72166	Chase Fraud Alert: Did you attempt $1,849.99 at BEST BUY? Reply YES or NO. Reply STOP to end these texts.	TRANSACTIONS	no
+227898	Capital One: Your card is locked. Unlock it in the app or call 1-800-227-4825.	TRANSACTIONS	no
+86434	Lakeside Credit Union: Your available balance is $212.10 as of 8:00 AM	TRANSACTIONS	no
++18335550134	FreeMsg: Lakeside Credit Union Fraud Alert: did you use your card ending 1234 for $310.00 at SHELL? Reply YES or NO. To opt out reply STOP	TRANSACTIONS	no
+899010	Verizon: Your bill of $84.12 is due 01/05. AutoPay is on, no action needed.	TRANSACTIONS	no
+86753	Venmo: Alex paid you $25.00. Your balance is $140.00.	TRANSACTIONS	no
+78787	Lakeside Bank: Your direct deposit of $1,980.00 posted to account ending 4417.	TRANSACTIONS	no
+# --- Deals
+56457	KOHLS: 30% off ends tonight! Shop now https://kohls.com/x Reply STOP to opt out	PROMOTIONS	no
++18885550134	Bella's Pizza: Buy one get one free this Friday. Show this text. Reply STOP to unsubscribe	PROMOTIONS	no
+67890	Nike: New Air Max colors are here. nike.com/xyz Reply STOP to opt out	PROMOTIONS	no
++12065550147	Hi Sam, it's Priya from Glow Spa! $25 off facials this week. Book: glowspa.com/book Txt STOP to opt out	PROMOTIONS	no
+24273	Chase: You're pre-approved for a new card with a $200 bonus offer. See details chase.com/offer	PROMOTIONS	no
+55123	It's Jordan Lee for Senate. We're $4,000 short before midnight. Chip in $10? https://secure.example.org/jl Stop2End	PROMOTIONS	no
++17035550134	The midterms are 8 days away. Can you donate $5 to help us win? https://26give.co/a Stop=End	PROMOTIONS	no
+21525	Walgreens: Save 20% on vitamins with coupon. walgreens.com/deals Reply STOP to opt out	PROMOTIONS	no
+67890	Use code 2026 for 20% off your next order. Reply STOP to opt out	PROMOTIONS	no
+# --- Useful updates stay where they are seen
+898287	CVS Pharmacy: Sam, your prescription is ready for pickup at 100 Main St. Reply STOP to opt out	PERSONAL	no
+28777	USPS 9400100000000000000000: Delivered, Front Door 12/20/26 2:14pm	PERSONAL	no
+46339	FedEx: Your package is out for delivery. Track: https://www.fedex.com/track	PERSONAL	no
++12065550147	Bright Dental: Reminder, appointment Tue 12/29 at 3:00 PM. Reply C to confirm. Reply STOP to opt out	PERSONAL	no
+262966	Amazon: Your order has shipped! Track it: https://amzn.to/abc	PERSONAL	no
+# --- Scams
++12065550147	E-ZPass: FINAL NOTICE. Your account has an unpaid toll balance of $4.15. Pay by today to avoid a $45 penalty: https://ezpass-tollbill.com/pay	-	yes
++639175550134	Your vehicle has an unpaid toll invoice of $6.99. To avoid excessive late fees, settle at https://thetollroads.com-pay.xin/us	-	yes
++12065550147	Toll Services: You have an outstanding balance of $8.25. Please reply Y, then exit the text and open it again to activate the link.	-	yes
+toll.alert77@example.com	SunPass: a toll invoice for your vehicle is overdue. Pay within 24 hours to avoid suspension of registration https://sunpass-invoice-center.com	-	yes
++12065550147	NYS DMV Final Notice: Enforcement begins Dec 28. Your unpaid traffic violation will lead to suspension of driving privileges. https://ny.gov-dmv.cc/pay	-	yes
++12065550147	USPS: Your package is held at the warehouse due to an incomplete address. Update: https://usps.com-track.top/us	-	yes
++12065550147	Your parcel could not be delivered because of an invalid house number. Confirm your address here: http://post-help.info/a1	-	yes
++12065550147	Chase Fraud Alert: Did you attempt a purchase of $1,849.99 at Best Buy on 12/14? Reply YES or NO.	-	yes
++12065550147	Wells Fargo: A Zelle payment of $500.00 to Mark R. is pending. Reply NO if you did not authorize it.	-	yes
++12065550147	BofA: Your debit card has been temporarily locked due to unusual activity. Verify at https://bofa-secure-login.com	-	yes
++18885550134	Bank of America: your account is restricted. Restore access https://boa-restore.net/x	-	yes
++12065550147	Card Services: a charge of $749.00 at Apple.com was flagged as suspicious on your card ending 4417. Call 888-555-0134	-	yes
++12065550147	Your Apple ID has been locked due to unusual activity. Verify now to restore access: https://appleid-verify.net	-	yes
++18445550134	Coinbase: your withdrawal code is 482913. If this was not you, call 844-555-0199 immediately	-	yes
++12065550147	Geek Squad: your subscription renewed for $499.99. If you did not authorize this charge call 808-555-0134 to cancel	-	yes
++12065550147	IRS: You are eligible for a tax refund of $482.30. Confirm your bank details to receive it: https://irs-refund-claim.top	-	yes
++12025550134	Your $5,000 DOGE Check is pending. Please confirm your zip: https://us-check.co/a Stop=End	-	yes
++12065550147	Congratulations! Your number was selected for a $1,000 Amazon gift card. Claim: https://amazon-prize-winner.top	-	yes
++12065550147	Hi, I'm Emma from Indeed. We have a remote part-time job rating products, $200-$500 per day, 60 to 90 minutes a day. Reply YES if interested	-	yes
++639175550134	Hello, I am an HR manager. We are hiring online app reviewers, earn $300 daily. Contact me on WhatsApp https://wa.me/16465550134	-	yes
++12065550147	Hi Sam, you are pre-approved for a $45,000 personal loan, no credit check. Reply YES to claim funding	-	yes
++12065550147	Hi, this is Mike. Would you consider a cash offer for your property at 123 Maple St? Reply STOP to opt out	-	yes
++12065550147	Join our VIP stock trading group for free daily signals, 30% returns: https://chat.whatsapp.com/abc	-	yes
++12065550147	Notice: a bench warrant was issued after you missed jury duty. Pay the fine today, call 202-555-0134	-	yes
+# --- Trusted senders with alarming but genuine words
+72166	Chase: We locked your card ending 1234 due to unusual activity. Call 1-800-935-9935 or go to chase.com	-	no
+28777	USPS: Delivery attempted, no access. Reschedule at https://www.usps.com/redelivery	-	no
++18005550134	Lakeside Bank: suspicious activity on card ending 1234. Call us at 800-555-0134	-	no
+48773	E-ZPass NY: your account balance is low. Final reminder to update your card at https://www.e-zpassny.com to avoid late fees	-	no
+# --- A second batch, written before the rules had seen it
+242733	Your Chase verification code: 90412377. Do not share.	OTP	no
+29678	Your DoorDash verification code is 551902. Do not share it.	OTP	no
++18445550111	Your authentication code is 771 204	OTP	no
+78836	State Farm: 440193 is your one-time passcode. It expires in 10 minutes.	OTP	no
++14155550122	Lyft: use 3391 to log in. Never share this code.	OTP	no
+22395	Your Authy verification code is 9014422	OTP	no
+44398	Hinge code: 118204	OTP	no
++14155550122	From Citi: use One-Time PIN 551200 to verify your identity	OTP	no
+692632	BofA: Online banking login from new device on 12/20. Not you? Call 800.933.6262	TRANSACTIONS	no
+73981	BofA: ATM withdrawal of $200.00 on card 4417	TRANSACTIONS	no
+95686	Citi Alert: Acct ending 9921 payment of $310.22 posted 12/18.	TRANSACTIONS	no
+227898	Capital One: Your minimum payment of $35 is due on Jan 3.	TRANSACTIONS	no
+28581	Cash App: You received $40 from Dana	TRANSACTIONS	no
+878478	Truist: Your account ending 1029 is overdrawn.	TRANSACTIONS	no
+767666	Zelle: PRIYA S sent you $120.00	TRANSACTIONS	no
+45678	PG&E: Your energy bill of $142.10 is ready. Due 1/12. pge.com/pay	TRANSACTIONS	no
++18775550111	Harbor FCU: Did you use card *2201 for $88.10 at KROGER? Reply 1 for yes, 2 for no	TRANSACTIONS	no
+24463	Chime: Your paycheck of $1,204.33 just landed!	TRANSACTIONS	no
+67777	GAP: Friends & family is ON. 40% off everything. gap.us/a1 Text STOP to end	PROMOTIONS	no
+83482	Kroger: Weekly digital deals are here! Clip now kroger.com/x	PROMOTIONS	no
+91234	Sephora: Beauty Insiders get 15% off now thru Sun. Rply STOP 2 quit	PROMOTIONS	no
+78901	Starbucks: Happy Hour today 2-7pm. Half off handcrafted drinks!	PROMOTIONS	no
++14155550122	Hey it's Tony's Auto! Oil change special $39.99 this month only. Reply STOP to unsubscribe	PROMOTIONS	no
+366466	Domino's: 2 large pizzas for $6.99 each. Order: dominos.com/x Txt STOP to stop	PROMOTIONS	no
++15715550122	Friend, our Senate race is TIED. Will you rush $20 before midnight? https://bluewin.example/x Stop to End	PROMOTIONS	no
++12025550122	POLL: Do you approve of the Governor? Answer here: https://poll.example.org/1 Text STOP to quit	PROMOTIONS	no
+898287	CVS: Rx for S.K. is ready. Reply 1 for pickup hours	PERSONAL	no
+26266	United: UA 512 to Denver now departs from Gate B22 at 6:40 PM	PERSONAL	no
++14155550122	Reminder: Sam has a cleaning with Dr. Patel Jan 4 at 9:30 am. Text C to confirm or call 415-555-0177	PERSONAL	no
+66458	Lincoln Elementary: School is closed tomorrow due to snow.	PERSONAL	no
+41063	Your Uber is arriving now. Look for a gray Camry, plate 7ABC123	PERSONAL	no
+332211	Best Buy: Order BBY01-8055 is ready for pickup at Union Sq.	PERSONAL	no
+75137	UPS: Your package will be delivered tomorrow by 8pm. ups.com/track	PERSONAL	no
++14155550122	Can you Zelle me the $60 for the tickets? My number is 415-555-0177	PERSONAL	no
++14155550122	Did you get the package? It says held at the post office, https://tools.usps.com/x	PERSONAL	no
++14155550122	Look at this house https://www.zillow.com/homedetails/1	PERSONAL	no
++14155550122	They're hiring at the cafe, part time, $20 an hour. want me to send your resume?	PERSONAL	no
++14155550122	My amazon account got locked again ugh, can you order for me?	PERSONAL	no
++14155550122	We got approved for the loan!!! Call me 415-555-0177	PERSONAL	no
++14155550122	Yes	PERSONAL	no
++14155550122	Is the code for the building still 2204?	PERSONAL	no
++919812345678	Landed in Delhi, will call tonight	PERSONAL	no
++14155550122	Please pay for your FasTrak Lane tolls by December 28, 2026 to avoid a fine. https://fastrak-lanes.top/pay	-	yes
++14155550122	The Toll Roads Notice of Toll Evasion: You have an unpaid toll bill on your account. https://thetollroads-us.com (Please reply Y, then exit the SMS and open it again)	-	yes
++14155550122	U.S. Post: Your package cannot be delivered due to unclear address. Please update within 12 hours https://us-postal.life/x	-	yes
++447700900123	FedEx: we tried to deliver your parcel but customs fees of $2.99 are unpaid https://fdx-fee.info	-	yes
++14155550122	Chase: Unusual sign-in detected. If this wasn't you, visit chase-online-verify.com	-	yes
++14155550122	Citi Alert: Your card was declined for $920.11 at TARGET. Was this you? Reply YES or NO	-	yes
++14155550122	Netflix: Your payment failed and your account is on hold. Update billing: netflix-billing.net	-	yes
++14155550122	PayPal: You sent $699.99 to BTC Corp. Not you? Call 808-555-0177 now	-	yes
++14155550122	Amazon: your order of iPhone 17 $1,199 is confirmed. To cancel, call (808) 555-0177	-	yes
++14155550122	Good day! I'm Lisa from ABC Staffing. Your resume was recommended. Flexible remote role, daily pay $100-$400. Text me on Telegram	-	yes
++14155550122	You've been chosen for a free Costco reward. Claim in 24h bit.ly/3xyz	-	yes
++14155550122	You may qualify for student loan forgiveness. Call 808-555-0177 before the program ends	-	yes
++14155550122	Hello Sam, I'm a local buyer looking to purchase your home on 88 Oak Ave. Interested?	-	yes
++14155550122	Medicare: your new card is pending. Confirm your details https://medicare-card.info	-	yes
++14155550122	Final notice: your car warranty is about to expire. Call 808-555-0177	-	yes
++14155550122	Texas DMV: Final Notice. Pay your outstanding traffic ticket by Dec 30 or your registration will be suspended https://txdmv-pay.com	-	yes
++14155550122	Economic relief payment of $1,702 approved. Submit info: https://relief-usa.org/claim	-	yes
++14155550122	Your iCloud storage is full, photos will be deleted. Upgrade: icloud-storage.co	-	yes
+# --- A third batch, also written before the rules had seen it
+33669	Your Amazon OTP is 338104. Do not share it with anyone.	OTP	no
+18042	Slack confirmation code: 774-310	OTP	no
++18885550166	Zillow: 5512 is your verification code	OTP	no
+26096	Use verification code 660317 for Microsoft authentication.	OTP	no
++13125550188	Your Lyft code is 90133. @lyft.com #90133	OTP	no
+24273	Chase acct 4417: The $1,250.00 external transfer you scheduled was sent. 	TRANSACTIONS	no
+93557	WF Alert: Your balance fell below $100 in acct ...4417.	TRANSACTIONS	no
+872265	U.S. Bank: Card purchase over $50 at COSTCO, $161.22.	TRANSACTIONS	no
+692632	BofA: We've received your mobile check deposit for $300.00.	TRANSACTIONS	no
+50409	Affirm: Your $48.12 payment is due in 3 days.	TRANSACTIONS	no
+41922	T-Mobile: Your AutoPay payment of $75 went through. Thank you!	TRANSACTIONS	no
+347268	Discover: Your statement is available. Min due $35 by 1/9.	TRANSACTIONS	no
+30303	Harbor Bank Alert: Debit card used online $19.99 HULU	TRANSACTIONS	no
+45111	Old Navy: Doors open at 6am! Everything $10 & up. oldnavy.com/x Txt HELP or STOP	PROMOTIONS	no
+70707	DSW: You've got $15 in VIP Rewards. Spend it before 1/1. dsw.us/r Reply STOP to cancel	PROMOTIONS	no
++13125550188	Maria's Salon: holiday gift cards 20% off, today only. Reply STOP to end	PROMOTIONS	no
+88022	Chipotle: Free guac w/ any entree today, code AVO. Order: chipotle.com Reply STOP to opt out	PROMOTIONS	no
++12025550166	Team Rivera: the FEC deadline is TONIGHT & we're behind. Donate now: https://rivera.example/d Reply STOP to opt-out	PROMOTIONS	no
+53079	VEText: Appt at Denver VAMC on 1/6 @ 10:00. Reply Y1 to confirm or N1 to cancel	PERSONAL	no
+23456	Duke Energy: Outage in your area. Est. restoration 9:45 PM.	PERSONAL	no
++13125550188	Hi, it's your Instacart shopper. They're out of oat milk, is almond ok?	PERSONAL	no
++13125550188	Pharmacy called, your prescription is ready	PERSONAL	no
+56789	OpenTable: Your table for 2 at Lucia is confirmed for 7:30 PM. 	PERSONAL	no
++13125550188	lol the bank locked my card because of unusual activity again	PERSONAL	no
++13125550188	Happy birthday!! 🎉	PERSONAL	no
++13125550188	Call me when you get this 312-555-0100, it's about mom's insurance	PERSONAL	no
++13125550188	My flight got cancelled, rebooking now. https://www.united.com/en/us	PERSONAL	no
++13125550188	Can you verify the address? Package keeps getting returned. 88 Oak Ave right?	PERSONAL	no
++13125550188	Hey this is Dana from the PTA, sign up for snacks here https://www.signupgenius.com/go/abc	PERSONAL	no
++13125550188	I sold my bitcoin lol, small profit. dinner on me	PERSONAL	no
++13125550188	Your interview for the analyst position is Tuesday at 2. Reply yes to confirm. - Meridian HR	PERSONAL	no
++13125550188	PEACH PASS: Your account has outstanding tolls. Pay $6.25 now to avoid a late fee: https://peachpass-pay.live/	-	yes
++13125550188	Massachusetts RMV: unpaid parking violation. Failure to pay will result in penalties: https://mass-rmv.cc	-	yes
++13125550188	USPS notice: parcel is pending, please confirm your delivery address at uspostal-info.shop	-	yes
++13125550188	Capital One Fraud Dept: transaction of $612 attempted at Walmart. Call 808-555-0166 if unauthorized	-	yes
++13125550188	Your Facebook account will be disabled for violating our policy. Appeal: https://fb-appeal-center.com	-	yes
++13125550188	Venmo: suspicious login. Secure your account at venmo-security.info	-	yes
++13125550188	Walmart is hiring! Work from home, no experience, $35/hr up to $280 daily. Reply 1	-	yes
++13125550188	Urgent! Final reminder to claim your unclaimed funds of $3,120 http://tinyurl.com/abcd	-	yes
++13125550188	Congrats Sam! You are the winner of an iPhone 17 from Verizon. Pay shipping: vzw-gift.xyz	-	yes
++13125550188	SSA: your Social Security number has been suspended. Verify at https://ssa-verify.org	-	yes
++13125550188	We buy houses fast for cash! Want an offer on your house at 88 Oak? Txt STOP to end	-	yes
++13125550188	Norton: auto-renewal of $349.99 processed. Call 808-555-0166 to dispute	-	yes
++13125550188	You owe back taxes. IRS agents will arrest you. Call 808-555-0166 now	-	yes
+bigwin@mail.example.com	You have been selected to receive a $500 Walmart gift card http://wmt-gift.info	-	yes

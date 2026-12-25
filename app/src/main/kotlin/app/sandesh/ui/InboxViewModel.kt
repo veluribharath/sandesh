@@ -20,6 +20,7 @@ import app.sandesh.data.Starred
 import app.sandesh.data.splitRecipients
 import app.sandesh.data.starKey
 import app.sandesh.data.InboxSnapshot
+import app.sandesh.Edition
 import app.sandesh.data.FinanceCache
 import app.sandesh.notify.Notifications
 import app.sandesh.settings.Prefs
@@ -122,7 +123,7 @@ class InboxViewModel(app: Application) : AndroidViewModel(app) {
                 if (first) {
                     first = false
                     // Once the inbox is up, quietly read this month's Finance so that tab opens ready.
-                    viewModelScope.launch(Dispatchers.IO) { delay(1_500); FinanceCache.warmUp(getApplication()) }
+                    if (Edition.hasFinance) viewModelScope.launch(Dispatchers.IO) { delay(1_500); FinanceCache.warmUp(getApplication()) }
                 }
             }
         }

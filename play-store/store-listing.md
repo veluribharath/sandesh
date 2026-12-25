@@ -128,7 +128,7 @@ Your Android codebase (`veluribharath/sandesh`) stays **100% private**. The stat
 With your gitignored `keystore.properties` + `sandesh-upload.jks` (from your password manager) in the repo root:
 
 ```bash
-./gradlew :app:bundleRelease
+./gradlew :app:bundleIndiaRelease
 ```
 
-Upload the resulting `app/build/outputs/bundle/release/app-release.aab` to Play Console (start with **Internal testing**, then **Closed testing** with ≥12 opted-in testers for 14 consecutive days for a new Personal account, then apply for **Production**).
+Upload the resulting `app/build/outputs/bundle/indiaRelease/app-india-release.aab` to Play Console (start with **Internal testing**, then **Closed testing** with ≥12 opted-in testers for 14 consecutive days for a new Personal account, then apply for **Production**).

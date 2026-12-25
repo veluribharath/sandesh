@@ -41,6 +41,7 @@ object SpamDetector {
     private val urgent = Regex("""\b(?:immediately|urgent(?:ly)?|tonight|today itself|within (?:24|48) ?hrs?|last (?:warning|chance|reminder)|final notice)\b""", opt)
 
     fun check(address: String, body: String): SpamVerdict? {
+        if (Region.isUs) return UsSpamDetector.check(address, body)
         val sender = SenderParser.parse(address)
         if (sender is Sender.Business && sender.type == MessageType.GOVERNMENT) return null
         // A real code from a bank shouldn't vanish; scam texts rarely carry an OTP.

@@ -1,5 +1,7 @@
 package app.sandesh.ui
 
+import app.sandesh.Edition
+import app.sandesh.byRegion
 import app.sandesh.security.rememberBalanceGate
 import android.content.Context
 import android.content.Intent
@@ -97,8 +99,8 @@ fun SettingsScreen(
                         Segments(TextSize.entries, prefs.textSize, { it.label }, prefs::updateTextSize)
                     }
                     if (Build.VERSION.SDK_INT >= 31) SwitchRow(
-                        R.drawable.sym_palette, "Wallpaper colours",
-                        "Match the colours of your phone's wallpaper",
+                        R.drawable.sym_palette, byRegion("Wallpaper colours", "Wallpaper colors"),
+                        "Match the ${byRegion("colours", "colors")} of your phone's wallpaper",
                         prefs.dynamicColor, prefs::updateDynamicColor,
                     )
                 }
@@ -135,7 +137,7 @@ fun SettingsScreen(
                         prefs.hideOnLockScreen, prefs::updateHideOnLockScreen,
                     )
                     SwitchRow(
-                        R.drawable.sym_content_copy, "Copy button for OTPs",
+                        R.drawable.sym_content_copy, byRegion("Copy button for OTPs", "Copy button for codes"),
                         "Show the code and a Copy button in the notification",
                         prefs.otpCopyInNotification, prefs::updateOtpCopyInNotification,
                     )
@@ -145,9 +147,9 @@ fun SettingsScreen(
                 Section("Messages") {
                     if (sims.size > 1) SimRow(sims, prefs)
                     Column(Modifier.padding(16.dp)) {
-                        Label(R.drawable.sym_password, "Delete old OTPs")
+                        Label(R.drawable.sym_password, byRegion("Delete old OTPs", "Delete old codes"))
                         Text(
-                            "Codes expire in minutes, so old OTP messages can go automatically.",
+                            "Codes expire in minutes, so old ${byRegion("OTP", "code")} messages can go automatically.",
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.padding(start = 56.dp, top = 2.dp),
@@ -158,7 +160,7 @@ fun SettingsScreen(
                     if (prefs.isOn(Feature.SPAM)) {
                         SwitchRow(
                             R.drawable.sym_report, "Move likely scams to Spam",
-                            "Fake KYC, electricity, prize and job texts from unknown numbers arrive silently in Spam. Nothing is deleted.",
+                            "Fake ${byRegion("KYC, electricity", "toll, package, bank")}, prize and job texts from unknown numbers arrive silently in Spam. Nothing is deleted.",
                             prefs.hideSpam, prefs::updateHideSpam,
                         )
                     }
@@ -175,7 +177,7 @@ fun SettingsScreen(
                     ) { context.startSafely(Intent(Settings.ACTION_MANAGE_DEFAULT_APPS_SETTINGS)) }
                 }
             }
-            item {
+            if (Edition.hasFinance) item {
                 Section("Finance") {
                     if (prefs.isOn(Feature.BILL_REMINDERS)) Column(Modifier.padding(16.dp)) {
                         Label(R.drawable.sym_notifications, "Card bill reminders")
@@ -207,7 +209,7 @@ fun SettingsScreen(
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 16.dp),
                     )
-                    Feature.entries.forEach { f ->
+                    Feature.entries.filter { it.available }.forEach { f ->
                         val icon = when (f) {
                             Feature.BILL_REMINDERS -> R.drawable.sym_notifications
                             Feature.UPCOMING -> R.drawable.sym_event_upcoming
@@ -365,7 +367,7 @@ private fun PrivacyCard() {
                 Spacer(Modifier.size(4.dp))
                 Text(
                     "Sandesh has no internet access, so your messages can never leave this phone. " +
-                        "Sorting, OTPs and Finance all work on the phone itself.",
+                        byRegion("Sorting, OTPs and Finance all work on the phone itself.", "Sorting, codes and spam checks all work on the phone itself."),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onPrimaryContainer,
                 )

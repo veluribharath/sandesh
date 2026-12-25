@@ -594,7 +594,7 @@ private fun status(m: Message): Triple<Int, String, androidx.compose.ui.graphics
     }
 }
 
-private val telPattern = Regex("""(?<!\d)((\+91[\s-]?)?[6-9]\d{9}|18[06]0[\s-]?\d{3}[\s-]?\d{4})(?!\d)""")
+private val telPattern = if (app.sandesh.core.Region.isUs) Regex("""(?<![\d(])(?:\+?1[\s.-]?)?(?:\([2-9]\d{2}\)\s?|[2-9]\d{2}[\s.-]?)\d{3}[\s.-]?\d{4}(?!\d)""") else Regex("""(?<!\d)((\+91[\s-]?)?[6-9]\d{9}|18[06]0[\s-]?\d{3}[\s-]?\d{4})(?!\d)""")
 private val schemePrefix = Regex("""^https?://""", RegexOption.IGNORE_CASE)
 
 /** Web links and phone numbers in a message become tappable (routed through [onOpenLink] for safe confirmation). */

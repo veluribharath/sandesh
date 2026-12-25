@@ -67,9 +67,10 @@ object OtpExtractor {
 
     /** [looksLikeOtp] for a message from a phone number, where most messages are from people. */
     fun looksLikeOtpFromPerson(body: String): Boolean =
-        serviceOtpKeyword.containsMatchIn(notOtpCode.replace(body) { " ".repeat(it.value.length) }) && looksLikeOtp(body)
+        if (Region.isUs) UsOtp.looksLikeOtpFromNumber(body) else serviceOtpKeyword.containsMatchIn(notOtpCode.replace(body) { " ".repeat(it.value.length) }) && looksLikeOtp(body)
 
     fun extract(body: String): String? {
+        if (Region.isUs) return UsOtp.extract(body)
         val keywords = keyword.findAll(notOtpCode.replace(body) { " ".repeat(it.value.length) }).map { it.range }.toList()
         if (keywords.isEmpty()) return null
 

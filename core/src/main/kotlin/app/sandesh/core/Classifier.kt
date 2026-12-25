@@ -45,6 +45,7 @@ object Classifier {
     }
 
     fun classify(address: String, body: String): Category {
+        if (Region.isUs) return UsClassifier.classify(address, body)
         val sender = SenderParser.parse(address)
         if (looksLikeOtp(sender, body)) return Category.OTP
 
