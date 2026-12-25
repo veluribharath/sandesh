@@ -1,5 +1,6 @@
 package app.sandesh.ui
 
+import app.sandesh.byRegion
 import android.text.format.DateFormat
 import androidx.annotation.DrawableRes
 import androidx.compose.foundation.background
@@ -94,13 +95,13 @@ fun initialsOf(name: String): String? {
 }
 
 private val shortDayFmt = DateTimeFormatter.ofPattern("EEE", Locale.getDefault())
-private val shortDateFmt = DateTimeFormatter.ofPattern("d MMM", Locale.getDefault())
-private val shortDateYearFmt = DateTimeFormatter.ofPattern("d MMM yyyy", Locale.getDefault())
+private val shortDateFmt = DateTimeFormatter.ofPattern(byRegion("d MMM", "MMM d"), Locale.getDefault())
+private val shortDateYearFmt = DateTimeFormatter.ofPattern(byRegion("d MMM yyyy", "MMM d, yyyy"), Locale.getDefault())
 private val fullDayFmt = DateTimeFormatter.ofPattern("EEEE", Locale.getDefault())
-private val fullDateFmt = DateTimeFormatter.ofPattern("d MMMM", Locale.getDefault())
-private val fullDateYearFmt = DateTimeFormatter.ofPattern("d MMMM yyyy", Locale.getDefault())
+private val fullDateFmt = DateTimeFormatter.ofPattern(byRegion("d MMMM", "MMMM d"), Locale.getDefault())
+private val fullDateYearFmt = DateTimeFormatter.ofPattern(byRegion("d MMMM yyyy", "MMMM d, yyyy"), Locale.getDefault())
 
-/** "4:32 pm" today, "Yesterday", "Mon" this week, "3 Dec" this year, else "3 Dec 2025". */
+/** "4:32 pm" today, "Yesterday", "Mon" this week, "3 Dec" this year, else "3 Dec 2025" (month first in the US). */
 @Composable
 fun shortTime(millis: Long): String {
     val context = LocalContext.current

@@ -26,16 +26,17 @@ jobs:
 
       - name: Build this branch (debug with benchmark hooks, and release)
         run: |
-          ./gradlew :app:assembleDebug :app:assembleRelease
+          ./gradlew :app:assembleIndiaDebug :app:assembleIndiaRelease
           mkdir -p /tmp/apks
-          cp app/build/outputs/apk/debug/app-debug.apk /tmp/apks/new-debug.apk
-          cp app/build/outputs/apk/release/app-release.apk /tmp/apks/new-release.apk
+          cp app/build/outputs/apk/india/debug/app-india-debug.apk /tmp/apks/new-debug.apk
+          cp app/build/outputs/apk/india/release/app-india-release.apk /tmp/apks/new-release.apk
 
       - name: Build main (what phones run today)
         run: |
           git worktree add /tmp/base origin/main
-          cd /tmp/base && ./gradlew :app:assembleDebug
-          cp app/build/outputs/apk/debug/app-debug.apk /tmp/apks/base-debug.apk
+          # main has no editions until the US one is merged.
+          cd /tmp/base && (./gradlew :app:assembleIndiaDebug || ./gradlew :app:assembleDebug)
+          cp "$(find app/build/outputs/apk -name 'app-*debug.apk' | head -1)" /tmp/apks/base-debug.apk
 
       - name: Enable KVM
         run: |

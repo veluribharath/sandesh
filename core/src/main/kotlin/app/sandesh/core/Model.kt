@@ -9,9 +9,12 @@ data class Sms(
 )
 
 /** The four inbox tabs. */
-enum class Category(val label: String) {
+enum class Category(private val indiaLabel: String, private val usLabel: String = indiaLabel) {
     PERSONAL("Personal"),
     TRANSACTIONS("Bank"),
-    OTP("OTPs"),
-    PROMOTIONS("Deals"),
+    // "OTP" is everyday English in India; Americans say "code".
+    OTP("OTPs", "Codes"),
+    PROMOTIONS("Deals");
+
+    val label: String get() = if (Region.isUs) usLabel else indiaLabel
 }

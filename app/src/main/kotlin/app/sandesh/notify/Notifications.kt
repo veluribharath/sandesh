@@ -1,5 +1,6 @@
 package app.sandesh.notify
 
+import app.sandesh.byRegion
 import android.Manifest
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -33,8 +34,8 @@ object Notifications {
 
     private val channels = mapOf(
         Category.PERSONAL to Triple("personal", "Personal messages", NotificationManager.IMPORTANCE_HIGH),
-        Category.OTP to Triple("otp", "One-time passwords", NotificationManager.IMPORTANCE_HIGH),
-        Category.TRANSACTIONS to Triple("transactions", "Bank & UPI alerts", NotificationManager.IMPORTANCE_HIGH),
+        Category.OTP to Triple("otp", byRegion("One-time passwords", "Codes"), NotificationManager.IMPORTANCE_HIGH),
+        Category.TRANSACTIONS to Triple("transactions", byRegion("Bank & UPI alerts", "Bank alerts"), NotificationManager.IMPORTANCE_HIGH),
         // Use a fresh channel id so existing installs that locked "promotions" at IMPORTANCE_LOW
         // can actually alert when the user selects "Alert" mode.
         Category.PROMOTIONS to Triple("deals_alerts", "Deals", NotificationManager.IMPORTANCE_HIGH),
@@ -105,7 +106,7 @@ object Notifications {
 
         val builder = NotificationCompat.Builder(context, channels.getValue(category).first)
             .setSmallIcon(app.sandesh.R.drawable.ic_stat_sandesh)
-            .setContentTitle(if (showOtpInHeader) "OTP $otp · $name" else name)
+            .setContentTitle(if (showOtpInHeader) "${byRegion("OTP", "Code")} $otp · $name" else name)
             .setContentText(body)
             .setStyle(NotificationCompat.BigTextStyle().bigText(body))
             .setCategory(NotificationCompat.CATEGORY_MESSAGE)
@@ -120,7 +121,7 @@ object Notifications {
             builder.setPublicVersion(
                 NotificationCompat.Builder(context, channels.getValue(category).first)
                     .setSmallIcon(app.sandesh.R.drawable.ic_stat_sandesh)
-                    .setContentTitle(if (otp != null) "OTP received" else "New message")
+                    .setContentTitle(if (otp != null) byRegion("OTP received", "Code received") else "New message")
                     .setContentText(if (otp != null) "Unlock to see the code" else "Unlock to read")
                     .build()
             )

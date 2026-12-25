@@ -736,8 +736,8 @@ fun AmountChip(amount: Double, direction: Direction) {
 @Composable
 private fun EmptyForCategory(c: Category) = when (c) {
     Category.PERSONAL -> EmptyState(R.drawable.sym_chat, "No messages yet", "Messages from family and friends will show up here.")
-    Category.TRANSACTIONS -> EmptyState(R.drawable.sym_account_balance, "No bank messages", "Bank, UPI and card alerts are sorted here automatically.")
-    Category.OTP -> EmptyState(R.drawable.sym_password, "No OTPs right now", "New codes appear here and in the notification, with a Copy button.")
+    Category.TRANSACTIONS -> EmptyState(R.drawable.sym_account_balance, "No bank messages", app.sandesh.byRegion("Bank, UPI and card alerts", "Bank, card and bill alerts") + " are sorted here automatically.")
+    Category.OTP -> EmptyState(R.drawable.sym_password, app.sandesh.byRegion("No OTPs right now", "No codes right now"), "New codes appear here and in the notification, with a Copy button.")
     Category.PROMOTIONS -> EmptyState(R.drawable.sym_sell, "No deals", "Offers and promotional messages are kept here, out of your way, and arrive silently.")
 }
 

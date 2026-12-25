@@ -44,11 +44,13 @@ object SpamDetector {
      * Registered business headers, and RCS brands on Google's own domain (Google verifies those).
      * An agent that only decodes to a brand-like name isn't registered.
      */
-    fun isRegistered(address: String): Boolean = isRegistered(SenderParser.parse(address))
+    fun isRegistered(address: String): Boolean =
+        if (Region.isUs) UsSender.of(address) == UsSender.TRUSTED else isRegistered(SenderParser.parse(address))
 
     private fun isRegistered(sender: Sender) = sender is Sender.Business || (sender is Sender.Agent && sender.verified)
 
     fun check(address: String, body: String): SpamVerdict? {
+        if (Region.isUs) return UsSpamDetector.check(address, body)
         val sender = SenderParser.parse(address)
         if (sender is Sender.Business && sender.type == MessageType.GOVERNMENT) return null
         // A real code from a bank shouldn't vanish; scam texts rarely carry an OTP.
