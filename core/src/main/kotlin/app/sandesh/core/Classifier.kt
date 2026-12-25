@@ -14,24 +14,24 @@ package app.sandesh.core
  */
 object Classifier {
     private val money = Regex(
-        """(rs\.?|inr|₹)\s?[\d,]+(\.\d+)?|\b(debited|credited|spent|withdrawn|txn|transaction|upi|a/c|acct|avl bal|available balance|emi|bill|due|statement|refund|payment|paid|received)\b""",
+        """${MoneyMoved.CURRENCY}[\d,]+(\.\d+)?|\b(debited|credited|spent|withdrawn|txn|transaction|upi|a/c|acct|avl bal|available balance|emi|bill|due|statement|refund|payment|paid|received)\b""",
         RegexOption.IGNORE_CASE,
     )
     private val promo = Regex(
         // "toll-free" is a helpline in a bank alert, not an offer.
-        """\b(offer|sale|discount|% ?off|flat \d+|deal|coupon|voucher|win|winner|(?<!toll[- ])free|hurry|limited time|shop now|buy now|click|t&c|apply now|pre-?approved|upgrade|exclusive)\b""",
+        """\b(offer|sale|discount|% ?off|flat \d+|deal|coupon|voucher|win|winner|(?<!toll[- ])free|hurry|limited time|shop now|buy now|click|t&c|apply\s+(?:now|today|here|online)|pre-?approved|upgrade|exclusive)\b""",
         RegexOption.IGNORE_CASE,
     )
 
     // Money that has actually moved. A real alert wins over footer words like "Not you? Click
     // here" unless it also pushes a sale or a loan.
-    private val amount = Regex("""(rs\.?|inr|₹)\s?[\d,]+(\.\d+)?""", RegexOption.IGNORE_CASE)
+    private val amount = Regex("""${MoneyMoved.CURRENCY}[\d,]+(\.\d+)?""", RegexOption.IGNORE_CASE)
     private val moneyMoved = Regex("""\b(debited|credited|withdrawn|spent|paid|deducted|charged|refunded)\b""", RegexOption.IGNORE_CASE)
     // SBI-style alerts with no currency sign: "A/C X9012 debited by 349.00".
     private val verbAmount = Regex("""\b(?:debited|credited)\s+(?:by|for|with)\s+\d[\d,]*(?:\.\d{1,2})?""", RegexOption.IGNORE_CASE)
     private val notMovedYet = Regex("""\bwill be (debited|credited)\b|\bget (rs\.?|inr|₹)""", RegexOption.IGNORE_CASE)
     private val hardPromo = Regex(
-        """\b(sale|% ?off|flat \d+|shop now|buy now|apply now|pre-?approved|loan offer|limited time|hurry|offer)\b""",
+        """\b(sale|% ?off|flat \d+|shop now|buy now|apply\s+(?:now|today|here|online)|pre-?approved|loan offer|limited time|hurry|offer)\b""",
         RegexOption.IGNORE_CASE,
     )
 
@@ -65,6 +65,9 @@ object Classifier {
         }
     }
 
+    /** Whether a message from [address] is a one-time code, as the tabs see it. */
+    fun looksLikeOtp(address: String, body: String): Boolean = looksLikeOtp(SenderParser.parse(address), body)
+
     /** From a phone number (most likely a person) only service-style code words count. */
     private fun looksLikeOtp(sender: Sender, body: String): Boolean =
         if (sender is Sender.Person) OtpExtractor.looksLikeOtpFromPerson(body) else OtpExtractor.looksLikeOtp(body)
@@ -75,6 +78,8 @@ object Classifier {
         val moved = (amount.containsMatchIn(body) && moneyMoved.containsMatchIn(body) || verbAmount.containsMatchIn(body)) &&
             !notMovedYet.containsMatchIn(body)
         return when {
+            // "Rs 500 spent on Card XX1234 ... Cashback offer: T&C apply" is still a bank alert.
+            MoneyMoved.reportedOnAccount(body) -> Category.TRANSACTIONS
             moved && !hardPromo.containsMatchIn(body) -> Category.TRANSACTIONS
             isMoney && !isPromo -> Category.TRANSACTIONS
             isPromo -> Category.PROMOTIONS

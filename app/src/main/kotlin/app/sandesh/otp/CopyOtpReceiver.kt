@@ -15,7 +15,7 @@ class CopyOtpReceiver : BroadcastReceiver() {
         copySensitive(context, app.sandesh.byRegion("OTP", "Code"), code)
         // Android 13+ shows its own "copied" confirmation; older phones get a toast, without the code.
         if (Build.VERSION.SDK_INT < 33) Toast.makeText(context, app.sandesh.byRegion("OTP copied", "Code copied"), Toast.LENGTH_SHORT).show()
-        NotificationManagerCompat.from(context).cancel(app.sandesh.notify.Notifications.TAG_MESSAGE, notificationId)
+        NotificationManagerCompat.from(context).cancel(app.sandesh.notify.Notifications.TAG_OTP, notificationId)
         NotificationManagerCompat.from(context).cancel(notificationId)
     }
 

@@ -172,6 +172,25 @@ class NotificationsTest {
         assertEquals(listOf("other chat"), all.map { it.extras.getCharSequence(Notification.EXTRA_TEXT).toString() })
     }
 
+    @Test fun theBanksNextTextLeavesTheOtpAndItsCopyButton() {
+        val otp = "482913 is your OTP for login. Do not share it."
+        val debit = "Rs.499.00 debited from A/c XX1234 to VPA swiggy@icici on 01-12-25."
+        Notifications.showIncoming(context, "AX-HDFCBK-S", otp, threadId = 7)
+        Notifications.showIncoming(context, "AX-HDFCBK-S", debit, threadId = 7)
+        assertEquals(setOf("otp", "transactions"), all.map { it.channelId }.toSet())
+
+        // A newer code does replace the old one, and Copy clears only the code.
+        Notifications.showIncoming(context, "AX-HDFCBK-S", "551234 is your OTP for login. Do not share it.", threadId = 7)
+        val code = all.single { it.channelId == "otp" }
+        assertEquals("Copy 551234", code.actionTitles.first())
+        CopyOtpReceiver().onReceive(context, shadowOf(code.actions[0].actionIntent).savedIntent)
+        assertEquals(listOf("transactions"), all.map { it.channelId })
+
+        Notifications.showIncoming(context, "AX-HDFCBK-S", otp, threadId = 7)
+        Notifications.cancelThread(context, 7)
+        assertTrue("reading the chat clears both", all.isEmpty())
+    }
+
     @Test fun everyTabHasAChannelThatCanAlert() {
         Notifications.createChannels(context)
         listOf(Category.PERSONAL, Category.OTP, Category.TRANSACTIONS, Category.PROMOTIONS).forEach { c ->

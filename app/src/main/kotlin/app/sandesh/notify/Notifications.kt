@@ -28,6 +28,8 @@ import app.sandesh.sms.NotificationActionReceiver
 object Notifications {
     const val KEY_REPLY = "reply"
     const val TAG_MESSAGE = "msg"
+    /** A code has its own notification, so the bank's next text can't replace it and its Copy button. */
+    const val TAG_OTP = "otp"
     const val TAG_MMS_ERROR = "mms_err"
 
     private val channels = mapOf(
@@ -50,11 +52,12 @@ object Notifications {
         }
     }
 
-    /** Cancels a thread's notification cleanly (both tagged and legacy untagged). */
+    /** Cancels a thread's notification cleanly (its code, its latest text and the legacy untagged one). */
     fun cancelThread(context: Context, threadId: Long) {
         val nm = NotificationManagerCompat.from(context)
         val id = idFor(threadId)
         nm.cancel(TAG_MESSAGE, id)
+        nm.cancel(TAG_OTP, id)
         nm.cancel(id)
     }
 
@@ -78,7 +81,10 @@ object Notifications {
         createChannels(context)
 
         // Likely scams go to the Spam folder without a sound or a notification.
-        if (!group && app.sandesh.data.SpamFilter.get(context).verdict(chatAddress, body) != null) return
+        if (!group && app.sandesh.data.SpamFilter.get(context).verdict(chatAddress, body) {
+                app.sandesh.data.MessageStore(context).recentTexts(threadId)
+            } != null
+        ) return
 
         // The tab the user moved this sender to wins, so its channel (and sound) follows.
         val category = app.sandesh.data.SavedOverrides.get(context).classify(chatAddress, body)
@@ -139,7 +145,7 @@ object Notifications {
         }
         builder.addAction(0, "Mark as read", actionIntent(context, NotificationActionReceiver.ACTION_MARK_READ, threadId, address, subId, mutable = false))
 
-        NotificationManagerCompat.from(context).notify(TAG_MESSAGE, id, builder.build())
+        NotificationManagerCompat.from(context).notify(if (otp != null) TAG_OTP else TAG_MESSAGE, id, builder.build())
     }
 
     /** An MMS notification arrived but the download failed (often: mobile data is off). */

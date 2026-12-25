@@ -27,7 +27,7 @@ data class AccountUpdate(
 
 object AccountParser {
     private const val NUM = """(\d[\d,]*(?:\.\d{1,2})?)"""
-    private const val CUR = """(?:rs\.?|inr|₹)\s*"""
+    private const val CUR = MoneyMoved.CURRENCY
 
     private val wallets = setOf("PHONPE", "PAYTM", "PYTMWL", "AMAZNP", "AMZPAY", "MOBIKW", "FRECHG", "JIOMNY", "OLAMNY", "AIRTEL")
     private val creditCard = Regex("""\b(credit\s*card|cc\s+(?:no|xx|ending)|amex|american\s+express|avl\.?\s*(?:credit\s*)?l(?:i)?mi?t|available\s+(?:credit\s+)?limit|total\s+(?:amount\s+)?due|min(?:imum)?\.?\s+(?:amount\s+)?due)\b""", RegexOption.IGNORE_CASE)

@@ -543,11 +543,7 @@ private fun Bubble(
                 if (bodyText != null) Text(bodyText, style = MaterialTheme.typography.bodyLarge, color = fg)
                 if (otp != null) {
                     Spacer(Modifier.height(10.dp))
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        OtpCode(otp)
-                        Spacer(Modifier.width(10.dp))
-                        CopyButton(otp)
-                    }
+                    OtpWithCopy(otp)
                 }
                 if (tx != null) {
                     Spacer(Modifier.height(8.dp))
