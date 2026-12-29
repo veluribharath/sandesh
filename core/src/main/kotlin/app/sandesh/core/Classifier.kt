@@ -73,7 +73,7 @@ object Classifier {
 
     private fun byContent(body: String, default: Category): Category {
         val isMoney = money.containsMatchIn(body)
-        val isPromo = promo.containsMatchIn(body)
+        val isPromo = promo.containsMatchIn(body) || OtpExtractor.hasOfferCode(body)
         val moved = (amount.containsMatchIn(body) && moneyMoved.containsMatchIn(body) || verbAmount.containsMatchIn(body)) &&
             !notMovedYet.containsMatchIn(body)
         return when {

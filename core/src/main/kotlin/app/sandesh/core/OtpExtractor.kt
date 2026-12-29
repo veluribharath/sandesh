@@ -24,6 +24,43 @@ object OtpExtractor {
     // A standalone 4–8 digit number (also allows "123-456" / "123 456" style).
     private val candidate = Regex("""(?<![\dA-Za-z₹.,/:-])(\d{3}[ -]\d{3}|\d{4,8})(?![\d.,/:]\d|[A-Za-z])""")
 
+    // Words that only services sending one-time codes use, unlike a bare "code".
+    private const val CODE_NAME =
+        """(?:otp|passcode|one[\s-]?time[\s-]?pass(?:word|code)?|(?:verification|security|auth(?:entication)?|log[\s-]?in|sign[\s-]?in)\s+code)"""
+
+    // A code joined to the letters or punctuation before it, which [candidate] skips because order
+    // and reference numbers look the same: "G-482913 is your Google verification code",
+    // "Your verification code is G-482913", "FB-48291 is your Facebook confirmation code",
+    // "OTP:482913". The words around it have to say that it's a code.
+    // (Write [-:], never [:-]: Android's regex engine takes "[:" as the start of a named class.)
+    private val joinedCode = Regex(
+        """(?<![\w-])(?:[A-Z]{1,3}-(\d{4,8})\s+is\s+your\s+(?:[\w.&'-]+\s+){0,3}$CODE_NAME\b""" +
+            """|FB-(\d{4,8})\s+is\s+your\s+(?:[\w.&'-]+\s+){0,3}confirmation\s+code\b""" +
+            """|$CODE_NAME(?:\s+is\s*:?|\s*:)\s*[A-Z]{1,3}-(\d{4,8})(?![\w-]|[.,/:]\d)""" +
+            """|otp(?:\s+is)?\s*[-:](\d{3}[ -]\d{3}|\d{4,8})(?![\w-]|[.,/:]\d))""",
+        RegexOption.IGNORE_CASE,
+    )
+
+    // "20% off", "Rs 100 cashback", "at checkout": the message is selling something.
+    private val offerWords = Regex(
+        """\d\s*%|\b(?:rs\.?|inr)\s*\d[\d,]*(?:/-)?\s*off\b|₹\s*\d[\d,]*(?:/-)?\s*off\b|\b(?:discount|cashback|offers?|coupon|voucher|(?<!point of )sale|bogo|hurry|at checkout|(?:order|shop|buy|book) now|free (?:delivery|shipping|gift)|(?:on|off|for) your (?:next|first) (?:order|purchase|ride|booking)|save\s+(?:up\s?to\s+)?(?:rs|inr)|flat\s+(?:(?:rs\.?|inr|₹)\s*)?\d+)\b""",
+        RegexOption.IGNORE_CASE,
+    )
+
+    // Wording that makes even a bare "code" a one-time one, whatever is being sold beside it.
+    private val oneTimeWords = Regex(
+        """\b$CODE_NAME\b|\bconfirmation code\b|\b(?:to|for)\s+(?:log|sign)(?:ging|ing)?[\s-]?(?:in|up)\b|\bverif(?:y|ication)\b|\bto\s+(?:authori[sz]e|authenticate|approve|reset)\b|\b(?:to|for)\s+regist(?:er|ration)\b|\b(?:valid|expir(?:es?|ing))\b[^.]{0,20}\bmin|\b(?:do not|don'?t|never)\s+share\b""",
+        RegexOption.IGNORE_CASE,
+    )
+    // "Login with OTP and use code 2025": how to sign in, not what the number is.
+    private val withOtp = Regex("""\b(?:with|via|using|by)\s+(?:an?\s+)?otp\b(?!\s*[-:]?\s*\d)""", RegexOption.IGNORE_CASE)
+    private val bareCode = Regex("""\bcode\b""", RegexOption.IGNORE_CASE)
+    // "Use code 2025": how offers put it, so the offer itself may be in another sentence.
+    private val useCodeBefore = Regex("""\b(?:use|using|apply|with)\s+(?:the\s+|our\s+)?code\s*[-:]?\s*$""", RegexOption.IGNORE_CASE)
+    // "Your code is 2025. Use it at checkout."
+    private val useIt = Regex("""^\s*(?:use|apply)\s+(?:it|this)\b""", RegexOption.IGNORE_CASE)
+    private val sentenceEnd = Regex("""[!?\n]|(?<!\brs)\.(?=\s|$)""", RegexOption.IGNORE_CASE)
+
     // Words right before a number that mean "this is not an OTP". Whole words only: "for Amazon:"
     // or "for orders:" end in "on" / "rs" but say nothing about the number. (A lookbehind rather
     // than \b, so "₹", which isn't a word character, still counts after a space.)
@@ -55,7 +92,7 @@ object OtpExtractor {
         val sender = SenderParser.parse(address)
         if (sender is Sender.Person) return false
         if (sender is Sender.Unknown && address.count { it.isDigit() } >= 10 && address.none { it.isLetter() }) return false
-        return isSurelyOtp(body)
+        return isSurelyOtp(body) && !mayBeOffer(body)
     }
 
     // From a phone number, only words that services use for one-time codes count. "code is" and a
@@ -78,15 +115,40 @@ object OtpExtractor {
     private fun isAlertWithOtpFooter(body: String): Boolean =
         MoneyMoved.reported(body) && !keyword.containsMatchIn(FooterStripper.stripShareWarnings(notOtpCode.replace(body, " ")))
 
+    /** An offer that never says, outside a "never share your OTP" footer, that its code is a one-time one. */
+    private fun mayBeOffer(body: String): Boolean =
+        offerWords.containsMatchIn(body) && !saysOneTime(body)
+
+    private fun saysOneTime(text: String): Boolean =
+        oneTimeWords.containsMatchIn(withOtp.replace(FooterStripper.stripShareWarnings(text), " "))
+
+    /**
+     * Whether the number at [at] is an offer's code: "Use code 2025 for 20% off". Judged by its own
+     * sentence, so a real code beside an offer still counts: "482913 is your OTP. Get 20% off!"
+     */
+    private fun isOfferCode(body: String, at: IntRange): Boolean {
+        val start = sentenceEnd.findAll(body).lastOrNull { it.range.last < at.first }?.range?.last?.plus(1) ?: 0
+        val end = sentenceEnd.find(body, at.last + 1)?.range?.first ?: body.length
+        val sentence = body.substring(start, end)
+        if (!bareCode.containsMatchIn(sentence) || saysOneTime(sentence)) return false
+        if (offerWords.containsMatchIn(sentence)) return true
+        val next = body.substring(minOf(end + 1, body.length))
+        return (useCodeBefore.containsMatchIn(body.substring(start, at.first)) || useIt.containsMatchIn(next)) && mayBeOffer(body)
+    }
+
+    /** Whether the message gives a number as an offer's code: "Use code 2025 for 20% off". */
+    fun hasOfferCode(body: String): Boolean = candidate.findAll(body).any { isOfferCode(body, it.range) }
+
     fun extract(body: String): String? {
         if (isAlertWithOtpFooter(body)) return null
         val keywords = keyword.findAll(notOtpCode.replace(body) { " ".repeat(it.value.length) }).map { it.range }.toList()
         if (keywords.isEmpty()) return null
+        joinedCode.find(body)?.let { m -> return m.groupValues.drop(1).first { it.isNotEmpty() }.filter { it.isDigit() } }
 
         return candidate.findAll(body)
             .filterNot { m ->
                 val before = body.substring(maxOf(0, m.range.first - 32), m.range.first)
-                notOtpBefore.containsMatchIn(before)
+                notOtpBefore.containsMatchIn(before) || isOfferCode(body, m.range)
             }
             .minByOrNull { m -> keywords.minOf { k -> distance(m.range, k) } }
             ?.value

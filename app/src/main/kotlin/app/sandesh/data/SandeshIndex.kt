@@ -731,7 +731,7 @@ class SandeshIndex private constructor(private val context: Context) {
     companion object {
         /** Bump whenever core parsing/classification rules change so existing phones auto-reindex. */
         // 4: RCS business chats behind Google Messages' @bot.rcs.google.com addresses (0.12.1).
-        const val PARSER_VERSION = 5
+        const val PARSER_VERSION = 6
 
         private const val META_PARSER_VERSION = "parser_version"
         private const val META_SMS_COUNT = "sms_count"
