@@ -292,14 +292,22 @@ class FakeBlockedNumbersProvider : ContentProvider() {
     }
 
     override fun onCreate() = true
-    override fun query(uri: Uri, p: Array<out String>?, s: String?, a: Array<out String>?, o: String?): Cursor? = null
+    /** Rows are numbered by their place in the list, from 1. */
+    override fun query(uri: Uri, p: Array<out String>?, s: String?, a: Array<out String>?, o: String?): Cursor? =
+        android.database.MatrixCursor(arrayOf("_id", "original_number")).apply {
+            blocked.forEachIndexed { i, number -> addRow(arrayOf<Any>(i + 1L, number)) }
+        }
     override fun insert(uri: Uri, values: ContentValues?): Uri? {
         val number = values?.getAsString("original_number") ?: return null
         blocked += number
         return ContentUris.withAppendedId(uri, blocked.size.toLong())
     }
     override fun update(uri: Uri, values: ContentValues?, s: String?, a: Array<out String>?) = 0
-    override fun delete(uri: Uri, s: String?, a: Array<out String>?) = 0
+    override fun delete(uri: Uri, s: String?, a: Array<out String>?): Int {
+        val number = blocked.elementAtOrNull(ContentUris.parseId(uri).toInt() - 1) ?: return 0
+        blocked -= number
+        return 1
+    }
     override fun getType(uri: Uri): String? = null
 
     companion object {

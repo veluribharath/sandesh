@@ -118,6 +118,70 @@ class ReceiversTest {
         assertTrue(notifications.isEmpty())
     }
 
+    // --- A blocked business: one block for all its sender IDs, but never its codes or alerts ---
+
+    private val advert = "Mega sale! Flat 50% off on gold loans. Apply now, T&C apply."
+    private fun sms(from: String, text: String) = SmsDeliverReceiver().receive(context, smsDeliverIntent(GsmPdu.deliver(from, text)))
+    private fun chat(address: String) = app.sandesh.data.MessageStore(context).conversations().single { it.address == address }
+
+    @Test fun aBlockedBusinessIsSilentUnderEverySenderId() {
+        val phoneList = FakeBlockedNumbersProvider.install()
+        assertTrue(app.sandesh.data.Blocking.block(context, "AD-HDFCBK"))
+        assertTrue("the phone's list would drop OTPs too", phoneList.blocked.isEmpty())
+        sms("AD-HDFCBK", advert)
+        sms("VM-HDFCBK", advert)
+        assertTrue(notifications.isEmpty())
+        // Not lost: both wait in Spam.
+        assertEquals(app.sandesh.data.SpamFilter.BLOCKED_REASON, chat("AD-HDFCBK").spamReason)
+        assertEquals(app.sandesh.data.SpamFilter.BLOCKED_REASON, chat("VM-HDFCBK").spamReason)
+        sms("VM-ICICIB", advert)
+        assertEquals("another business is untouched", 1, notifications.size)
+    }
+
+    @Test fun aBlockedBanksCodesAndAlertsStillArrive() {
+        app.sandesh.data.Blocking.block(context, "AD-HDFCBK")
+        sms("AD-HDFCBK", "482913 is your OTP for login. Do not share it with anyone.")
+        assertTrue(title(), title().startsWith("OTP 482913"))
+        sms("VM-HDFCBK", "Rs.2000 debited from A/c XX1234 on 05-12-26 to SWIGGY.")
+        assertEquals(2, notifications.size)
+        assertFalse(chat("AD-HDFCBK").isSpam)
+        assertFalse(chat("VM-HDFCBK").isSpam)
+    }
+
+    /** The next advert must not carry the alert before it off to Spam, and is itself silent. */
+    @Test fun anAdvertAfterAnAlertStaysSilentAndDoesNotHideTheAlert() {
+        app.sandesh.data.Blocking.block(context, "AD-HDFCBK")
+        sms("VM-HDFCBK", "Rs.2000 debited from A/c XX1234 on 05-12-26 to SWIGGY.")
+        val alert = notifications.single().extras.getCharSequence("android.text").toString()
+        sms("VM-HDFCBK", advert)
+        assertEquals(alert, notifications.single().extras.getCharSequence("android.text").toString())
+        assertFalse(chat("VM-HDFCBK").isSpam)
+    }
+
+    @Test fun unblockingFromAnySenderIdBringsTheBusinessBack() {
+        // Blocked before this version, on the phone's list, under one ID.
+        val phoneList = FakeBlockedNumbersProvider.install("AD-HDFCBK", "+919899999999")
+        app.sandesh.data.Blocking.block(context, "VM-HDFCBK")
+        assertEquals(setOf("+919899999999"), phoneList.blocked)
+        val filter = app.sandesh.data.SpamFilter.get(context)
+        assertEquals(listOf("HDFCBK"), filter.blockedBusinesses)
+        filter.unblock(app.sandesh.data.SpamFilter.addressOf("HDFCBK"))
+        sms("AD-HDFCBK", advert)
+        assertEquals(1, notifications.size)
+        assertFalse(chat("AD-HDFCBK").isSpam)
+    }
+
+    @Test fun aBlockIsRememberedAndNotSpamUndoesIt() {
+        app.sandesh.data.Blocking.block(context, "AD-HDFCBK")
+        app.sandesh.data.SpamFilter.resetForTests() // the app restarts
+        val filter = app.sandesh.data.SpamFilter.get(context)
+        assertTrue(filter.isBlocked("JD-HDFCBK-S"))
+        val before = filter.markNotSpam(listOf("VM-HDFCBK"))
+        assertFalse(filter.isBlocked("AD-HDFCBK"))
+        filter.restore(before)
+        assertTrue(filter.isBlocked("AD-HDFCBK"))
+    }
+
     @Test fun otherBroadcastsAreIgnored() {
         SmsDeliverReceiver().receive(context, Intent("android.provider.Telephony.SMS_RECEIVED"))
         SmsDeliverReceiver().receive(context, smsDeliverIntent())
