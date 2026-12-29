@@ -108,6 +108,9 @@ class MainActivity : FragmentActivity() {
         Notifications.createChannels(this)
         app.sandesh.notify.BillReminders.createChannel(this)
         isDefault = DefaultSmsApp.isDefault(this)
+        // Made before the first screen is drawn. The inbox loads in the background and would otherwise
+        // make it midway through that drawing, and Compose crashes on state newer than the drawing.
+        app.sandesh.data.SpamFilter.get(this)
         // Only on a fresh start: when the activity is rebuilt (the phone turned, dark mode changed)
         // the intent it started with has been handled already, and must not reopen that chat.
         if (savedInstanceState == null) {

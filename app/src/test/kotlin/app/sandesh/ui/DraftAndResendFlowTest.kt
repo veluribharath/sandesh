@@ -1,7 +1,8 @@
-package app.sandesh
+package app.sandesh.ui
 
 import android.app.role.RoleManager
 import android.content.Intent
+import android.os.Looper
 import android.provider.Telephony
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
@@ -12,11 +13,15 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
+import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.viewModelScope
 import androidx.test.core.app.ActivityScenario
+import app.sandesh.MainActivity
 import app.sandesh.data.MessageStore
 import app.sandesh.testing.FakeTelephonyProvider
 import app.sandesh.testing.RecordingSmsManager
 import app.sandesh.testing.resetAppSingletons
+import kotlinx.coroutines.Job
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Before
@@ -28,7 +33,11 @@ import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 
-/** The two bugs from the December end-to-end test, through the real app: a draft lost on Back, and no way to resend. */
+/**
+ * The two bugs from the December end-to-end test, through the real app: a draft lost on Back, and no
+ * way to resend. Keep it in this package: the screen tests must run after the storage and SMS ones,
+ * whose background writes would otherwise stall Compose's test clock.
+ */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35], shadows = [RecordingSmsManager::class], qualifiers = "w411dp-h914dp-xxhdpi")
 class DraftAndResendFlowTest {
@@ -46,7 +55,22 @@ class DraftAndResendFlowTest {
         app = ActivityScenario.launch(Intent(context, MainActivity::class.java))
     }
 
-    @After fun tearDown() { app.close(); db.shutdown() }
+    /**
+     * Waits for the model's background work before the fake phone goes away: a state change landing
+     * after the test's main thread is reset leaves Compose "busy" for every later test in this JVM.
+     */
+    @After fun tearDown() {
+        lateinit var work: Job
+        app.onActivity { work = ViewModelProvider(it)[InboxViewModel::class.java].viewModelScope.coroutineContext[Job]!! }
+        app.close()
+        val end = System.currentTimeMillis() + 10_000
+        while (!work.isCompleted && System.currentTimeMillis() < end) {
+            shadowOf(Looper.getMainLooper()).idle()
+            Thread.sleep(10)
+        }
+        shadowOf(Looper.getMainLooper()).idle()
+        db.shutdown()
+    }
 
     private fun waitFor(text: String) =
         compose.waitUntil(10_000) { compose.onAllNodesWithText(text, substring = true).fetchSemanticsNodes().isNotEmpty() }
