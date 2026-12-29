@@ -113,7 +113,7 @@ class InboxViewModelTest {
         start(bin = false)
         Notifications.showIncoming(context, "+919811111111", "Call me", friendThread)
         vm.markRead(listOf(friendThread))
-        assertTrue(shadowOf(context.getSystemService(NotificationManager::class.java)).allNotifications.isEmpty())
+        waitUntil { shadowOf(context.getSystemService(NotificationManager::class.java)).allNotifications.isEmpty() }
         waitUntil { db.count("sms", "thread_id = $friendThread AND read = 0") == 0 }
     }
 

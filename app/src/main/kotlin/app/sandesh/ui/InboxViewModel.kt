@@ -378,9 +378,13 @@ class InboxViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun markRead(ids: Collection<Long>) {
-        // Or the next text's notification would show these again as new.
-        ids.forEach { Notifications.cancelThread(getApplication(), it) }
-        viewModelScope.launch(Dispatchers.IO) { ids.forEach { runCatching { store.markThreadRead(it) } } }
+        viewModelScope.launch(Dispatchers.IO) {
+            ids.forEach {
+                // Or the next text's notification would show these again as new.
+                Notifications.cancelThread(getApplication(), it)
+                runCatching { store.markThreadRead(it) }
+            }
+        }
     }
 
     /** Puts these chats' senders in [to] from now on, or back to automatic sorting when null. */
