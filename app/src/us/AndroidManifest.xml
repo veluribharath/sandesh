@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+
+    <application>
+        <!-- No Finance section, so no bill reminders: don't wake up after a restart for them. -->
+        <receiver android:name="app.sandesh.notify.BillReminderReceiver" tools:node="remove" />
+    </application>
+</manifest>

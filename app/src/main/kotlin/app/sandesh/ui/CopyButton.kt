@@ -28,7 +28,7 @@ import kotlinx.coroutines.delay
 
 /** Copies an OTP; the button itself says "Copied" for a moment, so no toast is needed. */
 @Composable
-fun CopyButton(code: String, modifier: Modifier = Modifier, label: String = "OTP") {
+fun CopyButton(code: String, modifier: Modifier = Modifier, label: String = app.sandesh.byRegion("OTP", "Code")) {
     val context = LocalContext.current
     val haptics = rememberHaptics()
     var copied by remember { mutableStateOf(false) }

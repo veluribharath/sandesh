@@ -1,5 +1,7 @@
 package app.sandesh.settings
 
+import app.sandesh.Edition
+import app.sandesh.byRegion
 import android.content.Context
 import android.content.SharedPreferences
 import app.sandesh.core.Category
@@ -29,14 +31,18 @@ enum class OtpCleanup(val label: String, val days: Int) { NEVER("Never", 0), DAY
 enum class Feature(val title: String, val detail: String, val defaultOn: Boolean = false) {
     BILL_REMINDERS("Card bill reminders", "A reminder a few days before a credit card bill is due"),
     UPCOMING("Upcoming tab", "Card bills, train and flight tickets, and parcels, read from SMS"),
-    SPAM("Spam folder", "Likely scam texts arrive silently in a Spam folder. Nothing is deleted."),
+    // Fake toll and package texts are so common in the US that its edition starts with this on.
+    SPAM("Spam folder", "Likely scam texts arrive silently in a Spam folder. Nothing is deleted.", defaultOn = Edition.isUs),
     STARS("Starred messages and new search", "Star messages to keep them handy; search shows every matching message"),
     RECENTLY_DELETED("Recently deleted", "Deleted chats wait 30 days in Recently deleted, so you can put them back"),
     PINS("Pin chats", "Keep chosen chats at the top of their tab"),
     KEEP_PLACE("Come back to where you were", "Back from a chat returns to the same tab, search and scroll position", defaultOn = true),
     TIPS("Tips and Mark all read", "A one-time tip about press and hold, and a Mark all read button on each tab"),
-    HAPTICS("Vibration feedback", "A short buzz when you copy an OTP, pin, move, delete or mark chats read"),
-    FIXED_TABS("Four fixed inbox tabs", "Personal, Bank, OTPs and Deals always fit on screen, even with large text. Spam moves to the search bar.", defaultOn = true),
+    HAPTICS("Vibration feedback", "A short buzz when you copy ${byRegion("an OTP", "a code")}, pin, move, delete or mark chats read"),
+    FIXED_TABS("Four fixed inbox tabs", "Personal, Bank, ${Category.OTP.label} and Deals always fit on screen, even with large text. Spam moves to the search bar.", defaultOn = true);
+
+    /** False for features this edition doesn't have: they stay off and Settings doesn't list them. */
+    val available: Boolean get() = Edition.hasFinance || (this != BILL_REMINDERS && this != UPCOMING)
 }
 
 /** How many days before a card's pay-by date to remind; another reminder comes on the day. */
@@ -78,7 +84,7 @@ class Prefs private constructor(private val sp: SharedPreferences?) {
 
     private val features = Feature.entries.associateWith { f -> mutableStateOf(sp?.getBoolean(FEATURE + f.name, f.defaultOn) ?: f.defaultOn) }
 
-    fun isOn(f: Feature): Boolean = features.getValue(f).value
+    fun isOn(f: Feature): Boolean = f.available && features.getValue(f).value
     fun setFeature(f: Feature, on: Boolean) { features.getValue(f).value = on; sp?.edit()?.putBoolean(FEATURE + f.name, on)?.apply() }
 
     private val notifyModes = Category.entries.associateWith { c ->

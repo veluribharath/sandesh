@@ -127,6 +127,7 @@ object FinanceParser {
     private val ignoreCounterparty = Regex("""^(a/c|acct|account|card|your|you|xx|rs|inr|bank|beneficiary|block)\b|\b(?:debit|credit)\s+card\b""", RegexOption.IGNORE_CASE)
 
     fun parse(address: String, body: String): Transaction? {
+        if (Region.isUs) return null // the US edition has no Finance
         // Bank alerts end with "Never share your OTP/PIN with anyone": a warning, not an OTP.
         if (notATransaction.containsMatchIn(FooterStripper.stripShareWarnings(body))) return null
         if (advertWords.containsMatchIn(body) && !MoneyMoved.reportedOnAccount(body)) return null

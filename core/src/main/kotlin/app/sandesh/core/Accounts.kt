@@ -59,6 +59,7 @@ object AccountParser {
 
     /** Returns null when the SMS doesn't name an account we can recognise. */
     fun parse(address: String, body: String): AccountUpdate? {
+        if (Region.isUs) return null // the US edition has no Finance
         val entity = SenderParser.parse(address).entity ?: return null
         if (OtpExtractor.looksLikeOtp(body)) return null
         if (entity in telecoms && !moneyWords.containsMatchIn(body)) return null

@@ -20,7 +20,7 @@ import org.robolectric.annotation.GraphicsMode
 
 /**
  * Renders each screen with sample data, in light and dark, to app/build/outputs/roborazzi/.
- * Run: ./gradlew :app:testDebugUnitTest --tests '*ScreenshotTest*' -Proborazzi.test.record=true
+ * Run: ./gradlew :app:testIndiaDebugUnitTest --tests '*ScreenshotTest*' -Proborazzi.test.record=true
  * Uses Sandesh's own palette; on a phone with Android 12+ the wallpaper colours replace it.
  */
 @RunWith(RobolectricTestRunner::class)

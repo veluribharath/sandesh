@@ -56,6 +56,25 @@ android {
         ndk { debugSymbolLevel = "SYMBOL_TABLE" }
     }
 
+    // Two editions of the app from the same code. India keeps the app id, version and rules it has
+    // always had. The US edition is a separate app (its own Play listing, installable beside the
+    // Indian one) with US sorting and spam rules, and no Finance.
+    flavorDimensions += "region"
+    productFlavors {
+        create("india") {
+            dimension = "region"
+            isDefault = true
+            buildConfigField("String", "REGION", "\"INDIA\"")
+        }
+        create("us") {
+            dimension = "region"
+            applicationIdSuffix = ".us"
+            versionCode = 1
+            versionName = "0.1.0"
+            buildConfigField("String", "REGION", "\"US\"")
+        }
+    }
+
     // One fixed debug key for every build (local and CI), so a new APK installs as an
     // update over the old one. Debug-only and public on purpose; the release upload key
     // is stored outside git (password manager / CI secrets) and loaded above.
@@ -87,7 +106,7 @@ android {
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
-            // Play builds (bundleRelease) are signed with the upload key when it is configured.
+            // Play builds (bundleIndiaRelease, bundleUsRelease) are signed with the upload key when it is configured.
             // Without it, the APK keeps the debug key, so test builds still install as an update.
             signingConfig = signingConfigs.getByName(if (hasReleaseSigning) "release" else "debug")
         }
@@ -149,4 +168,10 @@ dependencies {
     testImplementation("io.github.takahirom.roborazzi:roborazzi:1.40.1")
     testImplementation("io.github.takahirom.roborazzi:roborazzi-compose:1.40.1")
     testImplementation("androidx.compose.ui:ui-test-junit4")
+}
+
+// The tests in src/test are written against Indian messages and Finance. The US edition runs its
+// own (src/testUs), which share the fake phone in src/test's testing package.
+tasks.withType<Test>().matching { it.name.startsWith("testUs") }.configureEach {
+    filter.includeTestsMatching("app.sandesh.us.*")
 }

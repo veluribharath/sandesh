@@ -13,6 +13,19 @@ A private SMS app for Android that replaces Google Messages. Sandesh sorts your 
 - Sorting uses Indian DLT sender headers (`AX-HDFCBK-S`) and their TRAI suffixes: `-P` promotional, `-S` service, `-T` transactional, `-G` government, plus simple word rules for older headers.
 - For now Sandesh is installed directly from the APK. Default SMS apps are allowed on the Play Store, so a listing is possible later.
 
+## Two editions
+
+| | India | US |
+| --- | --- | --- |
+| Gradle flavor | `india` | `us` |
+| App | Sandesh (`io.github.veluribharath.sandesh`) | Sandesh US (`io.github.veluribharath.sandesh.us`) |
+| Tabs | Personal, Bank, OTPs, Deals | Personal, Bank, Codes, Deals |
+| Sorting | DLT headers, UPI and bank wording | Short codes, "Reply STOP" and US bank wording |
+| Spam | KYC, electricity, prizes, jobs, loans | Tolls, DMV, packages, bank and account alerts, refunds, jobs, loans, home buyers |
+| Finance, bill reminders, Upcoming | Yes | No |
+
+Both come from the same code. The US rules are the `Us*` files in `core/`, `Region` says which rules apply, and `Edition` says what the app shows. The US cases are in [`test-vectors/sorting-us.tsv`](test-vectors/sorting-us.tsv). Each edition has its own version number in `app/build.gradle.kts`.
+
 ## Project layout
 
 | Folder | What's in it |
@@ -24,13 +37,13 @@ A private SMS app for Android that replaces Google Messages. Sandesh sorts your 
 ## Build
 
 - Logic tests anywhere with Java 17+: `./gradlew -PcoreOnly :core:test`
-- APK (needs the Android SDK, or let GitHub Actions build it): `./gradlew :app:assembleDebug`
+- APK (needs the Android SDK, or let GitHub Actions build it): `./gradlew :app:assembleIndiaDebug` or `:app:assembleUsDebug`
 
 Every push to `main` builds `sandesh-debug-apk` in the GitHub Actions tab.
 
 ## Install on a phone
 
-1. Download `app-debug.apk` from the latest Actions run and copy it to the phone.
+1. Download `app-india-debug.apk` (or `app-us-release.apk`) from the latest Actions run and copy it to the phone.
 2. Open it and allow "Install unknown apps" for your file manager when asked.
 3. Open Sandesh and tap **Set as default SMS app**, then allow contacts, phone and notifications.
 4. On Android 13+, if the SMS permission is greyed out, open *Settings → Apps → Sandesh → ⋮ → Allow restricted settings*, then try again.

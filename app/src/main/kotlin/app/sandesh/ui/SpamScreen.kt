@@ -1,5 +1,6 @@
 package app.sandesh.ui
 
+import app.sandesh.byRegion
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -91,8 +92,8 @@ fun SpamScreen(
         ) {
             item {
                 Text(
-                    "These look like scams (fake KYC or electricity warnings, prizes, job offers), or come from senders you moved here. " +
-                        "They arrive silently. Never share an OTP or click their links.",
+                    "These look like scams (${byRegion("fake KYC or electricity warnings", "fake toll, package or bank notices")}, prizes, job offers), or come from senders you moved here. " +
+                        "They arrive silently. Never share ${byRegion("an OTP", "a code")} or click their links.",
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(bottom = 4.dp),

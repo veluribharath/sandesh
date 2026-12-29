@@ -106,7 +106,7 @@ class MainActivity : FragmentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         Notifications.createChannels(this)
-        app.sandesh.notify.BillReminders.createChannel(this)
+        if (Edition.hasFinance) app.sandesh.notify.BillReminders.createChannel(this)
         isDefault = DefaultSmsApp.isDefault(this)
         // Only on a fresh start: when the activity is rebuilt (the phone turned, dark mode changed)
         // the intent it started with has been handled already, and must not reopen that chat.
@@ -373,7 +373,7 @@ class MainActivity : FragmentActivity() {
         when {
             threadFromNotification >= 0 -> openThread(threadFromNotification, null, "")
             intent.action == ACTION_OPEN_UPCOMING || intent.getStringExtra(EXTRA_OPEN) == OPEN_UPCOMING ->
-                screen = if (Prefs.get(this).isOn(Feature.UPCOMING)) Screen.Upcoming else Screen.Finance
+                screen = if (Prefs.get(this).isOn(Feature.UPCOMING)) Screen.Upcoming else if (Edition.hasFinance) Screen.Finance else Screen.Inbox
             intent.action == Intent.ACTION_SENDTO || intent.action == Intent.ACTION_VIEW -> {
                 val link = app.sandesh.core.SmsLink.parse(intent.data?.encodedSchemeSpecificPart)
                 val address = link.recipients.joinToString(", ")
