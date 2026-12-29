@@ -73,6 +73,10 @@ class OtpOrOfferTest {
             "Rs 500 off! Your verification code is 482913",
             "Your Zomato code: 482913. Get 50% off on your first order",
             "Use code 482913 for your card payment of Rs 999. T&C apply",
+            "Your code is 482913. Use it to access your account. Get 20% off your first purchase.",
+            "Your code is 482913. Use it on the app. Get 20% off your first purchase.",
+            "Use code 482913 to access your account. Get 20% off your first purchase.",
+            "Use code 482913 to continue. Get 20% off your first purchase.",
             "Use code 482913 to authorise your loan at 10% interest",
         ).forEach { assertOtp("482913", it) }
     }
