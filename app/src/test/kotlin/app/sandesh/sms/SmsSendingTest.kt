@@ -109,6 +109,39 @@ class SmsSendingTest {
         assertTrue(RecordingSmsManager.texts.isEmpty())
     }
 
+    // --- Send again ---
+
+    @Test fun sendingAgainReplacesTheFailedMessage() {
+        RecordingSmsManager.refuse = true
+        SmsSender.send(context, "+919811111111", "Hello")
+        val old = onlyRow()["_id"]!!.toLong()
+        RecordingSmsManager.refuse = false
+        SmsSender.send(context, "+919811111111", "Hello", replaces = old)
+        assertEquals(Telephony.Sms.MESSAGE_TYPE_OUTBOX.toString(), onlyRow()["type"])
+        assertEquals("Hello", RecordingSmsManager.texts.single().parts.single())
+        // A late "failed" from the first try must not mark the new one.
+        status(SendStatusReceiver.ACTION_SENT, ContentUris.withAppendedId(Telephony.Sms.CONTENT_URI, old), SmsManager.RESULT_ERROR_NO_SERVICE)
+        assertEquals(Telephony.Sms.MESSAGE_TYPE_OUTBOX.toString(), onlyRow()["type"])
+    }
+
+    @Test fun aSecondTapOnSendAgainSendsNothing() {
+        RecordingSmsManager.refuse = true
+        SmsSender.send(context, "+919811111111", "Hello")
+        val old = onlyRow()["_id"]!!.toLong()
+        RecordingSmsManager.refuse = false
+        repeat(2) { SmsSender.send(context, "+919811111111", "Hello", replaces = old) }
+        assertEquals(1, RecordingSmsManager.texts.size)
+        assertEquals(1, db.count("sms"))
+    }
+
+    @Test fun sendingAgainThatFailsKeepsTheMessageToTryOnceMore() {
+        RecordingSmsManager.refuse = true
+        SmsSender.send(context, "+919811111111", "Hello")
+        SmsSender.send(context, "+919811111111", "Hello", replaces = onlyRow()["_id"]!!.toLong())
+        assertEquals(Telephony.Sms.MESSAGE_TYPE_FAILED.toString(), onlyRow()["type"])
+        assertEquals("Hello", onlyRow()["body"])
+    }
+
     // --- SendStatusReceiver ---
 
     private fun outgoing(): Uri = MessageStore(context).insertOutgoing("+919811111111", "Hello", null)!!

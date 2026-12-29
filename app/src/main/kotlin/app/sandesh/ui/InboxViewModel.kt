@@ -11,6 +11,7 @@ import androidx.lifecycle.viewModelScope
 import app.sandesh.data.Contacts
 import app.sandesh.data.Conversation
 import app.sandesh.data.DeletedChat
+import app.sandesh.data.Drafts
 import app.sandesh.data.MaintenanceJobService
 import app.sandesh.data.Message
 import app.sandesh.data.MessageStore
@@ -81,6 +82,9 @@ class InboxViewModel(app: Application) : AndroidViewModel(app) {
 
     /** Batches the last delete put in Recently deleted, so the snackbar can undo it. */
     private var lastDelete: Deferred<List<Long>>? = null
+    private val drafts = Drafts.get(app)
+    /** The half-written replies the last delete removed, by address, for the same Undo. */
+    @Volatile private var lastDrafts: Map<String, String> = emptyMap()
     /** What the last "Move to category" changed, so the snackbar can undo it without racing IO/Main. */
     private var lastMove: Deferred<Map<String, app.sandesh.core.CategoryOverride?>>? = null
 
@@ -267,6 +271,25 @@ class InboxViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    /** Sends a message that failed again, from the SIM picked now; it moves to the end of the chat. */
+    fun resend(address: String, message: Message, subId: Int?) {
+        if (!message.isFailed) return
+        viewModelScope.launch(Dispatchers.IO) {
+            runCatching {
+                if (message.isMms) MmsSender.resend(getApplication(), splitRecipients(address), message, subId)
+                else SmsSender.send(getApplication(), message.address.ifBlank { address }, message.body, subId, replaces = message.id)
+            }.onFailure { android.util.Log.w("SandeshSend", "resend failed", it) }
+            // Show it now: the reload this sets off rebuilds the index first, which is slow on a full phone.
+            refreshOpenChat()
+        }
+    }
+
+    private fun refreshOpenChat() {
+        val current = openThread ?: return
+        val updated = runCatching { store.messages(current) }.getOrNull()
+        if (updated != null && openThread == current) _messages.value = updated
+    }
+
     /** Block the sender (Android then drops their SMS and calls) and remove the conversation. */
     fun block(address: String, threadId: Long) {
         viewModelScope.launch(Dispatchers.IO) {
@@ -300,11 +323,7 @@ class InboxViewModel(app: Application) : AndroidViewModel(app) {
             } else {
                 runCatching { store.deleteMessages(messages) }
             }
-            val current = openThread
-            if (current != null) {
-                val updated = runCatching { store.messages(current) }.getOrNull()
-                if (updated != null && openThread == current) _messages.value = updated
-            }
+            refreshOpenChat()
         }
     }
 
@@ -312,9 +331,22 @@ class InboxViewModel(app: Application) : AndroidViewModel(app) {
 
     /** Deletes whole chats: into Recently deleted when that's on, otherwise for good. */
     private suspend fun removeThreads(ids: Collection<Long>): List<Long> {
-        if (useBin()) return toBin { bin.moveThreads(store, ids) }.orEmpty()
-        ids.forEach { runCatching { store.deleteThread(it) } }
-        return emptyList()
+        // Read first: once a chat is gone, so is who it was with.
+        val addresses = ids.associateWith { runCatching { store.addressOf(it) }.getOrDefault("") }
+        val gone: Collection<Long>
+        val batches: List<Long>
+        if (useBin()) {
+            batches = toBin { bin.moveThreads(store, ids) } ?: return emptyList()
+            gone = ids
+        } else {
+            batches = emptyList()
+            gone = ids.filter { runCatching { store.deleteThread(it) }.isSuccess }
+        }
+        // The half-written reply goes with its chat, and comes back with Undo.
+        lastDrafts = gone.mapNotNull { addresses[it] }.filter { it.isNotBlank() }
+            .mapNotNull { a -> drafts.of(a)?.let { a to it } }.toMap()
+        lastDrafts.keys.forEach { drafts.save(it, "") }
+        return batches
     }
 
     /** Runs a move into Recently deleted. If the copy fails nothing is deleted, and the user is told. */
@@ -354,7 +386,10 @@ class InboxViewModel(app: Application) : AndroidViewModel(app) {
         lastDelete = null
         viewModelScope.launch(Dispatchers.IO) {
             val batches = runCatching { pending.await() }.getOrDefault(emptyList())
-            if (batches.isNotEmpty()) restoreDeleted(batches)
+            if (batches.isNotEmpty()) {
+                restoreDeleted(batches)
+                lastDrafts.forEach { (address, text) -> if (drafts.of(address) == null) drafts.save(address, text) }
+            }
         }
     }
 
