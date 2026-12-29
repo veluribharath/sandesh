@@ -31,6 +31,7 @@ import androidx.lifecycle.lifecycleScope
 import app.sandesh.data.Contacts
 import app.sandesh.data.MessageStore
 import app.sandesh.notify.Notifications
+import app.sandesh.notify.TrackVisibleChat
 import app.sandesh.security.BalanceLock
 import app.sandesh.settings.Feature
 import app.sandesh.settings.Prefs
@@ -309,6 +310,7 @@ class MainActivity : FragmentActivity() {
                         val messages = remember(loaded, s.threadId) { if (loaded.firstOrNull()?.threadId == s.threadId) loaded else emptyList() }
                         val conversations by viewModel.conversations.collectAsState()
                         LaunchedEffect(s.threadId) { viewModel.open(s.threadId) }
+                        TrackVisibleChat(s.threadId) { viewModel.backInFront(s.threadId) }
                         ConversationScreen(
                             address = s.address,
                             messages = messages,

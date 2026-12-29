@@ -13,6 +13,7 @@ import app.sandesh.core.mms.Charsets
 import app.sandesh.core.mms.MmsPart
 import app.sandesh.core.mms.PduParser
 import app.sandesh.data.MmsStore
+import app.sandesh.notify.VisibleChat
 import app.sandesh.testing.FakeBlockedNumbersProvider
 import app.sandesh.testing.FakeTelephonyProvider
 import app.sandesh.testing.GsmPdu
@@ -109,6 +110,29 @@ class ReceiversTest {
         assertEquals("AX-HDFCBK", db.rows("sms").single()["address"])
         assertTrue(title(), title().startsWith("OTP 482913"))
         assertEquals("otp", notifications[0].channelId)
+    }
+
+    @Test fun aTextArrivingInTheChatOnScreenIsReadAndMakesNoNotification() {
+        val friend = db.threadFor(listOf("+919811111111"))
+        VisibleChat.shown(friend)
+        SmsDeliverReceiver().receive(context, smsDeliverIntent(GsmPdu.deliver("+919811111111", "Are you there?")))
+        assertEquals("1", db.rows("sms").single()["read"])
+        assertTrue(notifications.isEmpty())
+
+        // Someone else's text still alerts, and so does this chat's once it's off the screen.
+        SmsDeliverReceiver().receive(context, smsDeliverIntent(GsmPdu.deliver("+919822222222", "Call me")))
+        assertEquals(1, notifications.size)
+        VisibleChat.hidden(friend)
+        SmsDeliverReceiver().receive(context, smsDeliverIntent(GsmPdu.deliver("+919811111111", "Hello?")))
+        assertEquals(2, notifications.size)
+        assertEquals(2, db.count("sms", "read = 0"))
+    }
+
+    @Test fun aPhotoArrivingInTheChatOnScreenIsReadToo() {
+        VisibleChat.shown(db.threadFor(listOf("+919811111111")))
+        downloaded(MmsPdus.retrieveConf(from = "+919811111111", to = listOf("+919800000000"), parts = listOf(MmsPart("image/jpeg", photo))))
+        assertEquals("1", db.rows("pdu").single()["read"])
+        assertTrue(notifications.isEmpty())
     }
 
     @Test fun aBlockedSenderIsDroppedWithoutATrace() {

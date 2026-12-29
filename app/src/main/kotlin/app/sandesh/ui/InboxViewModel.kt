@@ -251,6 +251,16 @@ class InboxViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    /**
+     * The chat on screen came back in front (the phone was unlocked, or another app closed): what
+     * arrived meanwhile is being read now. A chat that is only just opening is left to [open].
+     */
+    fun backInFront(threadId: Long) {
+        if (openThread != threadId) return
+        Notifications.cancelThread(getApplication(), threadId)
+        viewModelScope.launch(Dispatchers.IO) { runCatching { store.markThreadRead(threadId) } }
+    }
+
     fun close() {
         openThread = null
         openJob?.cancel()
@@ -312,6 +322,7 @@ class InboxViewModel(app: Application) : AndroidViewModel(app) {
 
     /** Deletes whole chats: into Recently deleted when that's on, otherwise for good. */
     private suspend fun removeThreads(ids: Collection<Long>): List<Long> {
+        ids.forEach { Notifications.cancelThread(getApplication(), it) }
         if (useBin()) return toBin { bin.moveThreads(store, ids) }.orEmpty()
         ids.forEach { runCatching { store.deleteThread(it) } }
         return emptyList()
@@ -367,6 +378,8 @@ class InboxViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun markRead(ids: Collection<Long>) {
+        // Or the next text's notification would show these again as new.
+        ids.forEach { Notifications.cancelThread(getApplication(), it) }
         viewModelScope.launch(Dispatchers.IO) { ids.forEach { runCatching { store.markThreadRead(it) } } }
     }
 

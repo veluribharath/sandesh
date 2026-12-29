@@ -337,6 +337,7 @@ fun resetAppSingletons() {
     app.sandesh.data.Contacts.clearCache() // screenshot tests preload sample contact names
     app.sandesh.data.SandeshIndex.resetForTests()
     app.sandesh.data.RecentlyDeleted.resetForTests()
+    app.sandesh.notify.VisibleChat.resetForTests()
     // FileProvider (AndroidX) remembers each test's temporary cache folder and has no reset of its own.
     (androidx.core.content.FileProvider::class.java.getDeclaredField("sCache").apply { isAccessible = true }.get(null) as MutableMap<*, *>).clear()
 }
