@@ -249,7 +249,10 @@ class InboxViewModelTest {
     @Test fun blockingASenderRemovesTheirChat() {
         val blocked = app.sandesh.testing.FakeBlockedNumbersProvider.install()
         start(bin = false)
+        val drafts = app.sandesh.data.Drafts.get(context)
+        drafts.save("+919811111111", "Reaching by")
         vm.block("+919811111111", friendThread)
+        waitUntil { drafts.of("+919811111111") == null }
         waitUntil { db.count("sms", "address = '+919811111111'") == 0 }
         assertEquals(setOf("+919811111111"), blocked.blocked)
     }

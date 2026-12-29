@@ -260,17 +260,6 @@ class InboxViewModel(app: Application) : AndroidViewModel(app) {
         openJob?.cancel()
     }
 
-    /** Plain texts to one person go as SMS; photos and group messages go as MMS. */
-    fun send(address: String, text: String, subId: Int?, image: Uri? = null) {
-        val recipients = splitRecipients(address)
-        viewModelScope.launch(Dispatchers.IO) {
-            runCatching {
-                if (image != null || recipients.size > 1) MmsSender.send(getApplication(), recipients, text, image, subId)
-                else recipients.firstOrNull()?.let { SmsSender.send(getApplication(), it, text, subId) }
-            }.onFailure { android.util.Log.w("SandeshSend", "send failed", it) }
-        }
-    }
-
     /** Sends a message that failed again, from the SIM picked now; it moves to the end of the chat. */
     fun resend(address: String, message: Message, subId: Int?) {
         if (!message.isFailed) return
@@ -290,10 +279,21 @@ class InboxViewModel(app: Application) : AndroidViewModel(app) {
         if (updated != null && openThread == current) _messages.value = updated
     }
 
+    /** Plain texts to one person go as SMS; photos and group messages go as MMS. */
+    fun send(address: String, text: String, subId: Int?, image: Uri? = null) {
+        val recipients = splitRecipients(address)
+        viewModelScope.launch(Dispatchers.IO) {
+            runCatching {
+                if (image != null || recipients.size > 1) MmsSender.send(getApplication(), recipients, text, image, subId)
+                else recipients.firstOrNull()?.let { SmsSender.send(getApplication(), it, text, subId) }
+            }.onFailure { android.util.Log.w("SandeshSend", "send failed", it) }
+        }
+    }
+
     /** Block the sender (Android then drops their SMS and calls) and remove the conversation. */
     fun block(address: String, threadId: Long) {
         viewModelScope.launch(Dispatchers.IO) {
-            if (app.sandesh.data.Blocking.block(getApplication(), address)) {
+            if (app.sandesh.data.Blocking.block(getApplication(), address).also { if (it) drafts.save(address, "") }) {
                 removeThreads(listOf(threadId)) // only once the block has really taken effect
             } else {
                 withContext(Dispatchers.Main) {
@@ -305,7 +305,7 @@ class InboxViewModel(app: Application) : AndroidViewModel(app) {
 
     /** Deletes threads and invokes [onMovedToBin] on Main only if moving into Recently deleted actually succeeded. */
     fun deleteThreads(ids: Collection<Long>, onMovedToBin: ((Int) -> Unit)? = null) {
-        val job = viewModelScope.async(Dispatchers.IO) { removeThreads(ids) }
+        val job = viewModelScope.async(Dispatchers.IO) { removeChats(ids) }
         lastDelete = job
         if (onMovedToBin != null && useBin()) {
             viewModelScope.launch {
@@ -331,20 +331,22 @@ class InboxViewModel(app: Application) : AndroidViewModel(app) {
 
     /** Deletes whole chats: into Recently deleted when that's on, otherwise for good. */
     private suspend fun removeThreads(ids: Collection<Long>): List<Long> {
+        if (useBin()) return toBin { bin.moveThreads(store, ids) }.orEmpty()
+        ids.forEach { runCatching { store.deleteThread(it) } }
+        return emptyList()
+    }
+
+    /** [removeThreads], and the half-written replies with them; Undo brings both back. */
+    private suspend fun removeChats(ids: Collection<Long>): List<Long> {
         // Read first: once a chat is gone, so is who it was with.
-        val addresses = ids.associateWith { runCatching { store.addressOf(it) }.getOrDefault("") }
-        val gone: Collection<Long>
-        val batches: List<Long>
-        if (useBin()) {
-            batches = toBin { bin.moveThreads(store, ids) } ?: return emptyList()
-            gone = ids
-        } else {
-            batches = emptyList()
-            gone = ids.filter { runCatching { store.deleteThread(it) }.isSuccess }
+        val written = ids.mapNotNull { id ->
+            val address = runCatching { store.addressOf(id) }.getOrDefault("")
+            drafts.of(address)?.let { Triple(id, address, it) }
         }
-        // The half-written reply goes with its chat, and comes back with Undo.
-        lastDrafts = gone.mapNotNull { addresses[it] }.filter { it.isNotBlank() }
-            .mapNotNull { a -> drafts.of(a)?.let { a to it } }.toMap()
+        val batches = removeThreads(ids)
+        // A chat that couldn't be deleted keeps its draft.
+        val gone = written.filter { (id) -> runCatching { store.messages(id).isEmpty() }.getOrDefault(false) }
+        lastDrafts = gone.associate { (_, address, text) -> address to text }
         lastDrafts.keys.forEach { drafts.save(it, "") }
         return batches
     }
@@ -472,7 +474,7 @@ class InboxViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun delete(threadId: Long) {
-        viewModelScope.launch(Dispatchers.IO) { removeThreads(listOf(threadId)) }
+        viewModelScope.launch(Dispatchers.IO) { removeChats(listOf(threadId)) }
     }
 
     /** Thread id for a new conversation with [address] (created if needed). */
