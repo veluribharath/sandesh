@@ -112,6 +112,14 @@ class NewFeaturesScreenshotTest {
         ConversationListScreen(SampleData.conversations, null, {}, {}, {}, found = found, starred = starred.take(1), initialQuery = "plumber", newSearch = true)
     }
 
+    @Test fun searchAmount() = shot("search-amount") {
+        val hits = listOf(
+            msg(111, 7, "AD-HDFCBK-S", "Rs.45,000.00 debited from A/c XX1234 on 12-12-26 by NEFT. Avl bal Rs.1,45,000.00", 3 * day),
+            msg(112, 2, "+919845012345", "I have sent 45000 for the school fees.", 12 * day),
+        )
+        ConversationListScreen(SampleData.conversations, null, {}, {}, {}, found = hits, initialQuery = "45000", newSearch = true)
+    }
+
     @Test fun searchStarred() = shot("search-starred") {
         ConversationListScreen(SampleData.conversations, null, {}, {}, {}, starred = starred, initialQuery = "", newSearch = true)
     }

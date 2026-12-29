@@ -105,6 +105,28 @@ class InboxImprovementsTest {
         compose.onNodeWithText("Hyderabad").assertIsDisplayed()
     }
 
+    @Test fun searchingAContactsNumberFindsThemWithOrWithoutTheCountryCode() {
+        val chat = chats.first { it.category == Category.PERSONAL }
+            .copy(address = "+919811111111", name = "Amma")
+        var query by mutableStateOf("9811111111")
+        var newSearch by mutableStateOf(false)
+        compose.setContent {
+            SandeshTheme(Prefs.inMemory()) {
+                androidx.compose.runtime.key(query, newSearch) {
+                    ConversationListScreen(listOf(chat), emptySet(), {}, {}, {}, initialQuery = query, newSearch = newSearch)
+                }
+            }
+        }
+        for (new in listOf(false, true)) for (q in listOf("9811111111", "98111 11111", "+91 98111-11111", "09811111111", "919811111111", "98111")) {
+            query = q; newSearch = new
+            compose.waitForIdle()
+            compose.onNodeWithText("Amma").assertIsDisplayed()
+        }
+        query = "45000"
+        compose.waitForIdle()
+        compose.onNodeWithText("Amma").assertDoesNotExist()
+    }
+
     @Test fun startingASearchOpensTheKeyboard() {
         compose.setContent { SandeshTheme(Prefs.inMemory()) { ConversationListScreen(chats, null, {}, {}, {}) } }
         compose.onNodeWithText("Search messages").performClick()
