@@ -34,7 +34,7 @@ object Notifications {
     private val channels = mapOf(
         Category.PERSONAL to Triple("personal", "Personal messages", NotificationManager.IMPORTANCE_HIGH),
         Category.OTP to Triple("otp", "One-time passwords", NotificationManager.IMPORTANCE_HIGH),
-        Category.TRANSACTIONS to Triple("transactions", "Bank & UPI alerts", NotificationManager.IMPORTANCE_HIGH),
+        Category.TRANSACTIONS to Triple("transactions", Category.TRANSACTIONS.label, NotificationManager.IMPORTANCE_HIGH),
         // Use a fresh channel id so existing installs that locked "promotions" at IMPORTANCE_LOW
         // can actually alert when the user selects "Alert" mode.
         Category.PROMOTIONS to Triple("deals_alerts", "Deals", NotificationManager.IMPORTANCE_HIGH),

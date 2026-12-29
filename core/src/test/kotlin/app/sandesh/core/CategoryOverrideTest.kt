@@ -36,6 +36,15 @@ class CategoryOverrideTest {
         }
     }
 
+    /** What phones already have saved: a new tab name must not lose anyone's moves. */
+    @Test fun movesSavedBeforeARenameStillLoad() {
+        assertEquals("TRANSACTIONS", CategoryOverride(Category.TRANSACTIONS).encode())
+        assertEquals(CategoryOverride(Category.TRANSACTIONS, keepOtps = false), CategoryOverride.decode("TRANSACTIONS;nootp"))
+    }
+
+    @Test fun everyTabIsNamedInOneSentence() =
+        assertEquals("Personal, ${Category.TRANSACTIONS.label}, OTPs and Deals", Category.allLabels)
+
     @Test fun badValuesAreIgnored() {
         assertNull(CategoryOverride.decode(null))
         assertNull(CategoryOverride.decode(""))

@@ -51,6 +51,6 @@ object SavedOverrides {
         val edit = sp?.edit() ?: return
         keys.forEach { k -> o[k]?.let { edit.putString(k, it.encode()) } ?: edit.remove(k) }
         edit.commit() // before the inbox reloads, so a crash can't lose the choice
-        FinanceCache.invalidate() // a sender moved in or out of Bank changes what Finance counts
+        FinanceCache.invalidate() // a sender moved in or out of Updates changes what Finance counts
     }
 }

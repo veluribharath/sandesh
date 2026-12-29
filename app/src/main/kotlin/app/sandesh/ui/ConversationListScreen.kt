@@ -10,6 +10,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -63,12 +64,17 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import app.sandesh.R
 import app.sandesh.core.Category
@@ -481,9 +487,24 @@ private fun CategoryChips(
                 if (spamCount > 0) item { SpamChip(spamCount, onOpenSpam) }
             }
         }
-        TabStyle.FIXED -> Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp).padding(bottom = 4.dp)) {
-            Category.entries.forEach { c -> FixedTab(c, c == selected, unread[c] ?: 0, Modifier.weight(1f)) { onSelect(c) } }
+        TabStyle.FIXED -> BoxWithConstraints(Modifier.fillMaxWidth().padding(horizontal = 8.dp).padding(bottom = 4.dp)) {
+            val nameStyle = tabNameStyle(maxWidth / Category.entries.size - 6.dp)
+            Row {
+                Category.entries.forEach { c -> FixedTab(c, c == selected, unread[c] ?: 0, nameStyle, Modifier.weight(1f)) { onSelect(c) } }
+            }
         }
+    }
+}
+
+/** The tab name style, shrunk for all four alike when the largest text would cut a name off ("Updat…"). */
+@Composable
+private fun tabNameStyle(room: Dp): TextStyle {
+    val style = MaterialTheme.typography.labelLarge
+    val measurer = rememberTextMeasurer()
+    val roomPx = with(LocalDensity.current) { room.toPx() }
+    return remember(style, measurer, roomPx) {
+        val widest = Category.entries.maxOf { measurer.measure(it.label, style.copy(fontWeight = FontWeight.Bold), maxLines = 1).size.width }
+        if (widest <= roomPx) style else style.copy(fontSize = style.fontSize * (roomPx / widest), letterSpacing = TextUnit.Unspecified)
     }
 }
 
@@ -534,7 +555,7 @@ private fun SpamChip(spamCount: Int, onOpenSpam: () -> Unit) {
 
 /** One quarter of the width: the icon in a pill (filled when chosen), its unread count on top, the name below. */
 @Composable
-private fun FixedTab(c: Category, isSelected: Boolean, count: Int, modifier: Modifier, onClick: () -> Unit) {
+private fun FixedTab(c: Category, isSelected: Boolean, count: Int, nameStyle: TextStyle, modifier: Modifier, onClick: () -> Unit) {
     val colors = MaterialTheme.colorScheme
     val pill by animateColorAsState(if (isSelected) colors.secondaryContainer else androidx.compose.ui.graphics.Color.Transparent, label = "tab")
     val fg = if (isSelected) colors.onSecondaryContainer else colors.onSurfaceVariant
@@ -555,7 +576,7 @@ private fun FixedTab(c: Category, isSelected: Boolean, count: Int, modifier: Mod
         Spacer(Modifier.height(4.dp))
         Text(
             c.label,
-            style = MaterialTheme.typography.labelLarge,
+            style = nameStyle,
             color = if (isSelected) colors.onSurface else colors.onSurfaceVariant,
             fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
             maxLines = 1,
@@ -736,7 +757,7 @@ fun AmountChip(amount: Double, direction: Direction) {
 @Composable
 private fun EmptyForCategory(c: Category) = when (c) {
     Category.PERSONAL -> EmptyState(R.drawable.sym_chat, "No messages yet", "Messages from family and friends will show up here.")
-    Category.TRANSACTIONS -> EmptyState(R.drawable.sym_account_balance, "No bank messages", "Bank, UPI and card alerts are sorted here automatically.")
+    Category.TRANSACTIONS -> EmptyState(R.drawable.sym_account_balance, "Nothing here yet", "Bank and UPI alerts, bills, deliveries and government texts are sorted here automatically.")
     Category.OTP -> EmptyState(R.drawable.sym_password, "No OTPs right now", "New codes appear here and in the notification, with a Copy button.")
     Category.PROMOTIONS -> EmptyState(R.drawable.sym_sell, "No deals", "Offers and promotional messages are kept here, out of your way, and arrive silently.")
 }
