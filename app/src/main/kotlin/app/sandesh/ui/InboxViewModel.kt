@@ -11,6 +11,7 @@ import androidx.lifecycle.viewModelScope
 import app.sandesh.data.Contacts
 import app.sandesh.data.Conversation
 import app.sandesh.data.DeletedChat
+import app.sandesh.data.Drafts
 import app.sandesh.data.MaintenanceJobService
 import app.sandesh.data.Message
 import app.sandesh.data.MessageStore
@@ -81,6 +82,9 @@ class InboxViewModel(app: Application) : AndroidViewModel(app) {
 
     /** Batches the last delete put in Recently deleted, so the snackbar can undo it. */
     private var lastDelete: Deferred<List<Long>>? = null
+    private val drafts = Drafts.get(app)
+    /** The half-written replies the last delete removed, by address, for the same Undo. */
+    @Volatile private var lastDrafts: Map<String, String> = emptyMap()
     /** What the last "Move to category" changed, so the snackbar can undo it without racing IO/Main. */
     private var lastMove: Deferred<Map<String, app.sandesh.core.CategoryOverride?>>? = null
 
@@ -266,6 +270,25 @@ class InboxViewModel(app: Application) : AndroidViewModel(app) {
         openJob?.cancel()
     }
 
+    /** Sends a message that failed again, from the SIM picked now; it moves to the end of the chat. */
+    fun resend(address: String, message: Message, subId: Int?) {
+        if (!message.isFailed) return
+        viewModelScope.launch(Dispatchers.IO) {
+            runCatching {
+                if (message.isMms) MmsSender.resend(getApplication(), splitRecipients(address), message, subId)
+                else SmsSender.send(getApplication(), message.address.ifBlank { address }, message.body, subId, replaces = message.id)
+            }.onFailure { android.util.Log.w("SandeshSend", "resend failed", it) }
+            // Show it now: the reload this sets off rebuilds the index first, which is slow on a full phone.
+            refreshOpenChat()
+        }
+    }
+
+    private fun refreshOpenChat() {
+        val current = openThread ?: return
+        val updated = runCatching { store.messages(current) }.getOrNull()
+        if (updated != null && openThread == current) _messages.value = updated
+    }
+
     /** Plain texts to one person go as SMS; photos and group messages go as MMS. */
     fun send(address: String, text: String, subId: Int?, image: Uri? = null) {
         val recipients = splitRecipients(address)
@@ -280,7 +303,7 @@ class InboxViewModel(app: Application) : AndroidViewModel(app) {
     /** Block the sender (see [app.sandesh.data.Blocking]) and remove the conversation. */
     fun block(address: String, threadId: Long) {
         viewModelScope.launch(Dispatchers.IO) {
-            if (app.sandesh.data.Blocking.block(getApplication(), address)) {
+            if (app.sandesh.data.Blocking.block(getApplication(), address).also { if (it) drafts.save(address, "") }) {
                 removeThreads(listOf(threadId)) // only once the block has really taken effect
                 reload(reclassifyOnly = true) // a business's chats under its other IDs go to Spam
             } else {
@@ -301,7 +324,7 @@ class InboxViewModel(app: Application) : AndroidViewModel(app) {
 
     /** Deletes threads and invokes [onMovedToBin] on Main only if moving into Recently deleted actually succeeded. */
     fun deleteThreads(ids: Collection<Long>, onMovedToBin: ((Int) -> Unit)? = null) {
-        val job = viewModelScope.async(Dispatchers.IO) { removeThreads(ids) }
+        val job = viewModelScope.async(Dispatchers.IO) { removeChats(ids) }
         lastDelete = job
         if (onMovedToBin != null && useBin()) {
             viewModelScope.launch {
@@ -319,11 +342,7 @@ class InboxViewModel(app: Application) : AndroidViewModel(app) {
             } else {
                 runCatching { store.deleteMessages(messages) }
             }
-            val current = openThread
-            if (current != null) {
-                val updated = runCatching { store.messages(current) }.getOrNull()
-                if (updated != null && openThread == current) _messages.value = updated
-            }
+            refreshOpenChat()
         }
     }
 
@@ -335,6 +354,21 @@ class InboxViewModel(app: Application) : AndroidViewModel(app) {
         if (useBin()) return toBin { bin.moveThreads(store, ids) }.orEmpty()
         ids.forEach { runCatching { store.deleteThread(it) } }
         return emptyList()
+    }
+
+    /** [removeThreads], and the half-written replies with them; Undo brings both back. */
+    private suspend fun removeChats(ids: Collection<Long>): List<Long> {
+        // Read first: once a chat is gone, so is who it was with.
+        val written = ids.mapNotNull { id ->
+            val address = runCatching { store.addressOf(id) }.getOrDefault("")
+            drafts.of(address)?.let { Triple(id, address, it) }
+        }
+        val batches = removeThreads(ids)
+        // A chat that couldn't be deleted keeps its draft.
+        val gone = written.filter { (id) -> runCatching { store.messages(id).isEmpty() }.getOrDefault(false) }
+        lastDrafts = gone.associate { (_, address, text) -> address to text }
+        lastDrafts.keys.forEach { drafts.save(it, "") }
+        return batches
     }
 
     /** Runs a move into Recently deleted. If the copy fails nothing is deleted, and the user is told. */
@@ -374,7 +408,10 @@ class InboxViewModel(app: Application) : AndroidViewModel(app) {
         lastDelete = null
         viewModelScope.launch(Dispatchers.IO) {
             val batches = runCatching { pending.await() }.getOrDefault(emptyList())
-            if (batches.isNotEmpty()) restoreDeleted(batches)
+            if (batches.isNotEmpty()) {
+                restoreDeleted(batches)
+                lastDrafts.forEach { (address, text) -> if (drafts.of(address) == null) drafts.save(address, text) }
+            }
         }
     }
 
@@ -463,7 +500,7 @@ class InboxViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun delete(threadId: Long) {
-        viewModelScope.launch(Dispatchers.IO) { removeThreads(listOf(threadId)) }
+        viewModelScope.launch(Dispatchers.IO) { removeChats(listOf(threadId)) }
     }
 
     /** Thread id for a new conversation with [address] (created if needed). */

@@ -214,6 +214,49 @@ class InboxViewModelTest {
         waitUntil { app.sandesh.data.SpamFilter.get(context).verdict("+919811111111", "anything") == null }
     }
 
+    @Test fun aFailedMessageCanBeSentAgainAndMovesToTheEnd() {
+        start(bin = false)
+        RecordingSmsManager.refuse = true
+        vm.send("+919811111111", "Yes, home now", subId = 1)
+        waitUntil { db.count("sms", "type = ${Telephony.Sms.MESSAGE_TYPE_FAILED}") == 1 }
+        vm.open(friendThread)
+        waitUntil { vm.messages.value.size == 3 }
+        val failed = vm.messages.value.last()
+        assertTrue(failed.isFailed)
+
+        RecordingSmsManager.refuse = false
+        vm.resend("+919811111111", failed, subId = 2)
+        waitUntil { vm.messages.value.size == 3 && vm.messages.value.last().type == Telephony.Sms.MESSAGE_TYPE_OUTBOX }
+        assertEquals("Yes, home now", vm.messages.value.last().body)
+        assertEquals("from the SIM picked now", 2, RecordingSmsManager.texts.single().subId)
+        // The index ends up without the old one too: search finds the message once.
+        waitUntil { MessageStore(context).conversations(); MessageStore(context).searchMessages("home now").size == 1 }
+    }
+
+    @Test fun onlyAFailedMessageCanBeSentAgain() {
+        start(bin = false)
+        vm.open(friendThread)
+        waitUntil { vm.messages.value.size == 2 }
+        vm.messages.value.forEach { vm.resend("+919811111111", it, subId = null) }
+        Thread.sleep(200)
+        shadowOf(Looper.getMainLooper()).idle()
+        assertTrue(RecordingSmsManager.texts.isEmpty())
+        assertEquals(3, db.count("sms"))
+    }
+
+    @Test fun deletingAChatTakesItsDraftAndUndoBringsBothBack() {
+        start(bin = true)
+        val drafts = app.sandesh.data.Drafts.get(context)
+        drafts.save("+919811111111", "Reaching by")
+        drafts.save("+919822222222", "Someone else's")
+        vm.deleteThreads(listOf(friendThread))
+        waitUntil { drafts.of("+919811111111") == null }
+        assertEquals("Someone else's", drafts.of("+919822222222"))
+        vm.undoDelete()
+        waitUntil { drafts.of("+919811111111") == "Reaching by" }
+        waitUntil { db.count("sms", "address = '+919811111111'") == 2 }
+    }
+
     @Test fun searchFindsEveryMatchingMessage() {
         start(bin = false)
         vm.search("call")
@@ -225,7 +268,10 @@ class InboxViewModelTest {
     @Test fun blockingASenderRemovesTheirChat() {
         val blocked = app.sandesh.testing.FakeBlockedNumbersProvider.install()
         start(bin = false)
+        val drafts = app.sandesh.data.Drafts.get(context)
+        drafts.save("+919811111111", "Reaching by")
         vm.block("+919811111111", friendThread)
+        waitUntil { drafts.of("+919811111111") == null }
         waitUntil { db.count("sms", "address = '+919811111111'") == 0 }
         assertEquals(setOf("+919811111111"), blocked.blocked)
     }

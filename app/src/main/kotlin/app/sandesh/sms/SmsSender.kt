@@ -14,11 +14,20 @@ import app.sandesh.data.MessageStore
  */
 object SmsSender {
 
-    fun send(context: Context, address: String, text: String, subId: Int? = null) {
+    /**
+     * [replaces] is the id of a failed SMS this sends again. The new try is a new message, not the
+     * old one changed back to "sending", so a late "failed" from the first try can't mark it.
+     */
+    fun send(context: Context, address: String, text: String, subId: Int? = null, replaces: Long? = null) {
         if (text.isBlank() || address.isBlank()) return
         val store = MessageStore(context)
         val sub = subId?.takeIf { it >= 0 } ?: SubscriptionManager.getDefaultSmsSubscriptionId().takeIf { it >= 0 }
         val uri = store.insertOutgoing(address, text, sub) ?: return
+        // The failed one goes only once the new one is saved, so the words are never lost.
+        if (replaces != null && !store.deleteFailed(replaces)) {
+            context.contentResolver.delete(uri, null, null)
+            return
+        }
 
         // Once it's in the outbox, any failure must turn it Failed, or it would show "sending" forever.
         try {

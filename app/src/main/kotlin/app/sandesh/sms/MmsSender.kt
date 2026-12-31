@@ -14,6 +14,7 @@ import androidx.exifinterface.media.ExifInterface
 import app.sandesh.core.mms.Charsets
 import app.sandesh.core.mms.MmsPart
 import app.sandesh.core.mms.PduComposer
+import app.sandesh.data.Message
 import app.sandesh.data.MmsStore
 import java.io.ByteArrayOutputStream
 import java.util.UUID
@@ -35,15 +36,37 @@ object MmsSender {
             val photo = shrinkImage(context, image)
             // Never send the words without the photo the person picked: tell them instead.
             if (photo == null) {
-                android.os.Handler(android.os.Looper.getMainLooper()).post {
-                    android.widget.Toast.makeText(context, "Couldn't attach that photo", android.widget.Toast.LENGTH_LONG).show()
-                }
-                return
+                return toast(context, "Couldn't attach that photo")
             }
             parts += MmsPart("image/jpeg", photo, name = "photo.jpg", contentId = "photo")
         }
-        if (parts.isEmpty()) return
+        dispatch(context, recipients, parts, subId)
+    }
 
+    /** Sends a failed MMS again, with the words and photo saved in it. The new try replaces the failed one. */
+    fun resend(context: Context, recipients: List<String>, failed: Message, subId: Int? = null) {
+        val parts = ArrayList<MmsPart>()
+        if (failed.body.isNotBlank()) parts += MmsPart("text/plain", failed.body.toByteArray(), Charsets.UTF8, "text.txt", "text")
+        failed.attachments.forEachIndexed { i, a ->
+            // Already shrunk to fit when it was first sent.
+            val data = runCatching { context.contentResolver.openInputStream(a.uri)?.use { it.readBytes() } }.getOrNull()
+            // As in send(): never the words without the photo.
+            if (data == null || data.isEmpty()) return toast(context, "Couldn't read that photo to send it again")
+            val n = if (i == 0) "" else "${i + 1}"
+            val name = if (a.isImage) "photo$n.${a.contentType.substringAfter('/').replace("jpeg", "jpg")}" else "file${i + 1}"
+            parts += MmsPart(a.contentType, data, name = name, contentId = name.substringBefore('.'))
+        }
+        dispatch(context, recipients, parts, subId, replaces = failed.id)
+    }
+
+    private fun toast(context: Context, text: String) {
+        android.os.Handler(android.os.Looper.getMainLooper()).post {
+            android.widget.Toast.makeText(context, text, android.widget.Toast.LENGTH_LONG).show()
+        }
+    }
+
+    private fun dispatch(context: Context, recipients: List<String>, parts: List<MmsPart>, subId: Int?, replaces: Long? = null) {
+        if (recipients.isEmpty() || parts.isEmpty()) return
         val sub = subId?.takeIf { it >= 0 } ?: SubscriptionManager.getDefaultSmsSubscriptionId().takeIf { it >= 0 }
         val transactionId = UUID.randomUUID().toString().replace("-", "").take(16)
         val store = MmsStore(context)
@@ -56,6 +79,11 @@ object MmsSender {
             transactionId = transactionId,
             subId = sub,
         ) ?: return
+        // The failed one goes only once the new one is saved, so nothing is lost.
+        if (replaces != null && !store.deleteFailed(replaces)) {
+            context.contentResolver.delete(row, null, null)
+            return
+        }
 
         val fileName = "send-$transactionId.pdu"
         var file: java.io.File? = null

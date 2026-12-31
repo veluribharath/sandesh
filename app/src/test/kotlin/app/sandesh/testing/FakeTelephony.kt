@@ -242,8 +242,15 @@ class FakeTelephonyProvider : ContentProvider() {
     override fun getType(uri: Uri): String? = null
 
     /** Closes the database and deletes the part files. */
-    @Synchronized
     override fun shutdown() {
+        // Compose posts "state changed" to the main thread and waits for it for ever: one dropped with
+        // this test's main thread would leave every later screen test in this JVM never idle.
+        runCatching { org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle() }
+        close()
+    }
+
+    @Synchronized
+    private fun close() {
         runCatching { db.close() }
         partDir.deleteRecursively()
     }
@@ -341,6 +348,7 @@ fun resetAppSingletons() {
     app.sandesh.data.SpamFilter.resetForTests()
     app.sandesh.data.Starred.resetForTests()
     app.sandesh.data.Pinned.resetForTests()
+    app.sandesh.data.Drafts.resetForTests()
     app.sandesh.data.FinanceCache.resetForTests()
     app.sandesh.data.Contacts.clearCache() // screenshot tests preload sample contact names
     app.sandesh.data.SandeshIndex.resetForTests()

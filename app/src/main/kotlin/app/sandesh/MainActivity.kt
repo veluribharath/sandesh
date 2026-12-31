@@ -109,6 +109,9 @@ class MainActivity : FragmentActivity() {
         Notifications.createChannels(this)
         app.sandesh.notify.BillReminders.createChannel(this)
         isDefault = DefaultSmsApp.isDefault(this)
+        // Made before the first screen is drawn. The inbox loads in the background and would otherwise
+        // make it midway through that drawing, and Compose crashes on state newer than the drawing.
+        app.sandesh.data.SpamFilter.get(this)
         // Only on a fresh start: when the activity is rebuilt (the phone turned, dark mode changed)
         // the intent it started with has been handled already, and must not reopen that chat.
         if (savedInstanceState == null) {
@@ -175,6 +178,7 @@ class MainActivity : FragmentActivity() {
 
                 val scope = rememberCoroutineScope()
                 val stars = remember { app.sandesh.data.Starred.get(this@MainActivity) }
+                val drafts = remember { app.sandesh.data.Drafts.get(this@MainActivity) }
                 val pins = remember { app.sandesh.data.Pinned.get(this@MainActivity) }
 
                 BackHandler(enabled = screen != Screen.Inbox) {
@@ -236,6 +240,7 @@ class MainActivity : FragmentActivity() {
                             onDismissTip = prefs::markLongPressTipSeen,
                             markAllRead = prefs.isOn(Feature.TIPS),
                             tabStyle = if (prefs.isOn(Feature.FIXED_TABS)) app.sandesh.ui.TabStyle.FIXED else app.sandesh.ui.TabStyle.SCROLL,
+                            draftOf = drafts::of,
                             onOpenMessage = { m ->
                                 val chat = conversations.orEmpty().firstOrNull { it.threadId == m.threadId }
                                 screen = Screen.Thread(m.threadId, chat?.address ?: m.address, focusKey = m.key)
@@ -316,9 +321,12 @@ class MainActivity : FragmentActivity() {
                         ConversationScreen(
                             address = s.address,
                             messages = messages,
-                            initialText = s.draft,
+                            // Text from a link in another app is shown, but only replaces the kept draft once edited.
+                            initialText = remember { s.draft.ifBlank { drafts.of(s.address).orEmpty() } },
+                            onTextChange = { drafts.save(s.address, it) },
                             onBack = { viewModel.close(); screen = s.back },
-                            onSend = { text, sub, image -> viewModel.send(s.address, text, sub, image) },
+                            onSend = { text, sub, image -> viewModel.send(s.address, text, sub, image); drafts.sent(s.address, text) },
+                            onResend = { m, sub -> viewModel.resend(s.address, m, sub) },
                             onDelete = { viewModel.delete(s.threadId); viewModel.close(); screen = s.back },
                             onDeleteMessages = viewModel::deleteMessages,
                             onBlock = { viewModel.block(s.address, s.threadId); viewModel.close(); screen = s.back },

@@ -133,6 +133,8 @@ fun ConversationListScreen(
     /** A one-time snackbar to show on arrival, e.g. after "Move to spam" in a chat. */
     notice: InboxNotice? = null,
     onNoticeShown: () -> Unit = {},
+    /** The half-written message to a chat's address, if there is one. */
+    draftOf: (String) -> String? = { null },
 ) {
     val context = LocalContext.current
     val haptics = rememberHaptics()
@@ -357,7 +359,7 @@ fun ConversationListScreen(
                     val unreadHere = list.filter { it.unread > 0 }
                     if (list.isEmpty()) EmptyForCategory(category)
                     else ConversationList(
-                        list, listStates.getValue(category), showCategory = false, selected, open, toggle, pinned.orEmpty(),
+                        list, listStates.getValue(category), showCategory = false, selected, open, toggle, pinned.orEmpty(), draftOf,
                         header = if (!markAllRead || unreadHere.isEmpty() || selecting) null else ({
                             MarkAllReadRow(unreadHere.size) {
                                 onMarkRead(unreadHere.map { it.threadId }.toSet())
@@ -611,6 +613,7 @@ private fun ConversationList(
     onOpen: (Conversation) -> Unit,
     onLongPress: (Conversation) -> Unit,
     pinned: Set<Long> = emptySet(),
+    draftOf: (String) -> String? = { null },
     header: (@Composable () -> Unit)? = null,
 ) {
     LazyColumn(Modifier.fillMaxSize(), state = state, contentPadding = PaddingValues(top = 4.dp, bottom = 96.dp)) {
@@ -618,6 +621,8 @@ private fun ConversationList(
         items(list, key = { it.threadId }) { conv ->
             ConversationRow(
                 conv, showCategory, conv.threadId in selected, Modifier.animateItem(), pinned = conv.threadId in pinned,
+                // New texts come first: a draft only takes the line once they've been read.
+                draft = if (conv.unread > 0) null else draftOf(conv.address),
                 onClick = { onOpen(conv) }, onLongClick = { onLongPress(conv) },
             )
         }
@@ -632,6 +637,7 @@ private fun ConversationRow(
     selected: Boolean,
     modifier: Modifier = Modifier,
     pinned: Boolean = false,
+    draft: String? = null,
     onClick: () -> Unit,
     onLongClick: () -> Unit,
 ) {
@@ -688,7 +694,13 @@ private fun ConversationRow(
             }
             Row(verticalAlignment = Alignment.Top) {
                 Text(
-                    conv.snippet,
+                    if (draft == null) androidx.compose.ui.text.AnnotatedString(conv.snippet)
+                    else androidx.compose.ui.text.buildAnnotatedString {
+                        pushStyle(androidx.compose.ui.text.SpanStyle(color = colors.primary, fontWeight = FontWeight.Bold))
+                        append("Draft: ")
+                        pop()
+                        append(draft)
+                    },
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                     style = MaterialTheme.typography.bodyMedium,
