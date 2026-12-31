@@ -28,19 +28,21 @@ object MmsSender {
     /** Most Indian carriers reject MMS above ~300 KB, so photos are shrunk to fit. */
     private const val MAX_IMAGE_BYTES = 280 * 1024
 
-    fun send(context: Context, recipients: List<String>, text: String, image: Uri?, subId: Int? = null) {
-        if (recipients.isEmpty() || (text.isBlank() && image == null)) return
+    /** False if nothing was saved to send, so the words are not in the chat. */
+    fun send(context: Context, recipients: List<String>, text: String, image: Uri?, subId: Int? = null): Boolean {
+        if (recipients.isEmpty() || (text.isBlank() && image == null)) return false
         val parts = ArrayList<MmsPart>()
         if (text.isNotBlank()) parts += MmsPart("text/plain", text.toByteArray(), Charsets.UTF8, "text.txt", "text")
         if (image != null) {
             val photo = shrinkImage(context, image)
             // Never send the words without the photo the person picked: tell them instead.
             if (photo == null) {
-                return toast(context, "Couldn't attach that photo")
+                toast(context, "Couldn't attach that photo")
+                return false
             }
             parts += MmsPart("image/jpeg", photo, name = "photo.jpg", contentId = "photo")
         }
-        dispatch(context, recipients, parts, subId)
+        return dispatch(context, recipients, parts, subId)
     }
 
     /** Sends a failed MMS again, with the words and photo saved in it. The new try replaces the failed one. */
@@ -51,9 +53,13 @@ object MmsSender {
             // Already shrunk to fit when it was first sent.
             val data = runCatching { context.contentResolver.openInputStream(a.uri)?.use { it.readBytes() } }.getOrNull()
             // As in send(): never the words without the photo.
-            if (data == null || data.isEmpty()) return toast(context, "Couldn't read that photo to send it again")
+            if (data == null || data.isEmpty()) {
+                // Unless the photo went with the failed message: a first tap is sending it already.
+                if (MmsStore(context).isFailed(failed.id)) toast(context, "Couldn't read that photo to send it again")
+                return
+            }
             val n = if (i == 0) "" else "${i + 1}"
-            val name = if (a.isImage) "photo$n.${a.contentType.substringAfter('/').replace("jpeg", "jpg")}" else "file${i + 1}"
+            val name = if (a.isImage) "photo$n.${a.contentType.substringBefore(';').trim().substringAfter('/').replace("jpeg", "jpg")}" else "file${i + 1}"
             parts += MmsPart(a.contentType, data, name = name, contentId = name.substringBefore('.'))
         }
         dispatch(context, recipients, parts, subId, replaces = failed.id)
@@ -65,8 +71,8 @@ object MmsSender {
         }
     }
 
-    private fun dispatch(context: Context, recipients: List<String>, parts: List<MmsPart>, subId: Int?, replaces: Long? = null) {
-        if (recipients.isEmpty() || parts.isEmpty()) return
+    private fun dispatch(context: Context, recipients: List<String>, parts: List<MmsPart>, subId: Int?, replaces: Long? = null): Boolean {
+        if (recipients.isEmpty() || parts.isEmpty()) return false
         val sub = subId?.takeIf { it >= 0 } ?: SubscriptionManager.getDefaultSmsSubscriptionId().takeIf { it >= 0 }
         val transactionId = UUID.randomUUID().toString().replace("-", "").take(16)
         val store = MmsStore(context)
@@ -78,11 +84,11 @@ object MmsSender {
             participants = recipients.toSet(),
             transactionId = transactionId,
             subId = sub,
-        ) ?: return
+        ) ?: return false
         // The failed one goes only once the new one is saved, so nothing is lost.
-        if (replaces != null && !store.deleteFailed(replaces)) {
-            context.contentResolver.delete(row, null, null)
-            return
+        if (replaces != null && !runCatching { store.deleteFailed(replaces) }.getOrDefault(false)) {
+            runCatching { context.contentResolver.delete(row, null, null) }.onFailure { runCatching { store.setBox(row, MmsStore.BOX_FAILED) } }
+            return false
         }
 
         val fileName = "send-$transactionId.pdu"
@@ -104,6 +110,7 @@ object MmsSender {
             runCatching { store.setBox(row, MmsStore.BOX_FAILED) }
             file?.delete()
         }
+        return true
     }
 
     private fun applyExifRotation(context: Context, uri: Uri, bitmap: Bitmap): Bitmap {

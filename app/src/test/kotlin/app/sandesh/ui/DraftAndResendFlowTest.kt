@@ -99,6 +99,23 @@ class DraftAndResendFlowTest {
         assertEquals("", written())
     }
 
+    @Test fun aLinkBringsItsTextToTheChatThatIsAlreadyOpen() {
+        openChat("Are you home?")
+        composer().performTextInput("Mine")
+        app.onActivity {
+            val started = it.intent
+            androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().callActivityOnNewIntent(
+                it, Intent(Intent.ACTION_SENDTO, android.net.Uri.parse("sms:+919811111111?body=Confirm%20order")),
+            )
+            it.intent = started // ActivityScenario finds its activity by this, and waits for ever otherwise
+        }
+        waitFor("Confirm order")
+        assertEquals("Confirm order", written())
+        compose.onNodeWithContentDescription("Back").performClick()
+        openChat("Draft: ") // the user's own words are still kept
+        assertEquals("Mine", written())
+    }
+
     @Test fun aFailedMessageGoesOutOnSendAgain() {
         RecordingSmsManager.refuse = true
         openChat("Are you home?")

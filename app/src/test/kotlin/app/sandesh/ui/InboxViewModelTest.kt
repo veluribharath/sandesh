@@ -301,6 +301,46 @@ class InboxViewModelTest {
         waitUntil { db.count("sms", "address = '+919811111111'") == 2 }
     }
 
+    @Test fun undoBringsBackItsOwnChatsDraftWhateverWasDeletedSince() {
+        start(bin = true)
+        val bank = db.threadFor(listOf("AX-HDFCBK"))
+        val drafts = app.sandesh.data.Drafts.get(context)
+        drafts.save("+919811111111", "Reaching by")
+        drafts.save("AX-HDFCBK", "Another chat's")
+        vm.deleteThreads(listOf(friendThread))
+        waitUntil { drafts.of("+919811111111") == null }
+        vm.delete(bank) // from inside the chat, which offers no Undo
+        waitUntil { drafts.of("AX-HDFCBK") == null }
+        vm.undoDelete()
+        waitUntil { drafts.of("+919811111111") == "Reaching by" }
+        assertEquals(null, drafts.of("AX-HDFCBK"))
+    }
+
+    @Test fun aChatThatCannotComeBackDoesNotBringItsDraft() {
+        start(bin = true)
+        val drafts = app.sandesh.data.Drafts.get(context)
+        drafts.save("+919811111111", "Reaching by")
+        vm.deleteThreads(listOf(friendThread))
+        waitUntil { drafts.of("+919811111111") == null }
+        waitUntil { vm.deleted.value.isNotEmpty() }
+        vm.emptyDeleted()
+        waitUntil { vm.deleted.value.isEmpty() }
+        vm.undoDelete()
+        waitUntil { org.robolectric.shadows.ShadowToast.getTextOfLatestToast() == "Couldn't put that back" }
+        assertEquals(null, drafts.of("+919811111111"))
+    }
+
+    @Test fun wordsSentWithAPhotoThatCannotBeReadComeBack() {
+        start(bin = false)
+        vm.send("+919811111111", "See you at 7", subId = null, image = android.net.Uri.parse("content://nowhere/photo"))
+        waitUntil { vm.unsent.value?.text == "See you at 7" }
+        waitUntil { app.sandesh.data.Drafts.get(context).of("+919811111111") == "See you at 7" }
+        assertEquals(0, db.count("pdu"))
+        // Never shown, and then the chat goes: they must not turn up in a later chat with the same person.
+        vm.deleteThreads(listOf(friendThread))
+        waitUntil { vm.unsent.value == null }
+    }
+
     @Test fun searchFindsEveryMatchingMessage() {
         start(bin = false)
         vm.search("call")

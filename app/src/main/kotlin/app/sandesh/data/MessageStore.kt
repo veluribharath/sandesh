@@ -334,7 +334,7 @@ class MessageStore(private val context: Context) {
      */
     fun deleteFailed(smsId: Long): Boolean = resolver.delete(
         Telephony.Sms.CONTENT_URI,
-        "${Telephony.Sms._ID} = ? AND (${Telephony.Sms.TYPE} = ? OR ${Telephony.Sms.STATUS} = ?)",
+        "${Telephony.Sms._ID} = ? AND ${Telephony.Sms.TYPE} != ${Telephony.Sms.MESSAGE_TYPE_INBOX} AND (${Telephony.Sms.TYPE} = ? OR ${Telephony.Sms.STATUS} = ?)",
         arrayOf(smsId.toString(), Telephony.Sms.MESSAGE_TYPE_FAILED.toString(), Telephony.Sms.STATUS_FAILED.toString()),
     ) > 0
 

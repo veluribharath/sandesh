@@ -63,6 +63,8 @@ sealed interface Screen {
         val draft: String = "",
         val focusKey: String? = null,
         val back: Screen = Inbox,
+        /** Changes when a link in another app brings new text to a chat that may be open already. */
+        val link: Long = 0,
     ) : Screen
     data class New(val draft: String = "", val image: Uri? = null) : Screen
     data object Finance : Screen
@@ -310,13 +312,14 @@ class MainActivity : FragmentActivity() {
                         blockedBusinesses = app.sandesh.data.SpamFilter.get(this@MainActivity).blockedBusinesses,
                         onUnblockBusiness = { viewModel.unblockBusiness(app.sandesh.data.SpamFilter.addressOf(it)) },
                     )
-                    is Screen.Thread -> key(s.threadId) {
+                    is Screen.Thread -> key(s.threadId, s.link) {
                         val loaded by viewModel.messages.collectAsState()
                         // Until this chat's messages arrive, the flow still holds the last chat's:
                         // showing them for a frame scrolled to their bottom and stranded this chat
                         // near its oldest message.
                         val messages = remember(loaded, s.threadId) { if (loaded.firstOrNull()?.threadId == s.threadId) loaded else emptyList() }
                         val conversations by viewModel.conversations.collectAsState()
+                        val unsent by viewModel.unsent.collectAsState()
                         LaunchedEffect(s.threadId) { viewModel.open(s.threadId) }
                         TrackVisibleChat(s.threadId, isLeaving = { isLeaving(s.threadId) }) { viewModel.backInFront(s.threadId) }
                         ConversationScreen(
@@ -326,7 +329,10 @@ class MainActivity : FragmentActivity() {
                             initialText = remember { s.draft.ifBlank { drafts.of(s.address).orEmpty() } },
                             onTextChange = { drafts.save(s.address, it) },
                             onBack = { viewModel.close(); screen = s.back },
-                            onSend = { text, sub, image -> viewModel.send(s.address, text, sub, image); drafts.sent(s.address, text) },
+                            // The draft goes first: a send that fails at once puts the words back as the draft.
+                            onSend = { text, sub, image -> drafts.sent(s.address, text); viewModel.send(s.address, text, sub, image) },
+                            unsent = unsent?.takeIf { it.address == s.address }?.text,
+                            onUnsentShown = viewModel::unsentShown,
                             onResend = { m, sub -> viewModel.resend(s.address, m, sub) },
                             onDelete = { viewModel.delete(s.threadId); viewModel.close(); screen = s.back },
                             onDeleteMessages = viewModel::deleteMessages,
@@ -431,7 +437,9 @@ class MainActivity : FragmentActivity() {
                 }.getOrNull() ?: (-1L to "")
             }
             if (addr.isNotBlank() && id >= 0) {
-                screen = Screen.Thread(id, addr, draft, back = back, focusKey = focusKey)
+                val open = (screen as? Screen.Thread)?.takeIf { it.threadId == id }
+                val link = if (draft.isNotBlank()) (open?.link ?: 0) + 1 else open?.link ?: 0
+                screen = Screen.Thread(id, addr, draft, back = back, focusKey = focusKey, link = link)
             } else if (draft.isNotBlank()) {
                 screen = Screen.New(draft = draft)
             }

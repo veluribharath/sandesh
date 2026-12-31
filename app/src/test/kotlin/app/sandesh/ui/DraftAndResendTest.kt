@@ -69,6 +69,32 @@ class DraftAndResendTest {
         assertEquals(listOf(failed), again)
     }
 
+    @Test fun unsentWordsGoBackIntoAnEmptyBoxOnly() {
+        val unsent = androidx.compose.runtime.mutableStateOf<String?>(null)
+        compose.setContent {
+            ConversationScreen(person, chat, "", {}, { _, _, _ -> }, {}, {}, unsent = unsent.value, onUnsentShown = { unsent.value = null })
+        }
+        unsent.value = "See you at 7"
+        compose.waitForIdle()
+        compose.onNodeWithText("See you at 7").assertIsDisplayed()
+        assertEquals(null, unsent.value)
+        unsent.value = "Older words"
+        compose.waitForIdle()
+        compose.onNodeWithText("Older words").assertDoesNotExist()
+    }
+
+    @Test fun theInboxShowsADraftOnlyOnceTheChatIsRead() {
+        val unread = androidx.compose.runtime.mutableStateOf(1)
+        compose.setContent {
+            val chats = SampleData.conversations.filter { it.address == person }.map { it.copy(unread = unread.value) }
+            ConversationListScreen(chats, null, {}, {}, {}, draftOf = { "Bring the umbrella" })
+        }
+        compose.onNodeWithText("Bring the umbrella", substring = true).assertDoesNotExist()
+        unread.value = 0
+        compose.waitForIdle()
+        compose.onNodeWithText("Bring the umbrella", substring = true).assertIsDisplayed()
+    }
+
     @Test fun noSendAgainWhileSelecting() {
         compose.setContent {
             ConversationScreen(person, chat, "", {}, { _, _, _ -> }, {}, {}, initialSelection = setOf(failed.key), onResend = { _, _ -> })
