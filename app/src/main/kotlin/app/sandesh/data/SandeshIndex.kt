@@ -13,6 +13,7 @@ import app.sandesh.core.Bills
 import app.sandesh.core.Category
 import app.sandesh.core.Direction
 import app.sandesh.core.FinanceParser
+import app.sandesh.core.NumberSearch
 import app.sandesh.core.TripParser
 import app.sandesh.core.Upcoming
 import app.sandesh.core.UpcomingTrip
@@ -151,46 +152,57 @@ class SandeshIndex private constructor(private val context: Context) {
         out
     }
 
-    /** Instant full-text search using FTS4 with LIKE fallback for punctuation/currency queries. */
-    fun searchMessages(query: String, limit: Int = 300): List<Message> = synchronized(lock) {
+    /**
+     * Instant full-text search using FTS4 with LIKE fallback for punctuation/currency queries.
+     * Amounts are found however they are grouped: 45000 finds 45,000 and the other way round.
+     * An amount search may read many messages; it stops early once [cancelled], as when the user types on.
+     */
+    fun searchMessages(query: String, limit: Int = 300, cancelled: () -> Boolean = { false }): List<Message> = synchronized(lock) {
         val trimmed = query.trim()
         if (trimmed.isEmpty()) return@synchronized emptyList()
 
-        val ftsQuery = buildFtsQuery(trimmed)
+        val (amounts, words) = NumberSearch.split(trimmed)
+        val ftsQuery = buildFtsQuery(words)
         // FTS drops symbols ("₹500" would match any "500", "a/c" any "a" and "c"), so a query with
         // symbols is matched literally instead, as Sandesh always did.
-        val hasSymbols = trimmed.any { !it.isLetterOrDigit() && !it.isWhitespace() }
+        val hasSymbols = words.any { !it.isLetterOrDigit() && !it.isWhitespace() }
         val keys = LinkedHashSet<String>()
-        if (ftsQuery != null && !hasSymbols) {
+        if ((ftsQuery != null || amounts.isNotEmpty()) && !hasSymbols) {
+            // One MATCH for the words and one per amount: OR and AND in a single MATCH group
+            // differently depending on how SQLite was built.
+            val matches = listOfNotNull(ftsQuery) + amounts.map { it.ftsCandidates() }
+            val more = " AND f.docid IN (SELECT docid FROM messages_fts WHERE messages_fts MATCH ?)".repeat(matches.size - 1)
             runCatching {
                 db.rawQuery(
                     """
                     SELECT m.msg_key
                     FROM messages_fts f
                     JOIN messages m ON m.msg_key = f.msg_key
-                    WHERE messages_fts MATCH ?
+                    WHERE f.messages_fts MATCH ?$more
                     ORDER BY m.date DESC
-                    LIMIT ?
-                    """.trimIndent(),
-                    arrayOf(ftsQuery, limit.toString()),
+                    """.trimIndent() + if (amounts.isEmpty()) " LIMIT $limit" else "",
+                    matches.toTypedArray(),
                 ).use { c ->
-                    while (c.moveToNext()) keys += c.getString(0)
+                    if (amounts.isEmpty()) {
+                        while (c.moveToNext()) keys += c.getString(0)
+                    } else {
+                        // The index can't tell 45,000 from 1,45,000, so look at the texts.
+                        return@synchronized pagedLocked(c, limit, cancelled) { m -> amounts.all { it.isIn(m.body) || it.isIn(m.address) } }
+                    }
                 }
             }
-        }
-
-        if (ftsQuery == null || hasSymbols) {
-            val like = likePattern(trimmed)
+        } else {
+            val likes = NumberSearch.spellings(trimmed).map(::likePattern)
+            val where = likes.joinToString(" OR ") { "body LIKE ? ESCAPE '\\' OR address LIKE ? ESCAPE '\\'" }
             db.rawQuery(
-                """
-                SELECT msg_key FROM messages
-                WHERE body LIKE ? ESCAPE '\' OR address LIKE ? ESCAPE '\'
-                ORDER BY date DESC
-                LIMIT ?
-                """.trimIndent(),
-                arrayOf(like, like, limit.toString()),
+                "SELECT msg_key FROM messages WHERE $where ORDER BY date DESC" + if (amounts.isEmpty()) " LIMIT $limit" else "",
+                likes.flatMap { listOf(it, it) }.toTypedArray(),
             ).use { c ->
-                while (c.moveToNext() && keys.size < limit) keys += c.getString(0)
+                // LIKE finds 45,000.00 inside 1,45,000.00 too.
+                if (amounts.isNotEmpty()) return@synchronized pagedLocked(c, limit, cancelled) { m ->
+                    NumberSearch.hasAsTyped(m.body, trimmed) || NumberSearch.hasAsTyped(m.address, trimmed)
+                }
+                while (c.moveToNext()) keys += c.getString(0)
             }
         }
 
@@ -633,6 +645,18 @@ class SandeshIndex private constructor(private val context: Context) {
     private fun attachmentLabel(m: Message): String =
         if (m.attachments.isEmpty()) "" else AttachmentLabel.of(m.attachments.map { it.contentType })
 
+    /** The first [limit] messages of [c]'s keys that are [wanted], a page at a time: there can be thousands to look at. */
+    private fun pagedLocked(c: Cursor, limit: Int, cancelled: () -> Boolean, wanted: (Message) -> Boolean): List<Message> {
+        val hits = ArrayList<Message>()
+        while (hits.size < limit && !cancelled()) {
+            val page = ArrayList<String>(PAGE)
+            while (page.size < PAGE && c.moveToNext()) page += c.getString(0)
+            if (page.isEmpty()) break
+            hits += loadMessagesByKeysLocked(page).filter(wanted)
+        }
+        return hits.take(limit)
+    }
+
     private fun loadMessagesByKeysLocked(keys: Collection<String>): List<Message> {
         val out = ArrayList<Message>(keys.size)
         for (chunk in keys.chunked(400)) {
@@ -732,6 +756,9 @@ class SandeshIndex private constructor(private val context: Context) {
         /** Bump whenever core parsing/classification rules change so existing phones auto-reindex. */
         // 4: RCS business chats behind Google Messages' @bot.rcs.google.com addresses (0.12.1).
         const val PARSER_VERSION = 5
+
+        /** Candidate messages an amount search reads at a time. */
+        private const val PAGE = 400
 
         private const val META_PARSER_VERSION = "parser_version"
         private const val META_SMS_COUNT = "sms_count"

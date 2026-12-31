@@ -73,6 +73,7 @@ import androidx.compose.ui.unit.dp
 import app.sandesh.R
 import app.sandesh.core.Category
 import app.sandesh.core.Direction
+import app.sandesh.core.NumberSearch
 import app.sandesh.data.Contacts
 import app.sandesh.data.Conversation
 import app.sandesh.data.SpamFilter
@@ -196,16 +197,16 @@ fun ConversationListScreen(
     val searchResults = remember(conversations, query, searchHits) {
         if (query.isBlank()) emptyList()
         else conversations.orEmpty().filter {
-            searchHits.orEmpty().contains(it.threadId) ||
-                (it.name?.contains(query, ignoreCase = true) ?: it.recipients.any { r -> Contacts.displayName(context, r).contains(query, ignoreCase = true) })
+            searchHits.orEmpty().contains(it.threadId) || it.recipients.any { r -> NumberSearch.isPhone(query, r) } ||
+                (it.name?.let { n -> NumberSearch.inName(query, n) } ?: it.recipients.any { r -> NumberSearch.inName(query, Contacts.displayName(context, r)) })
         }
     }
     // Search finds chats by name or number, and every single message that has the words.
     val chatsByName = remember(conversations, query) {
         if (query.isBlank()) emptyList()
         else conversations.orEmpty().filter {
-            it.address.contains(query, ignoreCase = true) ||
-                (it.name?.contains(query, ignoreCase = true) ?: it.recipients.any { r -> Contacts.displayName(context, r).contains(query, ignoreCase = true) })
+            it.recipients.any { r -> if (NumberSearch.isPhoneAddress(r)) NumberSearch.isPhone(query, r) else r.contains(query, ignoreCase = true) } ||
+                (it.name?.let { n -> NumberSearch.inName(query, n) } ?: it.recipients.any { r -> NumberSearch.inName(query, Contacts.displayName(context, r)) })
         }
     }
     // The FAB shrinks to an icon while scrolling down a long list.
@@ -906,7 +907,7 @@ private fun MessageHit(m: Message, chat: Conversation?, query: String, starred: 
                 Text(dayLabel(m.date), style = MaterialTheme.typography.labelMedium, color = colors.onSurfaceVariant)
             }
             Text(
-                highlight(excerpt(m.body, query), query, colors.tertiaryContainer, colors.onTertiaryContainer),
+                remember(m.body, query, colors) { highlight(excerpt(m.body, query), query, colors.tertiaryContainer, colors.onTertiaryContainer) },
                 style = MaterialTheme.typography.bodyMedium,
                 color = colors.onSurfaceVariant,
                 maxLines = 3,
@@ -919,7 +920,7 @@ private fun MessageHit(m: Message, chat: Conversation?, query: String, starred: 
 /** Starts a long message a little before the match, so the match is visible in three lines. */
 internal fun excerpt(body: String, query: String): String {
     val flat = body.replace('\n', ' ')
-    val at = if (query.isBlank()) -1 else flat.indexOf(query, ignoreCase = true)
+    val at = NumberSearch.matches(flat, query).firstOrNull()?.first ?: -1
     if (at < 60) return flat
     val start = flat.lastIndexOf(' ', at - 40).takeIf { it > 0 } ?: (at - 40)
     return "\u2026" + flat.substring(start).trimStart()
@@ -928,11 +929,8 @@ internal fun excerpt(body: String, query: String): String {
 private fun highlight(text: String, query: String, bg: androidx.compose.ui.graphics.Color, fg: androidx.compose.ui.graphics.Color) =
     androidx.compose.ui.text.buildAnnotatedString {
         append(text)
-        if (query.isBlank()) return@buildAnnotatedString
-        var i = text.indexOf(query, ignoreCase = true)
-        while (i >= 0) {
-            addStyle(androidx.compose.ui.text.SpanStyle(background = bg, color = fg, fontWeight = FontWeight.Bold), i, i + query.length)
-            i = text.indexOf(query, i + query.length, ignoreCase = true)
+        NumberSearch.matches(text, query).forEach {
+            addStyle(androidx.compose.ui.text.SpanStyle(background = bg, color = fg, fontWeight = FontWeight.Bold), it.first, it.last + 1)
         }
     }
 
