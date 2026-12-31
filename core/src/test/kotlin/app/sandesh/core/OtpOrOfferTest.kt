@@ -97,6 +97,8 @@ class OtpOrOfferTest {
             "Use code 2025 for 20% off, valid on minimum purchase of Rs 500",
             "Use code 2025 for 20% off. Valid till 31 Dec, min order Rs 500",
             "Use code 2025 for 20% off, valid on 500 min order",
+            "Use code 2025 for 20% off, valid on 500 min. order",
+            "Your code is 2025 for 20% off, valid on 500 min. order",
         ).forEach { assertNotOtp(it, Category.PROMOTIONS) }
         listOf("Valid for 10 min", "Expires in 5 mins", "valid for 10minutes", "Valid for a minute", "Valid for 10 min. Order now").forEach {
             assertOtp("482913", "Use code 482913. $it. Get 20% off your first order")

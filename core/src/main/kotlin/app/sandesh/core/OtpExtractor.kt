@@ -62,7 +62,7 @@ object OtpExtractor {
 
     // Wording that makes even a bare "code" a one-time one, whatever is being sold beside it.
     private val oneTimeWords = Regex(
-        """\b$CODE_NAME\b|\bconfirmation code\b|\b(?:to|for)\s+(?:log|sign)(?:ging|ing)?[\s-]?(?:in|up)\b|\bverif(?:y|ication)\b|\bto\s+(?:authori[sz]e|authenticate|approve|reset|continue|proceed|access\s+(?:your|the|this))\b|\b(?:to|for)\s+regist(?:er|ration)\b|\b(?:valid|expir(?:es?|ing))\b[^.]{0,20}\b(?:\d{1,3}|an?|one|two|three|five|ten|fifteen|thirty|few)\s*min(?:s|utes?)?\b(?!\s+(?:order|spend|purchase|cart|bill|booking|value|transaction))|\b(?:do not|don'?t|never)\s+share\b""",
+        """\b$CODE_NAME\b|\bconfirmation code\b|\b(?:to|for)\s+(?:log|sign)(?:ging|ing)?[\s-]?(?:in|up)\b|\bverif(?:y|ication)\b|\bto\s+(?:authori[sz]e|authenticate|approve|reset|continue|proceed|access\s+(?:your|the|this))\b|\b(?:to|for)\s+regist(?:er|ration)\b|\b(?:valid(?!\s+on\b)|expir(?:es?|ing))\b[^.]{0,20}\b(?:\d{1,3}|an?|one|two|three|five|ten|fifteen|thirty|few)\s*min(?:s|utes?)?\b(?!\s+(?:order|spend|purchase|cart|bill|booking|value|transaction))|\b(?:do not|don'?t|never)\s+share\b""",
         RegexOption.IGNORE_CASE,
     )
     // "Login with OTP and use code 2025": how to sign in, not what the number is.
