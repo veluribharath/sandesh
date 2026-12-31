@@ -98,7 +98,7 @@ class OtpOrOfferTest {
             "Use code 2025 for 20% off. Valid till 31 Dec, min order Rs 500",
             "Use code 2025 for 20% off, valid on 500 min order",
         ).forEach { assertNotOtp(it, Category.PROMOTIONS) }
-        listOf("Valid for 10 min", "Expires in 5 mins", "valid for 10minutes", "Valid for a minute").forEach {
+        listOf("Valid for 10 min", "Expires in 5 mins", "valid for 10minutes", "Valid for a minute", "Valid for 10 min. Order now").forEach {
             assertOtp("482913", "Use code 482913. $it. Get 20% off your first order")
         }
     }
@@ -113,6 +113,8 @@ class OtpOrOfferTest {
             "Use code 2025 for 20% off! Reply STOP to 56767.",
             "Use code SAVE20 for 20% off. Valid till 31 Dec 2026.",
             "Use code 2025 for 20% off. Valid till 31 Dec 2026. Never share your OTP with anyone.",
+            "Use code 2025 for 20% off. Valid till 2026. Never share your OTP or PIN code.",
+            "Login via OTP. Use code 2025 for 20% off. Valid till 31 Dec 2026.",
         ).forEach { assertNotOtp(it, Category.PROMOTIONS) }
         assertOtp("482913", "Use 482913 to log in to NetBanking. Do not share OTP with anyone. Use code 2025 for 20% off")
         assertOtp("482913", "482913 is your code. Use code 2025 for 20% off till 31 Dec 2026")
@@ -147,7 +149,7 @@ class OtpOrOfferTest {
     @Test fun signInAndFacebookCodesFromPhoneNumbers() {
         val facebook = "FB-48291 is your Facebook confirmation code"
         val google = "G-482913 is your Google sign-in code"
-        listOf(facebook, google).forEach {
+        listOf(facebook, google, "Your Facebook confirmation code is FB-48291").forEach {
             assertEquals(Category.OTP, Classifier.classify("+14155551234", it), it)
             assertTrue(OtpExtractor.mayAutoDelete(sender, it), it)
         }

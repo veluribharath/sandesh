@@ -35,7 +35,8 @@ object OtpExtractor {
         """(?:otp|passcode|one[\s-]?time[\s-]?pass(?:word|code)?|(?:verification|security|auth(?:entication)?|log[\s-]?in|sign[\s-]?in)\s+code)"""
 
     // How Facebook words it. Any other "confirmation code" may be a hotel or flight booking.
-    private const val FB_CODE = """FB-\d{4,8}\s+is\s+your\s+(?:[\w.&'-]+\s+){0,3}confirmation\s+code"""
+    private const val FB_CODE =
+        """(?:FB-\d{4,8}\s+is\s+your\s+(?:[\w.&'-]+\s+){0,3}confirmation\s+code|confirmation\s+code\s+is\s*:?\s*FB-\d{4,8})"""
 
     // A code joined to the letters or punctuation before it, which [candidate] skips because order
     // and reference numbers look the same: "G-482913 is your Google verification code",
@@ -180,11 +181,12 @@ object OtpExtractor {
             ?.filter { it.isDigit() }
     }
 
-    /** Whether every one of [keywords] sits in a "never share your OTP" footer. */
+    /** Whether every one of [keywords] sits in a "never share your OTP" footer, or in "Login via OTP". */
     private fun onlyInShareWarning(body: String, keywords: List<IntRange>): Boolean = keywords.all { k ->
         val start = sentenceEnd.findAll(body).lastOrNull { it.range.last < k.first }?.range?.last?.plus(1) ?: 0
         val end = sentenceEnd.find(body, k.last + 1)?.range?.first ?: body.length
-        !keyword.containsMatchIn(FooterStripper.stripShareWarnings(body.substring(start, end)))
+        val sentence = notOtpCode.replace(body.substring(start, end), " ")
+        !keyword.containsMatchIn(withOtp.replace(FooterStripper.stripShareWarnings(sentence), " "))
     }
 
     private fun distance(a: IntRange, b: IntRange): Int = when {
