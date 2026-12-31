@@ -8,10 +8,18 @@ data class Sms(
     val timestampMillis: Long,
 )
 
-/** The four inbox tabs. */
+/**
+ * The four inbox tabs. [label] is the name shown everywhere in the app, so a tab is renamed here.
+ * Users' moves are saved under the constant's own name (`TRANSACTIONS`), which must never change.
+ */
 enum class Category(val label: String) {
     PERSONAL("Personal"),
-    TRANSACTIONS("Bank"),
+    TRANSACTIONS("Updates"),
     OTP("OTPs"),
-    PROMOTIONS("Deals"),
+    PROMOTIONS("Deals");
+
+    companion object {
+        /** "Personal, Updates, OTPs and Deals", for sentences that name every tab. */
+        val allLabels: String get() = entries.dropLast(1).joinToString(", ") { it.label } + " and " + entries.last().label
+    }
 }

@@ -78,7 +78,7 @@ class MoveToCategoryScreenshotTest {
         )
     }
 
-    /** Once moved, the chat lives in Bank and the picker offers "Automatic". */
+    /** Once moved, the chat lives in Updates and the picker offers "Automatic". */
     @Test fun pickerAfterMove() = screenShot("move-picker-moved") {
         val moved = misfiled.copy(category = Category.TRANSACTIONS, overridden = true)
         ConversationListScreen(

@@ -58,7 +58,7 @@ object Classifier {
                 MessageType.SERVICE -> byContent(body, default = Category.TRANSACTIONS)
                 null -> byContent(body, default = Category.TRANSACTIONS)
             }
-            // RCS business chats are mostly offers; a real alert or bill still lands in Bank.
+            // RCS business chats are mostly offers; a real alert or bill still lands in Updates.
             is Sender.Agent -> byContent(body, default = Category.PROMOTIONS)
             is Sender.Unknown -> byContent(body, default = Category.PERSONAL)
         }

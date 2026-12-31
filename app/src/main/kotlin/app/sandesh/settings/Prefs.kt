@@ -36,7 +36,7 @@ enum class Feature(val title: String, val detail: String, val defaultOn: Boolean
     KEEP_PLACE("Come back to where you were", "Back from a chat returns to the same tab, search and scroll position", defaultOn = true),
     TIPS("Tips and Mark all read", "A one-time tip about press and hold, and a Mark all read button on each tab"),
     HAPTICS("Vibration feedback", "A short buzz when you copy an OTP, pin, move, delete or mark chats read"),
-    FIXED_TABS("Four fixed inbox tabs", "Personal, Bank, OTPs and Deals always fit on screen, even with large text. Spam moves to the search bar.", defaultOn = true),
+    FIXED_TABS("Four fixed inbox tabs", "${Category.allLabels} always fit on screen, even with large text. Spam moves to the search bar.", defaultOn = true),
 }
 
 /** How many days before a card's pay-by date to remind; another reminder comes on the day. */
