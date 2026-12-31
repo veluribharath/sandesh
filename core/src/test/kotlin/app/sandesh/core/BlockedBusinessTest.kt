@@ -55,6 +55,7 @@ class BlockedBusinessTest {
             "AD-BFLFIN-S" to "Dear Customer, you are eligible for a Personal Loan of Rs 5,00,000 at 10.5% p.a. Call 1800-123-4567 to know more.",
             "VM-HDFCBK" to "Dear Customer, you are eligible for a Personal Loan of Rs 5,00,000 at 10.5% p.a. Call 1800-123-4567 to know more.",
             "AD-HDFCBK-S" to "Get a lifetime-zero-fee HDFC Bank Credit Card and earn 5X reward points on every spend. Visit hdfcbank.com",
+            "AD-BFLFIN-S" to "Your loan of Rs 5,00,000 is pre approved. Call 1800-123-4567.",
             "AD-MYNTRA-S" to "Your Myntra account has 200 SuperCoins waiting for you! Check out our new styles.",
             "AD-MYNTRA-S" to "Sign in to your account to see our new premium collection.",
             "AD-PHONPE-S" to "Pay your electricity bill via PhonePe UPI and earn cashback!",
@@ -67,6 +68,8 @@ class BlockedBusinessTest {
             "Your credit card bill of Rs 4,200 is due on 05 Jan. Click https://hdfcbk.io/p to pay.",
             "Your loan EMI of Rs 8,200 is due on 05 Jan. Pay online and earn reward points. Know more at hdfcbank.com",
             "Your insurance premium is overdue. Pay now and get 5% off your next renewal.",
+            "Update your KYC by 31 Jan to avoid account suspension. Know more at hdfcbank.com",
+            "Your e-statement for Dec is ready. To know more, visit hdfcbank.com",
             "Refund of Rs 499 has been processed to your account. Click here to view. Explore new offers.",
         )) { shown("AD-HDFCBK-S", text); shown("VM-HDFCBK", text) }
     }

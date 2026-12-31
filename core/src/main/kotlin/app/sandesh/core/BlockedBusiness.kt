@@ -25,7 +25,7 @@ object BlockedBusiness {
     // Something happened to the account, or has to be done about it. "Eligible for a loan" and
     // "your account has 200 coins waiting" name one too, but say neither.
     private val accountEvent = Regex(
-        """\b(?:due|overdue|generated|returned|added|removed|registered|activated|linked|changed|updated?|reset|statement|balance|debited|credited|received|processed|successful(?:ly)?|completed|renew(?:ed|al)|expir(?:es?|ed|ing|y)|matur(?:es?|ed|ity)|cancel(?:led|ed)|pending|(?<!pre-)(?<!pre)approved|sanctioned|disbursed|closed|refund(?:ed)?|reversed|suspension|bill\s+(?:amount|for|no|of))\b""", opt,
+        """\b(?:due|overdue|generated|returned|added|removed|registered|activated|linked|changed|updated?|reset|statement|balance|debited|credited|received|processed|successful(?:ly)?|completed|renew(?:ed|al)|expir(?:es?|ed|ing|y)|matur(?:es?|ed|ity)|cancel(?:led|ed)|pending|(?<!pre[- ])(?<!pre)approved|sanctioned|disbursed|closed|refund(?:ed)?|reversed|suspension|bill\s+(?:amount|for|no|of))\b""", opt,
     )
     // Bills and changes that matter whatever else the text says: "Your card bill is due on 5 Jan.
     // Click to pay and earn points" is still a bill, though its words sort it into Deals.
@@ -33,7 +33,7 @@ object BlockedBusiness {
         """\b(?:is|are|was|amount|total|payment|emi|bill)\s+due\b|\bdue\s+(?:on|by|date)\b|\boverdue\b|\breturned\b|\b(?:has|have)\s+been\s+(?:changed|reset|closed|returned|refunded|reversed)\b|\brefund\s+(?:of|has|is|was|initiated|processed)\b""", opt,
     )
     private val pitch = Regex(
-        """\beligible\s+for\b|\bearn\b|\bcash\s?back\b|\breward\s+points?\b|\bcheck\s+out\b|\bknow\s+more\b|\bexplore\b|\b(?:life\s?time|zero)[\s-](?:zero[\s-])?(?:free|fee)\b""", opt,
+        """\beligible\s+for\b|\bearn\b|\bcash\s?back\b|\breward\s+points?\b|\bcheck\s+out\b|\bexplore\b|\b(?:life\s?time|zero)[\s-](?:zero[\s-])?(?:free|fee)\b""", opt,
     )
 
     fun getsThrough(address: String, body: String): Boolean {
