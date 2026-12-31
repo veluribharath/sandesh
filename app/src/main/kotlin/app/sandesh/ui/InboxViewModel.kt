@@ -267,16 +267,26 @@ class InboxViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    /** Block the sender (Android then drops their SMS and calls) and remove the conversation. */
+    /** Block the sender (see [app.sandesh.data.Blocking]) and remove the conversation. */
     fun block(address: String, threadId: Long) {
         viewModelScope.launch(Dispatchers.IO) {
             if (app.sandesh.data.Blocking.block(getApplication(), address)) {
                 removeThreads(listOf(threadId)) // only once the block has really taken effect
+                // A business's chats under its other IDs go to Spam. A full reload, as a chat has gone too.
+                if (app.sandesh.data.SpamFilter.isBusiness(address)) reload()
             } else {
                 withContext(Dispatchers.Main) {
                     android.widget.Toast.makeText(getApplication(), "Couldn't block this sender on this phone", android.widget.Toast.LENGTH_LONG).show()
                 }
             }
+        }
+    }
+
+    /** Lets a blocked business back in, whichever of its sender IDs was blocked. */
+    fun unblockBusiness(address: String) {
+        viewModelScope.launch(Dispatchers.IO) {
+            app.sandesh.data.SpamFilter.get(getApplication()).unblock(address)
+            reload(reclassifyOnly = true)
         }
     }
 

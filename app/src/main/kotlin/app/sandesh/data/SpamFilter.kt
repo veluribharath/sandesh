@@ -5,8 +5,11 @@ import android.content.SharedPreferences
 import android.provider.Telephony
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
+import app.sandesh.core.BlockedBusiness
 import app.sandesh.core.Classifier
+import app.sandesh.core.Sender
 import app.sandesh.core.SenderKey
+import app.sandesh.core.SenderParser
 import app.sandesh.core.SpamDetector
 import app.sandesh.core.SpamVerdict
 import app.sandesh.settings.Prefs
@@ -20,6 +23,8 @@ import app.sandesh.settings.Prefs
 class SpamFilter private constructor(private val context: Context, private val sp: SharedPreferences) {
     @Volatile private var notSpam: Set<String> = sp.getStringSet(NOT_SPAM, emptySet()).orEmpty().toSet()
     @Volatile private var reported: Set<String> = sp.getStringSet(REPORTED, emptySet()).orEmpty().toSet()
+    /** Businesses the user blocked, as [SenderKey]s, so a block covers every sender ID they use. */
+    private var blocked: Set<String> by androidx.compose.runtime.mutableStateOf(sp.getStringSet(BLOCKED, emptySet()).orEmpty().toSet())
     @Volatile var revision: Int = 0
         private set
 
@@ -45,6 +50,12 @@ class SpamFilter private constructor(private val context: Context, private val s
         // never spam, whatever was said about their members.
         if (isGroup(address)) return null
         val keys = keys(address)
+        // A blocked business's codes and account alerts still show, and a chat holding a recent one
+        // stays in the inbox: the advert after a debit alert must not take the alert away with it.
+        // (The texts are newest first and start with this one.)
+        if (isBlocked(address) && !BlockedBusiness.getsThrough(address, body) &&
+            earlier().withIndex().none { (i, text) -> BlockedBusiness.keepsChat(address, text, textsSince = i) }
+        ) return SpamVerdict(BLOCKED_REASON)
         if (keys.any { it in notSpam }) return null
         if (keys.any { it in reported }) return SpamVerdict(REPORTED_REASON)
         if (!Prefs.get(context).isOn(app.sandesh.settings.Feature.SPAM)) return null
@@ -64,13 +75,32 @@ class SpamFilter private constructor(private val context: Context, private val s
     /** Into Spam, with all the sender's future texts. Returns what was there before, for Undo. */
     fun report(addresses: Collection<String>): Map<String, Mark> = set(addresses, Mark.SPAM)
 
-    /** Puts back what [report] or [markNotSpam] returned. */
+    /**
+     * Blocks a business under all its sender IDs. Its texts go silently to Spam, so one that
+     * was misjudged can still be found; see [BlockedBusiness] for what gets through.
+     */
+    fun block(address: String): Map<String, Mark> = if (isBusiness(address)) set(listOf(address), Mark.BLOCKED) else emptyMap()
+
+    fun unblock(address: String): Map<String, Mark> = synchronized(this) {
+        if (isBlocked(address)) set(listOf(address), Mark.NONE) else emptyMap()
+    }
+
+    /** Never a group: its members' sender IDs may all be one business's. */
+    fun isBlocked(address: String): Boolean = !isGroup(address) && SenderKey.of(address) in blocked
+
+    /** The sender names (HDFCBK) of the blocked businesses. */
+    val blockedBusinesses: List<String> get() = blocked.map { it.removePrefix("biz:") }.sorted()
+
+    /** A text that must not make a sound, whichever folder its chat is in. */
+    fun silences(address: String, body: String): Boolean = isBlocked(address) && !BlockedBusiness.getsThrough(address, body)
+
+    /** Puts back what [report], [markNotSpam] or [block] returned. */
     fun restore(before: Map<String, Mark>) = synchronized(this) {
         before.forEach { (address, mark) -> put(address, mark) }
         save()
     }
 
-    enum class Mark { NONE, SPAM, NOT_SPAM }
+    enum class Mark { NONE, SPAM, NOT_SPAM, BLOCKED }
 
     private fun set(addresses: Collection<String>, mark: Mark): Map<String, Mark> = synchronized(this) {
         val before = LinkedHashMap<String, Mark>()
@@ -78,6 +108,7 @@ class SpamFilter private constructor(private val context: Context, private val s
             if (before.keys.any { SenderKey.of(it) == SenderKey.of(a) }) return@forEach
             val keys = keys(a)
             before[a] = when {
+                keys.any { it in blocked } -> Mark.BLOCKED
                 keys.any { it in reported } -> Mark.SPAM
                 keys.any { it in notSpam } -> Mark.NOT_SPAM
                 else -> Mark.NONE
@@ -91,24 +122,30 @@ class SpamFilter private constructor(private val context: Context, private val s
     /** Clears every key this sender may be saved under, then saves [mark] under its [SenderKey]. */
     private fun put(address: String, mark: Mark) {
         val keys = keys(address)
-        notSpam = notSpam - keys
-        reported = reported - keys
+        val key = SenderKey.of(address)
+        // Added to its new set first: a text arriving meanwhile must not find the sender in none.
         when (mark) {
-            Mark.SPAM -> reported = reported + SenderKey.of(address)
-            Mark.NOT_SPAM -> notSpam = notSpam + SenderKey.of(address)
+            Mark.SPAM -> reported = reported - keys + key
+            Mark.NOT_SPAM -> notSpam = notSpam - keys + key
+            Mark.BLOCKED -> blocked = blocked - keys + key
             Mark.NONE -> Unit
         }
+        if (mark != Mark.NOT_SPAM) notSpam = notSpam - keys
+        if (mark != Mark.SPAM) reported = reported - keys
+        if (mark != Mark.BLOCKED) blocked = blocked - keys
     }
 
     private fun save() {
         revision++ // the local index re-sorts chats when this changes
-        sp.edit().putStringSet(NOT_SPAM, notSpam).putStringSet(REPORTED, reported).apply()
+        sp.edit().putStringSet(NOT_SPAM, notSpam).putStringSet(REPORTED, reported).putStringSet(BLOCKED, blocked).apply()
     }
 
     companion object {
         const val REPORTED_REASON = "You moved this sender to Spam"
+        const val BLOCKED_REASON = "You blocked this business"
         private const val NOT_SPAM = "not_spam"
         private const val REPORTED = "reported"
+        private const val BLOCKED = "blocked"
         private const val SEEN_AT = "seen_at"
         @Volatile private var instance: SpamFilter? = null
 
@@ -119,6 +156,12 @@ class SpamFilter private constructor(private val context: Context, private val s
         }
 
         private fun isShortCode(address: String) = address.none { it.isLetter() } && address.count { it.isDigit() } < 10
+
+        /** An address for a name from [blockedBusinesses]; short names (VFS) don't read as one on their own. */
+        fun addressOf(business: String) = "XX-$business"
+
+        /** A registered sender name (AX-HDFCBK-S), not a phone number or short code. */
+        fun isBusiness(address: String) = SenderParser.parse(address) is Sender.Business
 
         fun isGroup(address: String) = address.contains(',')
 

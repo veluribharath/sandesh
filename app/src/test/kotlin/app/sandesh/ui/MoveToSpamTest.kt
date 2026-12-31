@@ -4,6 +4,8 @@ import android.content.ComponentName
 import android.content.Context
 import androidx.activity.ComponentActivity
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
@@ -139,6 +141,17 @@ class MoveToSpamTest {
             }
         }
         compose.onNodeWithText("looks like a scam", substring = true).assertDoesNotExist()
+    }
+
+    /** Nor does a business you blocked: its unread adverts wait in Spam unannounced. */
+    @Test fun blockedBusinessDoesNotRaiseTheBanner() {
+        val spam = SampleData.conversations.first().copy(unread = 2, date = System.currentTimeMillis(), spamReason = SpamFilter.BLOCKED_REASON)
+        var chats by androidx.compose.runtime.mutableStateOf(listOf(spam))
+        compose.setContent { SandeshTheme(Prefs.inMemory()) { ConversationListScreen(chats, null, {}, {}, {}) } }
+        compose.onNodeWithText("looks like a scam", substring = true).assertDoesNotExist()
+        chats = listOf(spam.copy(spamReason = "Has a suspicious link"))
+        compose.waitForIdle()
+        compose.onNodeWithText("looks like a scam", substring = true).assertExists()
     }
 
     /** Five actions with pins on, on a small phone with big text: the title must still read. */

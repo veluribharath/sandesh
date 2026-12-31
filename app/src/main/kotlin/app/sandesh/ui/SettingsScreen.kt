@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.DropdownMenu
@@ -70,6 +71,9 @@ fun SettingsScreen(
     onOpenSpam: () -> Unit = {},
     onOpenRecentlyDeleted: () -> Unit = {},
     onOpenLicenses: () -> Unit = {},
+    /** Sender names (HDFCBK) of the businesses the user blocked. */
+    blockedBusinesses: List<String> = emptyList(),
+    onUnblockBusiness: (String) -> Unit = {},
     bottomBar: @Composable () -> Unit = {},
 ) {
     val context = LocalContext.current
@@ -166,6 +170,7 @@ fun SettingsScreen(
                     if (prefs.isOn(Feature.RECENTLY_DELETED)) {
                         LinkRow(R.drawable.sym_restore_from_trash, "Recently deleted", "Put back chats deleted in the last 30 days", onOpenRecentlyDeleted)
                     }
+                    if (blockedBusinesses.isNotEmpty()) BlockedBusinessesRow(blockedBusinesses, onUnblockBusiness)
                     LinkRow(R.drawable.sym_block, "Blocked numbers", "Review or unblock numbers") {
                         Blocking.manageIntent(context)?.let { context.startSafely(it) }
                     }
@@ -337,6 +342,37 @@ private fun LinkRow(@DrawableRes icon: Int, title: String, subtitle: String, onC
         }
         Sym(R.drawable.sym_chevron_right, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
     }
+}
+
+/** The businesses the user blocked, with a way back for each. */
+@Composable
+private fun BlockedBusinessesRow(businesses: List<String>, onUnblock: (String) -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    val names = businesses.map { app.sandesh.core.SenderNames.friendly(it) }.distinct()
+    LinkRow(R.drawable.sym_block, "Blocked businesses", if (names.size <= 2) names.joinToString(", ") else "${names[0]}, ${names[1]} and ${names.size - 2} more") { open = true }
+    if (open) androidx.compose.material3.AlertDialog(
+        onDismissRequest = { open = false },
+        icon = { Sym(R.drawable.sym_block, null) },
+        title = { Text("Blocked businesses") },
+        text = {
+            LazyColumn {
+                item {
+                    Text("Their texts go to Spam without a sound. Only one-time codes and alerts about your account or money still reach you.")
+                }
+                items(businesses, key = { it }) { entity ->
+                    val name = app.sandesh.core.SenderNames.friendly(entity)
+                    Row(Modifier.fillMaxWidth().padding(top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text(name, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface)
+                            if (name != entity) Text(entity, style = MaterialTheme.typography.bodyMedium)
+                        }
+                        TextButton(onClick = { if (businesses.size == 1) open = false; onUnblock(entity) }) { Text("Unblock") }
+                    }
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = { open = false }) { Text("Done") } },
+    )
 }
 
 @Composable
