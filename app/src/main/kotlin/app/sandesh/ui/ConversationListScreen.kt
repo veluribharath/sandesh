@@ -190,7 +190,7 @@ fun ConversationListScreen(
     val spamCount = remember(conversations) { conversations.orEmpty().count { it.isSpam } }
     val newSpam = remember(conversations, spamSeenAt) { conversations.orEmpty().count {
         // Only what Sandesh hid on its own: chats you moved to Spam yourself need no announcing.
-        it.isSpam && it.spamReason != app.sandesh.data.SpamFilter.REPORTED_REASON && it.unread > 0 && it.date > spamSeenAt
+        it.isSpam && it.spamReason != SpamFilter.REPORTED_REASON && it.spamReason != SpamFilter.BLOCKED_REASON && it.unread > 0 && it.date > spamSeenAt
     } }
     val unreadByTab = remember(inbox) {
         inbox.filter { it.unread > 0 }.groupingBy { it.category }.eachCount()

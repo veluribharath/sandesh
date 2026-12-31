@@ -96,6 +96,9 @@ fun ConversationScreen(
     onSend: (text: String, subId: Int?, image: Uri?) -> Unit,
     onDelete: () -> Unit,
     onBlock: () -> Unit,
+    /** A business the user blocked: the menu offers "Unblock" instead. */
+    isBlocked: Boolean = false,
+    onUnblock: () -> Unit = {},
     onDeleteMessages: (List<Message>) -> Unit = {},
     initialSelection: Set<String> = emptySet(),
     /** "Move to spam" in the menu; null hides it. */
@@ -211,7 +214,11 @@ fun ConversationScreen(
                         IconButton(onClick = { menu = true }) { Sym(R.drawable.sym_more_vert, "More options") }
                         DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
                             // Android's block list holds phone numbers; an RCS brand's id can't go there.
-                            if (!isGroup && sender !is Sender.Agent) DropdownMenuItem(
+                            if (isBlocked) DropdownMenuItem(
+                                text = { Text("Unblock") },
+                                leadingIcon = { Sym(R.drawable.sym_block, null) },
+                                onClick = { menu = false; onUnblock() },
+                            ) else if (!isGroup && sender !is Sender.Agent) DropdownMenuItem(
                                 text = { Text("Block") },
                                 leadingIcon = { Sym(R.drawable.sym_block, null) },
                                 onClick = { menu = false; confirmBlock = true },
@@ -333,7 +340,15 @@ fun ConversationScreen(
         onDismissRequest = { confirmBlock = false },
         icon = { Sym(R.drawable.sym_block, null) },
         title = { Text("Block $name?") },
-        text = { Text("You won't get their messages or calls, and this conversation will be deleted" + (if (deleteToBin) " (it waits in Recently deleted for 30 days)" else "") + ". You can unblock them in Settings.") },
+        text = {
+            val bin = if (deleteToBin) " (it waits in Recently deleted for 30 days)" else ""
+            Text(
+                if (sender is Sender.Business) "Their texts will go to Spam without a sound, whichever ${sender.entity} sender ID they use. " +
+                    "Only one-time codes and alerts about your account or money will still reach you.\n\n" +
+                    "This conversation will be deleted$bin. You can unblock them in Settings."
+                else "You won't get their messages or calls, and this conversation will be deleted$bin. You can unblock them in Settings.",
+            )
+        },
         confirmButton = { TextButton(onClick = { confirmBlock = false; onBlock() }) { Text("Block") } },
         dismissButton = { TextButton(onClick = { confirmBlock = false }) { Text("Cancel") } },
     )

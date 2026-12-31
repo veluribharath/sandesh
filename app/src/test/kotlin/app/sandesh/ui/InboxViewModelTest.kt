@@ -229,4 +229,17 @@ class InboxViewModelTest {
         waitUntil { db.count("sms", "address = '+919811111111'") == 0 }
         assertEquals(setOf("+919811111111"), blocked.blocked)
     }
+
+    @Test fun blockingABusinessHidesItsOtherSenderIdAndUnblockingBringsItBack() {
+        app.sandesh.testing.FakeBlockedNumbersProvider.install()
+        val store = MessageStore(context)
+        store.insertIncoming("VM-HDFCBK", "Mega sale! Flat 50% off on gold loans. Apply now.", 4_000, null)
+        start(bin = false)
+        fun other() = vm.conversations.value?.firstOrNull { it.address == "VM-HDFCBK" }
+        waitUntil { other()?.isSpam == false }
+        vm.block("AX-HDFCBK", store.threadIdFor("AX-HDFCBK"))
+        waitUntil { db.count("sms", "address = 'AX-HDFCBK'") == 0 && other()?.isSpam == true }
+        vm.unblockBusiness("AX-HDFCBK")
+        waitUntil { other()?.isSpam == false }
+    }
 }

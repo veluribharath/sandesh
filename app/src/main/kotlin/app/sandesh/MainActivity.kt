@@ -301,6 +301,8 @@ class MainActivity : FragmentActivity() {
                         onOpenSpam = { screen = Screen.Spam(back = Screen.Settings) },
                         onOpenRecentlyDeleted = { screen = Screen.RecentlyDeleted },
                         onOpenLicenses = { screen = Screen.Licenses },
+                        blockedBusinesses = app.sandesh.data.SpamFilter.get(this@MainActivity).blockedBusinesses,
+                        onUnblockBusiness = { viewModel.unblockBusiness(app.sandesh.data.SpamFilter.addressOf(it)) },
                     )
                     is Screen.Thread -> key(s.threadId) {
                         val loaded by viewModel.messages.collectAsState()
@@ -320,6 +322,8 @@ class MainActivity : FragmentActivity() {
                             onDelete = { viewModel.delete(s.threadId); viewModel.close(); screen = s.back },
                             onDeleteMessages = viewModel::deleteMessages,
                             onBlock = { viewModel.block(s.address, s.threadId); viewModel.close(); screen = s.back },
+                            isBlocked = app.sandesh.data.SpamFilter.get(this@MainActivity).isBlocked(s.address),
+                            onUnblock = { viewModel.unblockBusiness(s.address) },
                             starred = if (prefs.isOn(Feature.STARS)) stars.keys else null,
                             onStar = viewModel::toggleStar,
                             focusKey = s.focusKey,

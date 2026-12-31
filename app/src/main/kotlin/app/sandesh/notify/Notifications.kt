@@ -85,6 +85,8 @@ object Notifications {
         ) return
         createChannels(context)
 
+        // A blocked business's adverts are silent even while its chat stays in the inbox for an alert.
+        if (!group && app.sandesh.data.SpamFilter.get(context).silences(chatAddress, body)) return
         // Likely scams go to the Spam folder without a sound or a notification.
         if (!group && app.sandesh.data.SpamFilter.get(context).verdict(chatAddress, body) {
                 app.sandesh.data.MessageStore(context).recentTexts(threadId)
