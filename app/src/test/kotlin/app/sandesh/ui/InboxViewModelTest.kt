@@ -98,6 +98,25 @@ class InboxViewModelTest {
         assertTrue(shadowOf(context.getSystemService(NotificationManager::class.java)).allNotifications.isEmpty())
     }
 
+    @Test fun comingBackToAnOpenChatReadsWhatArrivedMeanwhile() {
+        start(bin = false)
+        vm.open(friendThread)
+        waitUntil { db.count("sms", "thread_id = $friendThread AND read = 0") == 0 }
+        MessageStore(context).insertIncoming("+919811111111", "Still there?", 4_000, null)
+        Notifications.showIncoming(context, "+919811111111", "Still there?", friendThread)
+        vm.backInFront(friendThread)
+        waitUntil { db.count("sms", "thread_id = $friendThread AND read = 0") == 0 }
+        assertTrue(shadowOf(context.getSystemService(NotificationManager::class.java)).allNotifications.isEmpty())
+    }
+
+    @Test fun markingAChatReadInTheInboxClearsItsNotification() {
+        start(bin = false)
+        Notifications.showIncoming(context, "+919811111111", "Call me", friendThread)
+        vm.markRead(listOf(friendThread))
+        waitUntil { shadowOf(context.getSystemService(NotificationManager::class.java)).allNotifications.isEmpty() }
+        waitUntil { db.count("sms", "thread_id = $friendThread AND read = 0") == 0 }
+    }
+
     @Test fun oneRecipientGoesAsSmsAndAGroupAsMms() {
         start(bin = false)
         vm.send("+919811111111", "Yes, home now", subId = null)
