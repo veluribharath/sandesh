@@ -43,6 +43,32 @@ class VisibleChatTest {
 
     @After fun tearDown() = VisibleChat.resetForTests()
 
+    @Test fun aChatBeingLeftIsNotReadWhenSandeshComesBack() {
+        val owner = Owner()
+        var leaving = false
+        var read = 0
+        fun moveTo(state: Lifecycle.State) { compose.runOnUiThread { owner.lifecycle.currentState = state }; compose.waitForIdle() }
+        compose.runOnUiThread { owner.lifecycle.currentState = Lifecycle.State.RESUMED }
+        compose.setContent {
+            CompositionLocalProvider(LocalLifecycleOwner provides owner) { TrackVisibleChat(17, { leaving }) { read++ } }
+        }
+        compose.waitForIdle()
+        assertEquals(1, read)
+
+        // Another chat's notification was tapped: this one is still composed as Sandesh resumes.
+        moveTo(Lifecycle.State.STARTED)
+        leaving = true
+        moveTo(Lifecycle.State.RESUMED)
+        assertFalse(VisibleChat.isShowing(17))
+        assertEquals(1, read)
+
+        moveTo(Lifecycle.State.STARTED)
+        leaving = false
+        moveTo(Lifecycle.State.RESUMED)
+        assertTrue(VisibleChat.isShowing(17))
+        assertEquals(2, read)
+    }
+
     @Test fun onlyTheChatInFrontIsVisible() {
         val owner = Owner()
         var chat by mutableStateOf<Long?>(1L)

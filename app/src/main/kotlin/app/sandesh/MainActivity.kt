@@ -32,6 +32,7 @@ import app.sandesh.data.Contacts
 import app.sandesh.data.MessageStore
 import app.sandesh.notify.Notifications
 import app.sandesh.notify.TrackVisibleChat
+import app.sandesh.notify.VisibleChat
 import app.sandesh.security.BalanceLock
 import app.sandesh.settings.Feature
 import app.sandesh.settings.Prefs
@@ -317,7 +318,7 @@ class MainActivity : FragmentActivity() {
                         val messages = remember(loaded, s.threadId) { if (loaded.firstOrNull()?.threadId == s.threadId) loaded else emptyList() }
                         val conversations by viewModel.conversations.collectAsState()
                         LaunchedEffect(s.threadId) { viewModel.open(s.threadId) }
-                        TrackVisibleChat(s.threadId) { viewModel.backInFront(s.threadId) }
+                        TrackVisibleChat(s.threadId, isLeaving = { isLeaving(s.threadId) }) { viewModel.backInFront(s.threadId) }
                         ConversationScreen(
                             address = s.address,
                             messages = messages,
@@ -407,8 +408,17 @@ class MainActivity : FragmentActivity() {
         }
     }
 
+    /** The open chat, while the chat that replaces it is still being looked up. */
+    private var leavingThread: Long? = null
+
+    /** Whether [threadId]'s chat is only still composed: the screen has changed, or is about to. */
+    private fun isLeaving(threadId: Long) = leavingThread == threadId || (screen as? Screen.Thread)?.threadId != threadId
+
     private fun openThread(threadId: Long?, address: String?, draft: String, back: Screen = Screen.Inbox, focusKey: String? = null) {
         val store = MessageStore(this)
+        // From a notification, Android resumes the activity before the lookup below is done. That
+        // must not mark the chat that was open as read.
+        leavingThread = (screen as? Screen.Thread)?.threadId?.takeIf { it != threadId }
         lifecycleScope.launch {
             val (id, addr) = withContext(Dispatchers.IO) {
                 runCatching {
@@ -424,6 +434,13 @@ class MainActivity : FragmentActivity() {
                 screen = Screen.Thread(id, addr, draft, back = back, focusKey = focusKey)
             } else if (draft.isNotBlank()) {
                 screen = Screen.New(draft = draft)
+            }
+            // Still the same chat after all: if the activity has resumed, it is being read now.
+            val stayed = leavingThread?.takeIf { it == (screen as? Screen.Thread)?.threadId }
+            leavingThread = null
+            if (stayed != null && lifecycle.currentState == Lifecycle.State.RESUMED) {
+                VisibleChat.shown(stayed)
+                viewModel.backInFront(stayed)
             }
         }
     }
