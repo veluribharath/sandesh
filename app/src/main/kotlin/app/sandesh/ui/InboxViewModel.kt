@@ -322,9 +322,10 @@ class InboxViewModel(app: Application) : AndroidViewModel(app) {
 
     /** Deletes whole chats: into Recently deleted when that's on, otherwise for good. */
     private suspend fun removeThreads(ids: Collection<Long>): List<Long> {
-        ids.forEach { Notifications.cancelThread(getApplication(), it) }
-        if (useBin()) return toBin { bin.moveThreads(store, ids) }.orEmpty()
-        ids.forEach { runCatching { store.deleteThread(it) } }
+        // After the delete: a chat that couldn't be deleted keeps its notification.
+        val clear = { id: Long -> Notifications.cancelThread(getApplication(), id) }
+        if (useBin()) return toBin { bin.moveThreads(store, ids) }?.also { ids.forEach(clear) }.orEmpty()
+        ids.forEach { id -> runCatching { store.deleteThread(id) }.onSuccess { clear(id) } }
         return emptyList()
     }
 

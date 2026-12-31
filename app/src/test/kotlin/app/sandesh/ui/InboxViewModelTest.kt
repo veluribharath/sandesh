@@ -74,7 +74,8 @@ class InboxViewModelTest {
 
     private fun start(bin: Boolean): InboxViewModel {
         Prefs.get(context).setFeature(Feature.RECENTLY_DELETED, bin)
-        vm = androidx.lifecycle.ViewModelProvider(owner, androidx.lifecycle.ViewModelProvider.AndroidViewModelFactory.getInstance(context))[InboxViewModel::class.java]
+        // Not getInstance(): that keeps the first test's app, and its files, for every later test.
+        vm = androidx.lifecycle.ViewModelProvider(owner, androidx.lifecycle.ViewModelProvider.AndroidViewModelFactory(context))[InboxViewModel::class.java]
         waitUntil { vm.conversations.value?.size == 2 }
         return vm
     }
@@ -107,6 +108,49 @@ class InboxViewModelTest {
         vm.backInFront(friendThread)
         waitUntil { db.count("sms", "thread_id = $friendThread AND read = 0") == 0 }
         assertTrue(shadowOf(context.getSystemService(NotificationManager::class.java)).allNotifications.isEmpty())
+    }
+
+    private val shown get() = shadowOf(context.getSystemService(NotificationManager::class.java)).size()
+
+    @Test fun aChatThatIsntOpenIsLeftAloneWhenSandeshComesBack() {
+        start(bin = false)
+        vm.open(db.threadFor(listOf("AX-HDFCBK")))
+        waitUntil { db.count("sms", "read = 0") == 2 }
+        Notifications.showIncoming(context, "+919811111111", "Call me", friendThread)
+        vm.backInFront(friendThread)
+        Thread.sleep(200) // give a wrongly started read time to land
+        assertEquals(2, db.count("sms", "read = 0"))
+        assertEquals(1, shown)
+    }
+
+    @Test fun deletingAChatForGoodClearsItsNotification() {
+        start(bin = false)
+        Notifications.showIncoming(context, "+919811111111", "Call me", friendThread)
+        vm.deleteThreads(listOf(friendThread))
+        waitUntil { shown == 0 }
+        assertEquals(0, db.count("sms", "address = '+919811111111'"))
+    }
+
+    @Test fun movingAChatToRecentlyDeletedClearsItsNotification() {
+        start(bin = true)
+        Notifications.showIncoming(context, "+919811111111", "Call me", friendThread)
+        vm.deleteThreads(listOf(friendThread))
+        waitUntil { shown == 0 }
+        assertEquals(0, db.count("sms", "address = '+919811111111'"))
+    }
+
+    @Test fun aChatThatCouldntBeDeletedKeepsItsNotification() {
+        start(bin = true)
+        app.sandesh.data.RecentlyDeleted.get(context)
+        // Stands in for a full phone: the copy into Recently deleted fails.
+        android.database.sqlite.SQLiteDatabase.openDatabase(
+            context.getDatabasePath("recently_deleted.db").path, null, android.database.sqlite.SQLiteDatabase.OPEN_READWRITE,
+        ).use { it.execSQL("DROP TABLE batches") }
+        Notifications.showIncoming(context, "+919811111111", "Call me", friendThread)
+        vm.deleteThreads(listOf(friendThread))
+        waitUntil { org.robolectric.shadows.ShadowToast.getTextOfLatestToast().orEmpty().startsWith("Couldn't delete") }
+        assertEquals(1, shown)
+        assertEquals(2, db.count("sms", "address = '+919811111111'"))
     }
 
     @Test fun markingAChatReadInTheInboxClearsItsNotification() {

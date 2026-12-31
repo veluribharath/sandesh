@@ -180,11 +180,13 @@ class NotificationsTest {
         Notifications.showIncoming(context, "+919811111111", "Reached the station", threadId = 17)
         Notifications.showIncoming(context, "+919811111111", "Train is late", threadId = 17)
         Notifications.showIncoming(context, "+919822222222", "Other chat", threadId = 18)
-        // A person's text that sorts as a payment still joins the rest.
+        // Even once the person is moved to Bank, their texts join up.
+        SavedOverrides.move(context, listOf("+919811111111" to Category.PERSONAL), Category.TRANSACTIONS)
         Notifications.showIncoming(context, "+919811111111", "Rs.500 debited from A/c XX1234 on 01-12-25", threadId = 17)
         val n = all.single { it.texts!!.size > 1 }
         assertEquals(listOf("Reached the station", "Train is late", "Rs.500 debited from A/c XX1234 on 01-12-25"), n.texts)
         assertEquals("+919811111111", n.title)
+        assertEquals("transactions", n.channelId)
         assertEquals(listOf("Other chat"), all.single { it !== n }.texts)
 
         Notifications.cancelThread(context, 17)
@@ -227,6 +229,15 @@ class NotificationsTest {
         assertEquals(listOf("Private 0", "Private 1"), n.texts)
         assertEquals("New message", n.publicVersion.extras.getCharSequence(Notification.EXTRA_TITLE).toString())
         assertNull(n.publicVersion.texts)
+    }
+
+    @Test fun aBankOrShopShowsOnlyItsNewestText() {
+        for ((id, sender) in listOf(7L to "AX-HDFCBK-S", 8L to "AD-MYNTRA-P")) {
+            Notifications.showIncoming(context, sender, "Rs.499.00 debited from A/c XX1234", threadId = id)
+            Notifications.showIncoming(context, sender, "Rs.250.00 debited from A/c XX1234", threadId = id)
+        }
+        assertEquals(List(2) { "Rs.250.00 debited from A/c XX1234" }, all.map { it.extras.getCharSequence(Notification.EXTRA_TEXT).toString() })
+        assertTrue(all.all { it.texts == null })
     }
 
     @Test fun aChatOpenedMeanwhileKeepsNoNotification() {

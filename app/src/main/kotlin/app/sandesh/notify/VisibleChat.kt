@@ -1,6 +1,8 @@
 package app.sandesh.notify
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.lifecycle.compose.LifecycleResumeEffect
 
 /**
@@ -22,12 +24,20 @@ object VisibleChat {
     internal fun resetForTests() { threadId = null }
 }
 
-/** Keeps [VisibleChat] up to date while the chat [threadId] is composed. [onInFront] runs each time it comes in front. */
+/**
+ * Keeps [VisibleChat] up to date while the chat [threadId] is composed. [onInFront] runs each time
+ * it comes in front, unless [isLeaving]: tapping another chat's notification resumes Sandesh with
+ * this one still composed for a moment, and nobody has read it.
+ */
 @Composable
-fun TrackVisibleChat(threadId: Long, onInFront: () -> Unit) {
+fun TrackVisibleChat(threadId: Long, isLeaving: () -> Boolean = { false }, onInFront: () -> Unit) {
+    val leaving by rememberUpdatedState(isLeaving)
+    val inFront by rememberUpdatedState(onInFront)
     LifecycleResumeEffect(threadId) {
-        VisibleChat.shown(threadId)
-        onInFront()
+        if (!leaving()) {
+            VisibleChat.shown(threadId)
+            inFront()
+        }
         onPauseOrDispose { VisibleChat.hidden(threadId) }
     }
 }

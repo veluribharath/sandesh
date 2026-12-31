@@ -58,6 +58,7 @@ object Notifications {
     }
 
     /** Cancels a thread's notification cleanly (its code, its latest text and the legacy untagged one). */
+    @Synchronized // so a text being added to the notification can't bring back what was just cleared
     fun cancelThread(context: Context, threadId: Long) {
         val nm = NotificationManagerCompat.from(context)
         val id = idFor(threadId)
@@ -150,28 +151,32 @@ object Notifications {
         }
         builder.addAction(0, "Mark as read", actionIntent(context, NotificationActionReceiver.ACTION_MARK_READ, threadId, address, subId, mutable = false))
 
+        // The chat was opened while this was being put together: it's being read, so no sound either.
+        if (VisibleChat.isShowing(threadId)) return
         val nm = NotificationManagerCompat.from(context)
+        // Looked up before the lock: contacts can be slow, and opening a chat waits for the lock.
+        val groupTitle = if (group) splitRecipients(chatAddress).joinToString(", ") { Contacts.displayName(context, it) } else null
         when {
             otp != null -> nm.notify(TAG_OTP, id, builder.build())
             // Two texts can arrive on two threads at once; one at a time, so neither misses the other.
             group || category == Category.PERSONAL || SenderParser.parse(address) is Sender.Person -> synchronized(this) {
-                builder.setStyle(chatStyle(context, address, name, body, id, group, chatAddress))
+                builder.setStyle(chatStyle(context, address, name, body, id, groupTitle))
                 nm.notify(TAG_MESSAGE, id, builder.build())
             }
             else -> nm.notify(TAG_MESSAGE, id, builder.build())
         }
-        // The chat was opened while this was being put together: it has been read already.
+        // Or it was opened just now, during the call above.
         if (VisibleChat.isShowing(threadId)) cancelThread(context, threadId)
     }
 
     /** This text under the ones the chat's notification already shows, so none is lost when several arrive. */
     private fun chatStyle(
-        context: Context, address: String, name: String, body: String, id: Int, group: Boolean, chatAddress: String,
+        context: Context, address: String, name: String, body: String, id: Int, groupTitle: String?,
     ): NotificationCompat.MessagingStyle {
         val style = NotificationCompat.MessagingStyle(Person.Builder().setName("You").build())
-        if (group) {
+        if (groupTitle != null) {
             style.isGroupConversation = true
-            style.conversationTitle = splitRecipients(chatAddress).joinToString(", ") { Contacts.displayName(context, it) }
+            style.conversationTitle = groupTitle
         }
         // Read back from the notification itself: once it's swiped away or the chat is read,
         // the next text starts afresh. Android keeps the newest 25.
