@@ -72,11 +72,11 @@ class InboxViewModelTest {
         throw AssertionError("condition not met in time")
     }
 
-    private fun start(bin: Boolean, chats: Int = 2): InboxViewModel {
+    private fun start(bin: Boolean): InboxViewModel {
         Prefs.get(context).setFeature(Feature.RECENTLY_DELETED, bin)
-        // Not getInstance(): it keeps the first test's app, so every test would share that one's databases.
+        // Not getInstance(): that keeps the first test's app, and its files, for every later test.
         vm = androidx.lifecycle.ViewModelProvider(owner, androidx.lifecycle.ViewModelProvider.AndroidViewModelFactory(context))[InboxViewModel::class.java]
-        waitUntil { vm.conversations.value?.size == chats }
+        waitUntil { vm.conversations.value?.size == 2 }
         return vm
     }
 
@@ -222,8 +222,9 @@ class InboxViewModelTest {
     private fun blockABusiness(bin: Boolean) {
         app.sandesh.testing.FakeBlockedNumbersProvider.install()
         val store = MessageStore(context)
+        start(bin)
         store.insertIncoming("VM-HDFCBK", "Mega sale! Flat 50% off on gold loans. Apply now.", 4_000, null)
-        start(bin, chats = 3)
+        vm.reload()
         fun chat(address: String) = vm.conversations.value?.firstOrNull { it.address == address }
         waitUntil { chat("VM-HDFCBK")?.isSpam == false && chat("AX-HDFCBK") != null }
         vm.block("AX-HDFCBK", store.threadIdFor("AX-HDFCBK"))
