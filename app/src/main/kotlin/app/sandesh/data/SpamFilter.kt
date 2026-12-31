@@ -52,8 +52,9 @@ class SpamFilter private constructor(private val context: Context, private val s
         val keys = keys(address)
         // A blocked business's codes and account alerts still show, and a chat holding a recent one
         // stays in the inbox: the advert after a debit alert must not take the alert away with it.
+        // (The texts are newest first and start with this one.)
         if (isBlocked(address) && !BlockedBusiness.getsThrough(address, body) &&
-            earlier().none { BlockedBusiness.getsThrough(address, it) }
+            earlier().withIndex().none { (i, text) -> BlockedBusiness.keepsChat(address, text, textsSince = i) }
         ) return SpamVerdict(BLOCKED_REASON)
         if (keys.any { it in notSpam }) return null
         if (keys.any { it in reported }) return SpamVerdict(REPORTED_REASON)
@@ -80,9 +81,12 @@ class SpamFilter private constructor(private val context: Context, private val s
      */
     fun block(address: String): Map<String, Mark> = if (isBusiness(address)) set(listOf(address), Mark.BLOCKED) else emptyMap()
 
-    fun unblock(address: String): Map<String, Mark> = if (isBlocked(address)) set(listOf(address), Mark.NONE) else emptyMap()
+    fun unblock(address: String): Map<String, Mark> = synchronized(this) {
+        if (isBlocked(address)) set(listOf(address), Mark.NONE) else emptyMap()
+    }
 
-    fun isBlocked(address: String): Boolean = SenderKey.of(address) in blocked
+    /** Never a group: its members' sender IDs may all be one business's. */
+    fun isBlocked(address: String): Boolean = !isGroup(address) && SenderKey.of(address) in blocked
 
     /** The sender names (HDFCBK) of the blocked businesses. */
     val blockedBusinesses: List<String> get() = blocked.map { it.removePrefix("biz:") }.sorted()
@@ -118,15 +122,17 @@ class SpamFilter private constructor(private val context: Context, private val s
     /** Clears every key this sender may be saved under, then saves [mark] under its [SenderKey]. */
     private fun put(address: String, mark: Mark) {
         val keys = keys(address)
-        notSpam = notSpam - keys
-        reported = reported - keys
-        blocked = blocked - keys
+        val key = SenderKey.of(address)
+        // Added to its new set first: a text arriving meanwhile must not find the sender in none.
         when (mark) {
-            Mark.SPAM -> reported = reported + SenderKey.of(address)
-            Mark.NOT_SPAM -> notSpam = notSpam + SenderKey.of(address)
-            Mark.BLOCKED -> blocked = blocked + SenderKey.of(address)
+            Mark.SPAM -> reported = reported - keys + key
+            Mark.NOT_SPAM -> notSpam = notSpam - keys + key
+            Mark.BLOCKED -> blocked = blocked - keys + key
             Mark.NONE -> Unit
         }
+        if (mark != Mark.NOT_SPAM) notSpam = notSpam - keys
+        if (mark != Mark.SPAM) reported = reported - keys
+        if (mark != Mark.BLOCKED) blocked = blocked - keys
     }
 
     private fun save() {

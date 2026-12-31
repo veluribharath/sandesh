@@ -138,6 +138,33 @@ class ReceiversTest {
         assertEquals("another business is untouched", 1, notifications.size)
     }
 
+    @Test fun blockingABusinessClearsAllItsOldBlocksAndNobodyElses() {
+        val phoneList = FakeBlockedNumbersProvider.install("AD-HDFCBK", "VM-HDFCBK", "+919899999999", "VM-ICICIB")
+        assertTrue(app.sandesh.data.Blocking.block(context, "AX-HDFCBK"))
+        assertEquals(setOf("+919899999999", "VM-ICICIB"), phoneList.blocked)
+    }
+
+    @Test fun anAlertKeepsABlockedChatInTheInboxAndACodeOnlyBriefly() {
+        app.sandesh.data.Blocking.block(context, "AD-HDFCBK")
+        sms("AD-HDFCBK", "482913 is your OTP for login. Do not share it with anyone.")
+        sms("AD-HDFCBK", advert)
+        assertFalse("the code is still wanted", chat("AD-HDFCBK").isSpam)
+        sms("AD-HDFCBK", advert)
+        assertTrue(chat("AD-HDFCBK").isSpam)
+        sms("VM-HDFCBK", "Rs.2000 debited from A/c XX1234 on 05-12-26 to SWIGGY.")
+        repeat(3) { sms("VM-HDFCBK", advert) }
+        assertFalse(chat("VM-HDFCBK").isSpam)
+    }
+
+    @Test fun aGroupIsNeverABlockedBusiness() {
+        app.sandesh.data.Blocking.block(context, "AD-HDFCBK")
+        val spam = app.sandesh.data.SpamFilter.get(context)
+        assertTrue(spam.isBlocked("VM-HDFCBK"))
+        assertFalse(spam.isBlocked("AD-HDFCBK, VM-HDFCBK"))
+        spam.report(listOf("AD-HDFCBK"))
+        assertTrue("moved, not in both", !spam.isBlocked("AD-HDFCBK") && spam.unblock("AD-HDFCBK").isEmpty())
+    }
+
     @Test fun aBlockedBanksCodesAndAlertsStillArrive() {
         app.sandesh.data.Blocking.block(context, "AD-HDFCBK")
         sms("AD-HDFCBK", "482913 is your OTP for login. Do not share it with anyone.")
@@ -330,6 +357,19 @@ class ReceiversTest {
         assertEquals(0, db.count("pdu"))
         assertTrue(notifications.isEmpty())
         assertFalse(file.exists())
+    }
+
+    /** A blocked business's MMS is kept, like its texts: silent in Spam, unless it's an alert. */
+    @Test fun aBlockedBusinesssMmsIsSilentUnlessItIsAnAlert() {
+        app.sandesh.data.Blocking.block(context, "AD-HDFCBK")
+        fun mms(text: String) = downloaded(MmsPdus.retrieveConf("VM-HDFCBK", emptyList(), listOf(MmsPart("text/plain", text.toByteArray(), Charsets.UTF8))))
+        mms(advert)
+        assertEquals(1, db.count("pdu"))
+        assertTrue(notifications.isEmpty())
+        assertEquals(app.sandesh.data.SpamFilter.BLOCKED_REASON, chat("VM-HDFCBK").spamReason)
+        mms("Rs.2000 debited from A/c XX1234 on 05-12-26 to SWIGGY.")
+        assertEquals(1, notifications.size)
+        assertFalse(chat("VM-HDFCBK").isSpam)
     }
 
     @Test fun aDownloadNamingAFileOutsideOurFolderIsRefused() {

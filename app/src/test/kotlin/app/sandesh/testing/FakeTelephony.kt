@@ -283,6 +283,8 @@ class FakeTelephonyProvider : ContentProvider() {
  */
 class FakeBlockedNumbersProvider : ContentProvider() {
     val blocked = mutableSetOf<String>()
+    private val ids = LinkedHashMap<String, Long>()
+    private fun idOf(number: String) = ids.getOrPut(number) { ids.size + 1L }
 
     override fun call(method: String, arg: String?, extras: Bundle?): Bundle = Bundle().apply {
         when (method) {
@@ -292,19 +294,19 @@ class FakeBlockedNumbersProvider : ContentProvider() {
     }
 
     override fun onCreate() = true
-    /** Rows are numbered by their place in the list, from 1. */
+    /** A row keeps its id when others go, as in a real table. */
     override fun query(uri: Uri, p: Array<out String>?, s: String?, a: Array<out String>?, o: String?): Cursor? =
         android.database.MatrixCursor(arrayOf("_id", "original_number")).apply {
-            blocked.forEachIndexed { i, number -> addRow(arrayOf<Any>(i + 1L, number)) }
+            blocked.forEach { number -> addRow(arrayOf<Any>(idOf(number), number)) }
         }
     override fun insert(uri: Uri, values: ContentValues?): Uri? {
         val number = values?.getAsString("original_number") ?: return null
         blocked += number
-        return ContentUris.withAppendedId(uri, blocked.size.toLong())
+        return ContentUris.withAppendedId(uri, idOf(number))
     }
     override fun update(uri: Uri, values: ContentValues?, s: String?, a: Array<out String>?) = 0
     override fun delete(uri: Uri, s: String?, a: Array<out String>?): Int {
-        val number = blocked.elementAtOrNull(ContentUris.parseId(uri).toInt() - 1) ?: return 0
+        val number = blocked.firstOrNull { idOf(it) == ContentUris.parseId(uri) } ?: return 0
         blocked -= number
         return 1
     }

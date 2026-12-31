@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.DropdownMenu
@@ -358,8 +359,7 @@ private fun BlockedBusinessesRow(businesses: List<String>, onUnblock: (String) -
                 item {
                     Text("Their texts go to Spam without a sound. Only one-time codes and alerts about your account or money still reach you.")
                 }
-                items(businesses.size) { i ->
-                    val entity = businesses[i]
+                items(businesses, key = { it }) { entity ->
                     val name = app.sandesh.core.SenderNames.friendly(entity)
                     Row(Modifier.fillMaxWidth().padding(top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) {
