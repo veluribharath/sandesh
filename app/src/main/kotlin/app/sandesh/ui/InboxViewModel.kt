@@ -32,8 +32,10 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -203,7 +205,8 @@ class InboxViewModel(app: Application) : AndroidViewModel(app) {
         }
         searchJob = viewModelScope.launch(Dispatchers.IO) {
             delay(150) // wait until typing pauses; FTS4 itself is sub-10ms
-            val hits = runCatching { store.searchMessages(query) }.getOrDefault(emptyList())
+            val hits = runCatching { store.searchMessages(query, cancelled = { !isActive }) }.getOrDefault(emptyList())
+            ensureActive() // the user typed on or closed the search: these are no longer the results
             _found.value = hits
             _searchHits.value = hits.map { it.threadId }.toSet()
         }

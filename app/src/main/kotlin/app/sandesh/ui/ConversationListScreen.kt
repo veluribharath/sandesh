@@ -206,15 +206,15 @@ fun ConversationListScreen(
         if (query.isBlank()) emptyList()
         else conversations.orEmpty().filter {
             searchHits.orEmpty().contains(it.threadId) || it.recipients.any { r -> NumberSearch.isPhone(query, r) } ||
-                (it.name?.contains(query, ignoreCase = true) ?: it.recipients.any { r -> Contacts.displayName(context, r).contains(query, ignoreCase = true) })
+                (it.name?.let { n -> NumberSearch.inName(query, n) } ?: it.recipients.any { r -> NumberSearch.inName(query, Contacts.displayName(context, r)) })
         }
     }
     // Search finds chats by name or number, and every single message that has the words.
     val chatsByName = remember(conversations, query) {
         if (query.isBlank()) emptyList()
         else conversations.orEmpty().filter {
-            it.address.contains(query, ignoreCase = true) || it.recipients.any { r -> NumberSearch.isPhone(query, r) } ||
-                (it.name?.contains(query, ignoreCase = true) ?: it.recipients.any { r -> Contacts.displayName(context, r).contains(query, ignoreCase = true) })
+            it.recipients.any { r -> if (NumberSearch.isPhoneAddress(r)) NumberSearch.isPhone(query, r) else r.contains(query, ignoreCase = true) } ||
+                (it.name?.let { n -> NumberSearch.inName(query, n) } ?: it.recipients.any { r -> NumberSearch.inName(query, Contacts.displayName(context, r)) })
         }
     }
     // The FAB shrinks to an icon while scrolling down a long list.
@@ -940,7 +940,7 @@ private fun MessageHit(m: Message, chat: Conversation?, query: String, starred: 
                 Text(dayLabel(m.date), style = MaterialTheme.typography.labelMedium, color = colors.onSurfaceVariant)
             }
             Text(
-                highlight(excerpt(m.body, query), query, colors.tertiaryContainer, colors.onTertiaryContainer),
+                remember(m.body, query, colors) { highlight(excerpt(m.body, query), query, colors.tertiaryContainer, colors.onTertiaryContainer) },
                 style = MaterialTheme.typography.bodyMedium,
                 color = colors.onSurfaceVariant,
                 maxLines = 3,

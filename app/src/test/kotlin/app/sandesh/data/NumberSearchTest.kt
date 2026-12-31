@@ -54,6 +54,7 @@ class NumberSearchTest {
         assertEquals(hits, find("45000"))
         assertEquals(hits, find("45,000"))
         assertEquals(hits, find(" 45,000 "))
+        assertEquals("a comma still being typed", hits, find("45,000,"))
     }
 
     @Test fun findsLakhsInIndianOrWesternGrouping() {
@@ -97,6 +98,25 @@ class NumberSearchTest {
         val wanted = sms("Rs 45,000 credited")
         repeat(20) { sms("Rs 1,45,000 credited, part $it") }
         assertEquals(setOf(wanted), find("45000", limit = 5))
+    }
+
+    @Test fun symbolsWithAnAmountDoNotFindLargerAmounts() {
+        val debit = sms("Rs.45,000.00 debited")
+        val rupee = sms("Paid \u20B945,000 for rent")
+        repeat(5) { sms("Rs.1,45,000.00 debited, part $it"); sms("Paid \u20B945,000,000 for property, part $it") }
+        listOf("45000.00", "45,000.00", "Rs.45000", "Rs.45,000").forEach { assertEquals(it, setOf(debit), find(it, limit = 3)) }
+        listOf("\u20B945000", "\u20B945,000").forEach { assertEquals(it, setOf(rupee), find(it, limit = 3)) }
+    }
+
+    @Test fun looksPastTheFirstPageOfNearMisses() {
+        val wanted = sms("Rs 45,000 and Rs 10,000 credited")
+        repeat(800) { sms("Rs 1,45,000 and Rs 1,10,000 credited, part $it") }
+        for (q in listOf("45000", "45000 10000", "Rs.45000", "Rs 45000")) {
+            assertEquals(q, if (q == "Rs.45000") emptySet<String>() else setOf(wanted), find(q))
+        }
+        var asked = 0
+        assertTrue(store.searchMessages("45000", cancelled = { asked++ >= 1 }).isEmpty())
+        assertEquals("stops between pages", 2, asked)
     }
 
     @Test fun amountSearchKeepsTheIndexAsItIs() {

@@ -137,9 +137,9 @@ class MessageStore(private val context: Context) {
     }
 
     /** Messages (SMS and MMS) containing [text], newest first, via local FTS4 index. */
-    fun searchMessages(text: String, limit: Int = 300): List<Message> {
+    fun searchMessages(text: String, limit: Int = 300, cancelled: () -> Boolean = { false }): List<Message> {
         ensureIndexed()
-        return index.searchMessages(text, limit)
+        return index.searchMessages(text, limit, cancelled)
     }
 
     private fun ensureIndexed() {
