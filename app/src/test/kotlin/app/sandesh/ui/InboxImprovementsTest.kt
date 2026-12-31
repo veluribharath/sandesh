@@ -85,7 +85,7 @@ class InboxImprovementsTest {
                 if (shown) ConversationListScreen(chats, emptySet(), { lastSearch = it }, {}, {}, place = place)
             }
         }
-        compose.onNodeWithContentDescription("Bank, 1 unread").performClick()
+        compose.onNodeWithContentDescription("${Category.TRANSACTIONS.label}, 1 unread").performClick()
         compose.waitForIdle()
         shown = false // opened a chat
         compose.waitForIdle()
@@ -139,7 +139,7 @@ class InboxImprovementsTest {
         compose.setContent {
             SandeshTheme(Prefs.inMemory()) { if (shown) ConversationListScreen(chats, null, {}, {}, {}) }
         }
-        compose.onNodeWithContentDescription("Bank, 1 unread").performClick()
+        compose.onNodeWithContentDescription("${Category.TRANSACTIONS.label}, 1 unread").performClick()
         shown = false; compose.waitForIdle()
         shown = true; compose.waitForIdle()
         compose.onNodeWithText("Reached Hyderabad", substring = true).assertIsDisplayed()
@@ -154,10 +154,10 @@ class InboxImprovementsTest {
                 ConversationListScreen(chats + spam, null, {}, {}, {}, onOpenSpam = { openedSpam = true }, tabStyle = TabStyle.FIXED)
             }
         }
-        listOf("Personal, 2 unread", "Bank, 1 unread", "OTPs, 1 unread", "Deals, 1 unread").forEach {
+        listOf("Personal, 2 unread", "${Category.TRANSACTIONS.label}, 1 unread", "OTPs, 1 unread", "Deals, 1 unread").forEach {
             compose.onNodeWithContentDescription(it).assertIsDisplayed()
         }
-        compose.onNodeWithText("Bank").assertIsDisplayed()
+        compose.onNodeWithText(Category.TRANSACTIONS.label).assertIsDisplayed()
         compose.onNodeWithText("Deals").assertIsDisplayed()
         compose.onNodeWithContentDescription("Deals, 1 unread").performClick()
         compose.onNodeWithText("Flat 60% off", substring = true).assertIsDisplayed()
