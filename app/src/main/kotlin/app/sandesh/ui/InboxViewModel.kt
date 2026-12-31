@@ -34,6 +34,7 @@ import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -92,6 +93,8 @@ class InboxViewModel(app: Application) : AndroidViewModel(app) {
     /** Words that couldn't be sent and so aren't in the chat, for the message box to take back. */
     val unsent: StateFlow<Unsent?> = _unsent
     fun unsentShown() { _unsent.value = null }
+    /** The chat was deleted or blocked before its words were shown: a new chat there mustn't get them. */
+    private fun forgetUnsent(address: String) { _unsent.update { if (it?.address == address) null else it } }
     /** What the last "Move to category" changed, so the snackbar can undo it without racing IO/Main. */
     private var lastMove: Deferred<Map<String, app.sandesh.core.CategoryOverride?>>? = null
 
@@ -305,7 +308,7 @@ class InboxViewModel(app: Application) : AndroidViewModel(app) {
     /** Block the sender (Android then drops their SMS and calls) and remove the conversation. */
     fun block(address: String, threadId: Long) {
         viewModelScope.launch(Dispatchers.IO) {
-            if (app.sandesh.data.Blocking.block(getApplication(), address).also { if (it) drafts.save(address, "") }) {
+            if (app.sandesh.data.Blocking.block(getApplication(), address).also { if (it) { drafts.save(address, ""); forgetUnsent(address) } }) {
                 removeThreads(listOf(threadId)) // only once the block has really taken effect
             } else {
                 withContext(Dispatchers.Main) {
@@ -359,7 +362,7 @@ class InboxViewModel(app: Application) : AndroidViewModel(app) {
         // A chat that couldn't be deleted keeps its draft.
         val gone = written.filter { (id) -> runCatching { store.messages(id).isEmpty() }.getOrDefault(false) }
             .associate { (_, address, text) -> address to text }
-        gone.keys.forEach { drafts.save(it, "") }
+        gone.keys.forEach { drafts.save(it, ""); forgetUnsent(it) }
         return DeletedChats(batches, gone)
     }
 

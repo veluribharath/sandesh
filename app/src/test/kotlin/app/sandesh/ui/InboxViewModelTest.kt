@@ -74,7 +74,7 @@ class InboxViewModelTest {
 
     private fun start(bin: Boolean): InboxViewModel {
         Prefs.get(context).setFeature(Feature.RECENTLY_DELETED, bin)
-        // A new factory each time: getInstance() keeps the first test's app, and so its drafts and deleted chats.
+        // Not getInstance(): that keeps the first test's app, and its files, for every later test.
         vm = androidx.lifecycle.ViewModelProvider(owner, androidx.lifecycle.ViewModelProvider.AndroidViewModelFactory(context))[InboxViewModel::class.java]
         waitUntil { vm.conversations.value?.size == 2 }
         return vm
@@ -274,6 +274,9 @@ class InboxViewModelTest {
         waitUntil { vm.unsent.value?.text == "See you at 7" }
         waitUntil { app.sandesh.data.Drafts.get(context).of("+919811111111") == "See you at 7" }
         assertEquals(0, db.count("pdu"))
+        // Never shown, and then the chat goes: they must not turn up in a later chat with the same person.
+        vm.deleteThreads(listOf(friendThread))
+        waitUntil { vm.unsent.value == null }
     }
 
     @Test fun searchFindsEveryMatchingMessage() {
