@@ -101,10 +101,11 @@ object NumberSearch {
         // \u20B945,000 in \u20B945,000,000. (Inside the query, the characters around it see to that.)
         val startsWithAmount = amounts.firstOrNull()?.let { it.range.first == 0 && it.groupValues[1].isEmpty() } == true
         val endsWithAmount = amounts.lastOrNull()?.range?.last == q.lastIndex
+        val typedComplete = endsWithAmount && ',' in amounts.last().groupValues[2]
         val found = ArrayList<IntRange>()
         for (spelling in spellings(q)) {
             // Digits typed without commas may still be being typed, as in [Amount].
-            val complete = ',' in spelling.takeLastWhile { it.isDigit() || it == ',' }
+            val complete = typedComplete || ',' in spelling.takeLastWhile { it.isDigit() || it == ',' }
             var i = text.indexOf(spelling, ignoreCase = true)
             while (i >= 0) {
                 val end = i + spelling.length
@@ -136,7 +137,7 @@ object NumberSearch {
         val withCode = '+' in query || typed.startsWith("00")
         if (withCode && start.length >= 4 || start.length >= 6) {
             if (number.startsWith(start)) return true
-            if (withCode && number.length == LOCAL_DIGITS && (1..3).any { start.length - it >= 6 && local.startsWith(start.drop(it)) }) return true
+            if (withCode && number.trimStart('0').length == LOCAL_DIGITS && (1..3).any { start.length - it >= 6 && local.startsWith(start.drop(it)) }) return true
         }
         if (typed.length > LOCAL_DIGITS) return false
         return local.startsWith(start) || (typed.length >= 4 && number.endsWith(typed)) || (typed.length >= 6 && typed in number)

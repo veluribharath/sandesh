@@ -44,7 +44,7 @@ class NumberSearchTest {
         val whole = "+91 98111 11111"
         for (n in 6..whole.length) assertTrue(NumberSearch.isPhone(whole.take(n), "+919811111111"), whole.take(n))
         for (q in listOf("0091 98111 1111", "919811111", "+91-98111-1111")) assertTrue(NumberSearch.isPhone(q, "+919811111111"), q)
-        assertTrue(NumberSearch.isPhone("+91 98111 1111", "98111 11111"))
+        for (saved in listOf("98111 11111", "09811111111")) assertTrue(NumberSearch.isPhone("+91 98111 1111", saved), saved)
         assertTrue(NumberSearch.isPhone("+44 7911 12345", "+447911123456"))
         for (q in listOf("+91", "9198", "91981", "+91 98112 1111", "+91 98111 111112")) {
             assertFalse(NumberSearch.isPhone(q, "+919811111111"), q)
@@ -75,6 +75,10 @@ class NumberSearchTest {
         assertFalse(NumberSearch.hasAsTyped("Rs 145000.00", "45000.00"))
         assertTrue(NumberSearch.hasAsTyped("Paid \u20B945,000, thanks", "\u20B945000"))
         assertTrue(NumberSearch.hasAsTyped("Paid Rs45,000.00", "45000.00"))
+        // Typed with commas, the amount is complete; without, more digits may follow.
+        assertFalse(NumberSearch.hasAsTyped("Paid \u20B9450000", "\u20B945,000"))
+        assertTrue(NumberSearch.hasAsTyped("Paid \u20B9450000", "\u20B945000"))
+        assertEquals(listOf("paid 45,000"), found("paid 450000; paid 45,000", "paid 45,000"))
     }
 
     @Test fun aCommaAfterAnAmountIsNotPartOfIt() {
