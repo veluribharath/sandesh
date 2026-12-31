@@ -182,8 +182,12 @@ class FakeTelephonyProvider : ContentProvider() {
             else -> 0
         }.also { if (it > 0) changed(uri) }
 
+    /** Makes deletes by selection throw, as when the SMS role was just taken away. */
+    @Volatile var refuseDeletes = false
+
     @Synchronized
     override fun delete(uri: Uri, selection: String?, args: Array<out String>?): Int {
+        if (refuseDeletes && selection != null) throw SecurityException("not the default SMS app")
         db.beginTransaction()
         try {
             return deleteRows(uri, selection, args).also { db.setTransactionSuccessful(); if (it > 0) changed(uri) }

@@ -143,6 +143,13 @@ class MmsStore(private val context: Context) {
         arrayOf(mmsId.toString(), BOX_FAILED.toString()),
     ) > 0
 
+    fun isFailed(mmsId: Long): Boolean = runCatching {
+        resolver.query(
+            Telephony.Mms.CONTENT_URI, arrayOf(Telephony.Mms._ID),
+            "${Telephony.Mms._ID} = ? AND ${Telephony.Mms.MESSAGE_BOX} = ?", arrayOf(mmsId.toString(), BOX_FAILED.toString()), null,
+        )?.use { it.count > 0 }
+    }.getOrNull() ?: false
+
     /** Who sent an incoming MMS. */
     fun sender(mmsId: Long): String? {
         return runCatching {

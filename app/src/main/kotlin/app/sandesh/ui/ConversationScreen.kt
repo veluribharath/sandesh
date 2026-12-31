@@ -117,6 +117,9 @@ fun ConversationScreen(
     onTextChange: (String) -> Unit = {},
     /** "Send again" under a message that failed; null hides it. */
     onResend: ((Message, subId: Int?) -> Unit)? = null,
+    /** Words that couldn't be sent, to put back in the empty box; [onUnsentShown] once they have been seen to. */
+    unsent: String? = null,
+    onUnsentShown: () -> Unit = {},
 ) {
     val context = LocalContext.current
     val sims = remember { activeSims(context) }
@@ -151,10 +154,16 @@ fun ConversationScreen(
     // was, so a new message keeps you at the bottom but older rows loading in don't strand you.
     var lastIndexSeen by remember { mutableStateOf(-1) }
     // A message sent again moves to the end of the chat: follow it there, from wherever it was.
-    var followResend by remember { mutableStateOf(false) }
+    // While the failed one is still here nothing was sent (its photo is gone, say), so stay put.
+    var followResend by remember { mutableStateOf<String?>(null) }
     val lastKey = rows.lastOrNull()?.key
     LaunchedEffect(lastKey) {
-        if (followResend && lastKey != null) { followResend = false; listState.scrollToItem(rows.lastIndex) }
+        if (followResend != null && lastKey != null && rows.none { it.key == followResend }) { followResend = null; listState.scrollToItem(rows.lastIndex) }
+    }
+    LaunchedEffect(unsent) {
+        if (unsent == null) return@LaunchedEffect
+        if (text.isBlank()) text = unsent
+        onUnsentShown()
     }
     LaunchedEffect(rows.size, focusKey) {
         if (rows.isEmpty()) { didInitialScroll = false; lastIndexSeen = -1; return@LaunchedEffect }
@@ -311,7 +320,7 @@ fun ConversationScreen(
                             onClick = { if (selecting) selected = selected.toggle(row.key) },
                             onLongClick = { selected = selected.toggle(row.key) },
                             onResend = if (onResend == null || !canReply || selecting) null else ({
-                                followResend = true
+                                followResend = row.key
                                 onResend(row.m, sim?.subId)
                             }),
                         )

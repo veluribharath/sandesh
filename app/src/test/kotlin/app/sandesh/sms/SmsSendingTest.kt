@@ -134,6 +134,28 @@ class SmsSendingTest {
         assertEquals(1, db.count("sms"))
     }
 
+    @Test fun aMessageThatWasNotDeliveredCanBeSentAgain() {
+        val uri = outgoing()
+        context.contentResolver.update(uri, android.content.ContentValues().apply {
+            put(Telephony.Sms.TYPE, Telephony.Sms.MESSAGE_TYPE_SENT); put(Telephony.Sms.STATUS, Telephony.Sms.STATUS_FAILED)
+        }, null, null)
+        assertTrue(SmsSender.send(context, "+919811111111", "Hello", replaces = ContentUris.parseId(uri)))
+        assertEquals(Telephony.Sms.MESSAGE_TYPE_OUTBOX.toString(), onlyRow()["type"])
+        assertEquals(1, RecordingSmsManager.texts.size)
+    }
+
+    @Test fun ifTheFailedOneCannotBeRemovedNothingIsLeftSending() {
+        RecordingSmsManager.refuse = true
+        SmsSender.send(context, "+919811111111", "Hello")
+        val old = onlyRow()["_id"]!!
+        RecordingSmsManager.refuse = false
+        db.refuseDeletes = true
+        SmsSender.send(context, "+919811111111", "Hello", replaces = old.toLong())
+        assertEquals(old, onlyRow()["_id"])
+        assertEquals(Telephony.Sms.MESSAGE_TYPE_FAILED.toString(), onlyRow()["type"])
+        assertTrue(RecordingSmsManager.texts.isEmpty())
+    }
+
     @Test fun sendingAgainThatFailsKeepsTheMessageToTryOnceMore() {
         RecordingSmsManager.refuse = true
         SmsSender.send(context, "+919811111111", "Hello")

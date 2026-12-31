@@ -2,6 +2,8 @@ package app.sandesh.data
 
 import android.content.Context
 import android.content.SharedPreferences
+import android.os.Handler
+import android.os.Looper
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -14,15 +16,24 @@ import androidx.compose.runtime.setValue
  * someone else, and a draft must never turn up in another person's chat.
  */
 class Drafts private constructor(private val sp: SharedPreferences) {
-    private var all by mutableStateOf(sp.all.mapNotNull { (k, v) -> (v as? String)?.let { k to it } }.toMap())
+    private val mainHandler = Handler(Looper.getMainLooper())
+    @Volatile private var all: Map<String, String> = sp.all.mapNotNull { (k, v) -> (v as? String)?.let { k to it } }.toMap()
+    /** The same, for the screens to watch; changed only on the main thread, as in [Starred]. */
+    private var shown by mutableStateOf(all)
 
     /** What was being written to [address] (several joined by ", " for a group), or null. */
-    fun of(address: String): String? = if (all.isEmpty()) null else all[key(address)]
+    fun of(address: String): String? {
+        val drafts = if (onMain()) shown else all
+        return if (drafts.isEmpty()) null else drafts[key(address)]
+    }
+
+    private fun onMain() = Looper.myLooper() == Looper.getMainLooper()
 
     /** Remembers [text] for this chat; blank forgets it. */
     @Synchronized
     fun save(address: String, text: String) {
         val key = key(address)
+        if (key.isEmpty()) return
         if (text.isBlank()) {
             if (key !in all) return
             all = all - key
@@ -31,11 +42,13 @@ class Drafts private constructor(private val sp: SharedPreferences) {
             all = all + (key to text)
             sp.edit().putString(key, text).apply()
         }
+        if (onMain()) shown = all else mainHandler.post { shown = all }
     }
 
     /** [text] was sent. Text that came from a link in another app leaves the user's own draft alone. */
+    @Synchronized
     fun sent(address: String, text: String) {
-        if (of(address)?.trim() == text.trim()) save(address, "")
+        if (all[key(address)]?.trim() == text.trim()) save(address, "")
     }
 
     companion object {

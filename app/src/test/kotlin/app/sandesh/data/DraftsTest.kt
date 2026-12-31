@@ -40,6 +40,8 @@ class DraftsTest {
     @Test fun clearingTheBoxForgetsTheDraft() {
         drafts.save("+919811111111", "Hi")
         drafts.save("+919811111111", " ")
+        drafts.save("", "To nobody")
+        assertNull(drafts.of(""))
         Drafts.resetForTests()
         assertNull(drafts.of("+919811111111"))
     }
