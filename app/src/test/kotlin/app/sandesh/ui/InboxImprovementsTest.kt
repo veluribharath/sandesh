@@ -122,9 +122,11 @@ class InboxImprovementsTest {
             compose.waitForIdle()
             compose.onNodeWithText("Amma").assertIsDisplayed()
         }
-        query = "45000"
-        compose.waitForIdle()
-        compose.onNodeWithText("Amma").assertDoesNotExist()
+        for (new in listOf(false, true)) for (q in listOf("45000", "81111")) {
+            query = q; newSearch = new
+            compose.waitForIdle()
+            compose.onNodeWithText("Amma").assertDoesNotExist()
+        }
     }
 
     @Test fun startingASearchOpensTheKeyboard() {

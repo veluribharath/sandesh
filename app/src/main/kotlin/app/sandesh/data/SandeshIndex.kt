@@ -155,8 +155,9 @@ class SandeshIndex private constructor(private val context: Context) {
     /**
      * Instant full-text search using FTS4 with LIKE fallback for punctuation/currency queries.
      * Amounts are found however they are grouped: 45000 finds 45,000 and the other way round.
+     * An amount search may read many messages; it stops early once [cancelled], as when the user types on.
      */
-    fun searchMessages(query: String, limit: Int = 300): List<Message> = synchronized(lock) {
+    fun searchMessages(query: String, limit: Int = 300, cancelled: () -> Boolean = { false }): List<Message> = synchronized(lock) {
         val trimmed = query.trim()
         if (trimmed.isEmpty()) return@synchronized emptyList()
 
@@ -185,15 +186,8 @@ class SandeshIndex private constructor(private val context: Context) {
                     if (amounts.isEmpty()) {
                         while (c.moveToNext()) keys += c.getString(0)
                     } else {
-                        // The index can't tell 45,000 from 1,45,000, so look at the texts, newest
-                        // first and a page at a time: there can be thousands of candidates.
-                        val hits = ArrayList<Message>()
-                        while (hits.size < limit && !c.isAfterLast) {
-                            val page = ArrayList<String>(PAGE)
-                            while (page.size < PAGE && c.moveToNext()) page += c.getString(0)
-                            hits += loadMessagesByKeysLocked(page).filter { m -> amounts.all { it.isIn(m.body) || it.isIn(m.address) } }
-                        }
-                        return@synchronized hits.take(limit)
+                        // The index can't tell 45,000 from 1,45,000, so look at the texts.
+                        return@synchronized pagedLocked(c, limit, cancelled) { m -> amounts.all { it.isIn(m.body) || it.isIn(m.address) } }
                     }
                 }
             }
@@ -201,9 +195,13 @@ class SandeshIndex private constructor(private val context: Context) {
             val likes = NumberSearch.spellings(trimmed).map(::likePattern)
             val where = likes.joinToString(" OR ") { "body LIKE ? ESCAPE '\\' OR address LIKE ? ESCAPE '\\'" }
             db.rawQuery(
-                "SELECT msg_key FROM messages WHERE $where ORDER BY date DESC LIMIT $limit",
+                "SELECT msg_key FROM messages WHERE $where ORDER BY date DESC" + if (amounts.isEmpty()) " LIMIT $limit" else "",
                 likes.flatMap { listOf(it, it) }.toTypedArray(),
             ).use { c ->
+                // LIKE finds 45,000.00 inside 1,45,000.00 too.
+                if (amounts.isNotEmpty()) return@synchronized pagedLocked(c, limit, cancelled) { m ->
+                    NumberSearch.hasAsTyped(m.body, trimmed) || NumberSearch.hasAsTyped(m.address, trimmed)
+                }
                 while (c.moveToNext()) keys += c.getString(0)
             }
         }
@@ -646,6 +644,18 @@ class SandeshIndex private constructor(private val context: Context) {
     /** "Photo", "2 photos", "Voice message"... for a message with no text. */
     private fun attachmentLabel(m: Message): String =
         if (m.attachments.isEmpty()) "" else AttachmentLabel.of(m.attachments.map { it.contentType })
+
+    /** The first [limit] messages of [c]'s keys that are [wanted], a page at a time: there can be thousands to look at. */
+    private fun pagedLocked(c: Cursor, limit: Int, cancelled: () -> Boolean, wanted: (Message) -> Boolean): List<Message> {
+        val hits = ArrayList<Message>()
+        while (hits.size < limit && !cancelled()) {
+            val page = ArrayList<String>(PAGE)
+            while (page.size < PAGE && c.moveToNext()) page += c.getString(0)
+            if (page.isEmpty()) break
+            hits += loadMessagesByKeysLocked(page).filter(wanted)
+        }
+        return hits.take(limit)
+    }
 
     private fun loadMessagesByKeysLocked(keys: Collection<String>): List<Message> {
         val out = ArrayList<Message>(keys.size)

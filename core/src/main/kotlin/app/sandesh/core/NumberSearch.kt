@@ -46,7 +46,7 @@ object NumberSearch {
 
     // "rs45000" typed as one word is an amount too; any other letters make it a code.
     private val AMOUNT = Regex(
-        """(?<![\p{L}\p{N},])(rs|inr)?([1-9][0-9]{3,8}|[1-9][0-9]{0,2}(?:,[0-9]{2,3})*,[0-9]{3})(?![\p{L}\p{N},])""",
+        """(?<![\p{L}\p{N}]|\d,)(rs|inr)?([1-9][0-9]{3,8}|[1-9][0-9]{0,2}(?:,[0-9]{2,3})*,[0-9]{3})(?![\p{L}\p{N}]|,\d)""",
         RegexOption.IGNORE_CASE,
     )
 
@@ -68,7 +68,8 @@ object NumberSearch {
             amounts += amount
             " " + m.groupValues[1] + " "
         }
-        return amounts to rest.trim()
+        // A comma after an amount only ends it, as in "45,000," or "45,000, 10,000".
+        return amounts to if (amounts.isEmpty()) rest.trim() else rest.trim { it.isWhitespace() || it == ',' }
     }
 
     /** [query] as typed, then with its amounts written plain, in Indian and in Western groups. */
@@ -83,37 +84,86 @@ object NumberSearch {
     fun matches(text: String, query: String): List<IntRange> {
         if (query.isBlank()) return emptyList()
         val q = query.trim()
+        val (amounts, rest) = split(q)
+        val found = if (rest.isEmpty() && amounts.size == 1) emptyList() else asTyped(text, q)
+        return found.ifEmpty { amounts.flatMap { it.ranges(text) } }.distinct().sortedBy { it.first }
+    }
+
+    /** Whether [text] has [query] as typed, symbols and all, with its amounts in any grouping. */
+    fun hasAsTyped(text: String, query: String): Boolean = asTyped(text, query.trim()).isNotEmpty()
+
+    private val moreBefore = Regex("""\d,?$""")
+    private val moreAfter = Regex("""^,\d{3}""")
+
+    private fun asTyped(text: String, q: String): List<IntRange> {
+        val amounts = AMOUNT.findAll(q).filter { amountOf(it) != null }.toList()
+        // An amount at either edge must be the whole amount: 45,000.00 is not in 1,45,000.00, nor
+        // \u20B945,000 in \u20B945,000,000. (Inside the query, the characters around it see to that.)
+        val startsWithAmount = amounts.firstOrNull()?.let { it.range.first == 0 && it.groupValues[1].isEmpty() } == true
+        val endsWithAmount = amounts.lastOrNull()?.range?.last == q.lastIndex
         val found = ArrayList<IntRange>()
         for (spelling in spellings(q)) {
+            // Digits typed without commas may still be being typed, as in [Amount].
+            val complete = ',' in spelling.takeLastWhile { it.isDigit() || it == ',' }
             var i = text.indexOf(spelling, ignoreCase = true)
             while (i >= 0) {
-                found += i until i + spelling.length
-                i = text.indexOf(spelling, i + spelling.length, ignoreCase = true)
+                val end = i + spelling.length
+                val cut = startsWithAmount && moreBefore.containsMatchIn(text.substring(maxOf(0, i - 2), i)) ||
+                    endsWithAmount && complete && text.getOrNull(end)?.isDigit() == true ||
+                    endsWithAmount && moreAfter.containsMatchIn(text.substring(end, minOf(text.length, end + 4)))
+                if (!cut) found += i until end
+                i = text.indexOf(spelling, end, ignoreCase = true)
             }
         }
-        val (amounts, rest) = split(q)
-        if (rest.isEmpty() && amounts.size == 1) return amounts[0].ranges(text).ifEmpty { found.sortedBy { it.first } }
-        return found.ifEmpty { amounts.flatMap { it.ranges(text) } }.sortedBy { it.first }
+        return found
     }
 
     /**
      * Whether [query] is (the start of) the phone number [address], with or without the country
-     * code, a leading 0, spaces or dashes on either side. Digits from the middle of the number
-     * count only from six on, so that searching an amount doesn't bring up unrelated people.
+     * code, a leading 0, spaces or dashes on either side. So are its last four digits or more, which
+     * is how people tend to remember a number. Digits from the middle count only from six on, so
+     * that searching an amount doesn't bring up unrelated people.
      */
     fun isPhone(query: String, address: String): Boolean {
         val typed = phoneDigits(query) ?: return false
         val number = phoneDigits(address) ?: return false
         if (typed.length < 3) return false
         val local = number.takeLast(LOCAL_DIGITS)
-        if (typed.length > LOCAL_DIGITS && number.length >= LOCAL_DIGITS) return typed.takeLast(LOCAL_DIGITS) == local
-        return local.startsWith(typed.trimStart('0').ifEmpty { typed }) || (typed.length >= 6 && typed in number)
+        val start = typed.trimStart('0').ifEmpty { typed }
+        if (typed.length > LOCAL_DIGITS && number.length >= LOCAL_DIGITS && typed.takeLast(LOCAL_DIGITS) == local) return true
+        // A country code typed first: "+91 98111 1111" is one digit short of the whole number, which
+        // may be saved without its code. With no "+" or "00" it could be an amount, so wait for six digits.
+        val withCode = '+' in query || typed.startsWith("00")
+        if (withCode && start.length >= 4 || start.length >= 6) {
+            if (number.startsWith(start)) return true
+            if (withCode && number.length == LOCAL_DIGITS && (1..3).any { start.length - it >= 6 && local.startsWith(start.drop(it)) }) return true
+        }
+        if (typed.length > LOCAL_DIGITS) return false
+        return local.startsWith(start) || (typed.length >= 4 && number.endsWith(typed)) || (typed.length >= 6 && typed in number)
     }
+
+    /** Whether [address] is a number rather than a name such as AX-HDFCBK-S, so [isPhone] decides. */
+    fun isPhoneAddress(address: String): Boolean = phoneDigits(address) != null
+
+    /**
+     * Whether [query] is in the [name] shown for a chat. A sender who isn't saved is shown by
+     * number, and there [isPhone] decides, or searching an amount would bring up strangers.
+     */
+    fun inName(query: String, name: String): Boolean =
+        if (query.any { it.isLetter() }) name.contains(query, ignoreCase = true)
+        else name.split(", ").any { !isPhoneAddress(it) && it.contains(query, ignoreCase = true) }
 
     /** The digits of a phone number, or null when [text] is something else, like AX-HDFCBK or 45,000. */
     private fun phoneDigits(text: String): String? =
-        if (text.any { it !in '0'..'9' && it !in "+-() " }) null
+        if (text.any { it !in '0'..'9' && it !in "+()" && !isPhoneSpacing(it) }) null
         else text.filter { it in '0'..'9' }.ifEmpty { null }
+
+    // Numbers copied from Contacts or WhatsApp have no-break spaces, long dashes and invisible
+    // text-direction marks in them.
+    private fun isPhoneSpacing(c: Char): Boolean = c.isWhitespace() || when (c.category) {
+        CharCategory.SPACE_SEPARATOR, CharCategory.DASH_PUNCTUATION, CharCategory.FORMAT -> true
+        else -> false
+    }
 
     private const val LOCAL_DIGITS = 10
 
