@@ -504,10 +504,17 @@ private fun CategoryChips(
 private fun tabNameStyle(room: Dp): TextStyle {
     val style = MaterialTheme.typography.labelLarge
     val measurer = rememberTextMeasurer()
-    val roomPx = with(LocalDensity.current) { room.toPx() }
-    return remember(style, measurer, roomPx) {
+    val density = LocalDensity.current
+    val roomPx = with(density) { room.toPx() }
+    return remember(style, measurer, density, roomPx) {
         val widest = Category.entries.maxOf { measurer.measure(it.label, style.copy(fontWeight = FontWeight.Bold), maxLines = 1).size.width }
-        if (widest <= roomPx) style else style.copy(fontSize = style.fontSize * (roomPx / widest), letterSpacing = TextUnit.Unspecified)
+        val scale = roomPx / widest
+        // There can be no room at all for a moment, while a split-screen window is being resized.
+        if (widest <= roomPx || scale <= 0f) return@remember style
+        // Scaled in pixels, because Android enlarges small sp sizes more than big ones. The line shrinks
+        // with the letters, or small names would sit in a tall empty row.
+        fun TextUnit.shrunk() = with(density) { (toPx() * scale).toSp() }
+        style.copy(fontSize = style.fontSize.shrunk(), lineHeight = style.lineHeight.shrunk(), letterSpacing = TextUnit.Unspecified)
     }
 }
 
