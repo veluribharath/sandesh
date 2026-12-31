@@ -34,7 +34,6 @@ import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -94,7 +93,7 @@ class InboxViewModel(app: Application) : AndroidViewModel(app) {
     val unsent: StateFlow<Unsent?> = _unsent
     fun unsentShown() { _unsent.value = null }
     /** The chat was deleted or blocked before its words were shown: a new chat there mustn't get them. */
-    private fun forgetUnsent(address: String) { _unsent.update { if (it?.address == address) null else it } }
+    private fun forgetUnsent(address: String) { _unsent.value?.let { if (it.address == address) _unsent.compareAndSet(it, null) } }
     /** What the last "Move to category" changed, so the snackbar can undo it without racing IO/Main. */
     private var lastMove: Deferred<Map<String, app.sandesh.core.CategoryOverride?>>? = null
 
