@@ -26,6 +26,8 @@ data class Message(
     val attachments: List<Attachment> = emptyList(),
 ) {
     val isIncoming get() = type == Telephony.Sms.MESSAGE_TYPE_INBOX
+    /** Ours, and it didn't get there: it can be sent again. */
+    val isFailed get() = !isIncoming && (type == Telephony.Sms.MESSAGE_TYPE_FAILED || status == Telephony.Sms.STATUS_FAILED)
     /** SMS and MMS ids overlap, so lists key on this instead. */
     val key get() = (if (isMms) "m" else "s") + id
 }
@@ -324,6 +326,17 @@ class MessageStore(private val context: Context) {
             runCatching { resolver.delete(ContentUris.withAppendedId(Telephony.Mms.CONTENT_URI, m.id), null, null) }
         }
     }
+
+    /**
+     * Removes a failed SMS that is being sent again. False if it's gone or no longer failed: a second
+     * tap on "Send again" must not send it twice. Asks by selection, because Android's SMS store
+     * ignores the selection when the address names a single message.
+     */
+    fun deleteFailed(smsId: Long): Boolean = resolver.delete(
+        Telephony.Sms.CONTENT_URI,
+        "${Telephony.Sms._ID} = ? AND ${Telephony.Sms.TYPE} != ${Telephony.Sms.MESSAGE_TYPE_INBOX} AND (${Telephony.Sms.TYPE} = ? OR ${Telephony.Sms.STATUS} = ?)",
+        arrayOf(smsId.toString(), Telephony.Sms.MESSAGE_TYPE_FAILED.toString(), Telephony.Sms.STATUS_FAILED.toString()),
+    ) > 0
 
     /** Deletes received OTP messages older than [before] (milliseconds). Returns how many went. */
     fun deleteOtpsOlderThan(before: Long): Int {

@@ -61,6 +61,8 @@ sealed interface Screen {
         val draft: String = "",
         val focusKey: String? = null,
         val back: Screen = Inbox,
+        /** Changes when a link in another app brings new text to a chat that may be open already. */
+        val link: Long = 0,
     ) : Screen
     data class New(val draft: String = "", val image: Uri? = null) : Screen
     data object Finance : Screen
@@ -108,6 +110,9 @@ class MainActivity : FragmentActivity() {
         Notifications.createChannels(this)
         app.sandesh.notify.BillReminders.createChannel(this)
         isDefault = DefaultSmsApp.isDefault(this)
+        // Made before the first screen is drawn. The inbox loads in the background and would otherwise
+        // make it midway through that drawing, and Compose crashes on state newer than the drawing.
+        app.sandesh.data.SpamFilter.get(this)
         // Only on a fresh start: when the activity is rebuilt (the phone turned, dark mode changed)
         // the intent it started with has been handled already, and must not reopen that chat.
         if (savedInstanceState == null) {
@@ -174,6 +179,7 @@ class MainActivity : FragmentActivity() {
 
                 val scope = rememberCoroutineScope()
                 val stars = remember { app.sandesh.data.Starred.get(this@MainActivity) }
+                val drafts = remember { app.sandesh.data.Drafts.get(this@MainActivity) }
                 val pins = remember { app.sandesh.data.Pinned.get(this@MainActivity) }
 
                 BackHandler(enabled = screen != Screen.Inbox) {
@@ -235,6 +241,7 @@ class MainActivity : FragmentActivity() {
                             onDismissTip = prefs::markLongPressTipSeen,
                             markAllRead = prefs.isOn(Feature.TIPS),
                             tabStyle = if (prefs.isOn(Feature.FIXED_TABS)) app.sandesh.ui.TabStyle.FIXED else app.sandesh.ui.TabStyle.SCROLL,
+                            draftOf = drafts::of,
                             onOpenMessage = { m ->
                                 val chat = conversations.orEmpty().firstOrNull { it.threadId == m.threadId }
                                 screen = Screen.Thread(m.threadId, chat?.address ?: m.address, focusKey = m.key)
@@ -301,20 +308,27 @@ class MainActivity : FragmentActivity() {
                         onOpenRecentlyDeleted = { screen = Screen.RecentlyDeleted },
                         onOpenLicenses = { screen = Screen.Licenses },
                     )
-                    is Screen.Thread -> key(s.threadId) {
+                    is Screen.Thread -> key(s.threadId, s.link) {
                         val loaded by viewModel.messages.collectAsState()
                         // Until this chat's messages arrive, the flow still holds the last chat's:
                         // showing them for a frame scrolled to their bottom and stranded this chat
                         // near its oldest message.
                         val messages = remember(loaded, s.threadId) { if (loaded.firstOrNull()?.threadId == s.threadId) loaded else emptyList() }
                         val conversations by viewModel.conversations.collectAsState()
+                        val unsent by viewModel.unsent.collectAsState()
                         LaunchedEffect(s.threadId) { viewModel.open(s.threadId) }
                         ConversationScreen(
                             address = s.address,
                             messages = messages,
-                            initialText = s.draft,
+                            // Text from a link in another app is shown, but only replaces the kept draft once edited.
+                            initialText = remember { s.draft.ifBlank { drafts.of(s.address).orEmpty() } },
+                            onTextChange = { drafts.save(s.address, it) },
                             onBack = { viewModel.close(); screen = s.back },
-                            onSend = { text, sub, image -> viewModel.send(s.address, text, sub, image) },
+                            // The draft goes first: a send that fails at once puts the words back as the draft.
+                            onSend = { text, sub, image -> drafts.sent(s.address, text); viewModel.send(s.address, text, sub, image) },
+                            unsent = unsent?.takeIf { it.address == s.address }?.text,
+                            onUnsentShown = viewModel::unsentShown,
+                            onResend = { m, sub -> viewModel.resend(s.address, m, sub) },
                             onDelete = { viewModel.delete(s.threadId); viewModel.close(); screen = s.back },
                             onDeleteMessages = viewModel::deleteMessages,
                             onBlock = { viewModel.block(s.address, s.threadId); viewModel.close(); screen = s.back },
@@ -407,7 +421,9 @@ class MainActivity : FragmentActivity() {
                 }.getOrNull() ?: (-1L to "")
             }
             if (addr.isNotBlank() && id >= 0) {
-                screen = Screen.Thread(id, addr, draft, back = back, focusKey = focusKey)
+                val open = (screen as? Screen.Thread)?.takeIf { it.threadId == id }
+                val link = if (draft.isNotBlank()) (open?.link ?: 0) + 1 else open?.link ?: 0
+                screen = Screen.Thread(id, addr, draft, back = back, focusKey = focusKey, link = link)
             } else if (draft.isNotBlank()) {
                 screen = Screen.New(draft = draft)
             }

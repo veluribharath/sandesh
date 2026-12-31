@@ -331,6 +331,47 @@ class ReceiversTest {
         assertTrue(File(context.cacheDir, "mms").listFiles().orEmpty().isEmpty())
     }
 
+    @Test fun aFailedPhotoMessageIsSentAgainWithItsWordsAndPhoto() {
+        val photo = byteArrayOf(0xFF.toByte(), 0xD8.toByte(), 10, 20, 30, 0xFF.toByte(), 0xD9.toByte())
+        val to = listOf("+919811111111", "+919822222222")
+        MmsStore(context).insert(
+            MmsStore.BOX_FAILED, null, to,
+            listOf(MmsPart("text/plain", "Look".toByteArray(), Charsets.UTF8), MmsPart("image/jpeg", photo, name = "photo.jpg", contentId = "photo")),
+            to.toSet(),
+        )
+        val store = app.sandesh.data.MessageStore(context)
+        val failed = store.messages(db.threadFor(to)).single()
+        assertTrue(failed.isFailed)
+
+        repeat(2) { MmsSender.resend(context, to, failed) } // the second is a double tap
+
+        val now = store.messages(db.threadFor(to)).single()
+        assertEquals(Telephony.Sms.MESSAGE_TYPE_OUTBOX, now.type)
+        assertEquals("Look", now.body)
+        assertTrue(photo.contentEquals(context.contentResolver.openInputStream(now.attachments.single().uri)!!.use { it.readBytes() }))
+        assertEquals(to, db.rows("addr", "type = 151").map { it["address"] })
+        assertEquals(1, RecordingSmsManager.mms.size)
+        org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
+        assertEquals("no error while the first tap is sending it", null, org.robolectric.shadows.ShadowToast.getTextOfLatestToast())
+    }
+
+    @Test fun aPhotoThatCannotBeReadKeepsTheFailedMessage() {
+        val to = listOf("+919811111111")
+        MmsStore(context).insert(
+            MmsStore.BOX_FAILED, null, to,
+            listOf(MmsPart("text/plain", "Look".toByteArray(), Charsets.UTF8), MmsPart("image/jpeg", byteArrayOf(1, 2, 3), name = "photo.jpg", contentId = "photo")),
+            to.toSet(),
+        )
+        val store = app.sandesh.data.MessageStore(context)
+        val failed = store.messages(db.threadFor(to)).single()
+        val gone = failed.copy(attachments = failed.attachments.map { it.copy(uri = android.net.Uri.parse("content://mms/part/99999")) })
+        MmsSender.resend(context, to, gone)
+        org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
+        assertEquals("Couldn't read that photo to send it again", org.robolectric.shadows.ShadowToast.getTextOfLatestToast())
+        assertTrue(store.messages(db.threadFor(to)).single().isFailed)
+        assertTrue(RecordingSmsManager.mms.isEmpty())
+    }
+
     // --- The carrier's answer to an MMS we sent ---
 
     private fun sentMms(code: Int, conf: ByteArray?): String? {

@@ -113,6 +113,13 @@ fun ConversationScreen(
     focusKey: String? = null,
     /** Deletes go to Recently deleted, so the dialogs say so. */
     deleteToBin: Boolean = false,
+    /** Every change the user makes to the message being written, to keep as the chat's draft. */
+    onTextChange: (String) -> Unit = {},
+    /** "Send again" under a message that failed; null hides it. */
+    onResend: ((Message, subId: Int?) -> Unit)? = null,
+    /** Words that couldn't be sent, to put back in the empty box; [onUnsentShown] once they have been seen to. */
+    unsent: String? = null,
+    onUnsentShown: () -> Unit = {},
 ) {
     val context = LocalContext.current
     val sims = remember { activeSims(context) }
@@ -146,6 +153,18 @@ fun ConversationScreen(
     // The last row index we scrolled for: "near the bottom" means near the end of the list as it
     // was, so a new message keeps you at the bottom but older rows loading in don't strand you.
     var lastIndexSeen by remember { mutableStateOf(-1) }
+    // A message sent again moves to the end of the chat: follow it there, from wherever it was.
+    // While the failed one is still here nothing was sent (its photo is gone, say), so stay put.
+    var followResend by remember { mutableStateOf<String?>(null) }
+    val lastKey = rows.lastOrNull()?.key
+    LaunchedEffect(lastKey) {
+        if (followResend != null && lastKey != null && rows.none { it.key == followResend }) { followResend = null; listState.scrollToItem(rows.lastIndex) }
+    }
+    LaunchedEffect(unsent) {
+        if (unsent == null) return@LaunchedEffect
+        if (text.isBlank()) text = unsent
+        onUnsentShown()
+    }
     LaunchedEffect(rows.size, focusKey) {
         if (rows.isEmpty()) { didInitialScroll = false; lastIndexSeen = -1; return@LaunchedEffect }
         val target = focused?.let { k -> rows.indexOfFirst { it.key == k } }?.takeIf { it >= 0 }
@@ -239,7 +258,7 @@ fun ConversationScreen(
         bottomBar = {
             if (canReply) Composer(
                 text = text,
-                onTextChange = { text = it },
+                onTextChange = { text = it; onTextChange(it) },
                 sims = sims,
                 sim = sim,
                 onSimChange = { sim = it },
@@ -300,6 +319,10 @@ fun ConversationScreen(
                             },
                             onClick = { if (selecting) selected = selected.toggle(row.key) },
                             onLongClick = { selected = selected.toggle(row.key) },
+                            onResend = if (onResend == null || !canReply || selecting) null else ({
+                                followResend = row.key
+                                onResend(row.m, sim?.subId)
+                            }),
                         )
                     }
                 }
@@ -482,12 +505,13 @@ private fun Bubble(
     onOpenLink: (String) -> Unit = {},
     onClick: () -> Unit,
     onLongClick: () -> Unit,
+    onResend: (() -> Unit)? = null,
 ) {
     val m = row.m
     val context = LocalContext.current
     val mine = !m.isIncoming
     val colors = MaterialTheme.colorScheme
-    val failed = m.type == Telephony.Sms.MESSAGE_TYPE_FAILED || m.status == Telephony.Sms.STATUS_FAILED
+    val failed = m.isFailed
     val big = 20.dp
     val small = 6.dp
     // Joined corners are tight on the sender's side, so a run of messages reads as one block.
@@ -573,6 +597,12 @@ private fun Bubble(
                     Text(label, style = MaterialTheme.typography.labelSmall, color = tint)
                 }
             }
+        }
+        // On its own line, so it fits whatever the text size.
+        if (failed && onResend != null) TextButton(onClick = onResend) {
+            Sym(R.drawable.sym_send, null, Modifier.size(18.dp))
+            Spacer(Modifier.width(8.dp))
+            Text("Send again")
         }
     }
 }

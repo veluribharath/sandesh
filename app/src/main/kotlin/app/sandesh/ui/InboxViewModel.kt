@@ -11,6 +11,7 @@ import androidx.lifecycle.viewModelScope
 import app.sandesh.data.Contacts
 import app.sandesh.data.Conversation
 import app.sandesh.data.DeletedChat
+import app.sandesh.data.Drafts
 import app.sandesh.data.MaintenanceJobService
 import app.sandesh.data.Message
 import app.sandesh.data.MessageStore
@@ -37,6 +38,9 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+
+/** [text] to [address] that never made it into the chat. */
+class Unsent(val address: String, val text: String)
 
 /**
  * Holds what the screens show, backed by [SandeshIndex] (a local SQLite + FTS4 mirror of
@@ -79,8 +83,17 @@ class InboxViewModel(app: Application) : AndroidViewModel(app) {
     private val _deleted = MutableStateFlow<List<DeletedChat>>(emptyList())
     val deleted: StateFlow<List<DeletedChat>> = _deleted
 
-    /** Batches the last delete put in Recently deleted, so the snackbar can undo it. */
-    private var lastDelete: Deferred<List<Long>>? = null
+    /** What a delete took: its batches in Recently deleted, and the half-written replies by address. */
+    private class DeletedChats(val batches: List<Long>, val drafts: Map<String, String>)
+    /** What the last delete took, so the snackbar can undo it. */
+    private var lastDelete: Deferred<DeletedChats>? = null
+    private val drafts = Drafts.get(app)
+    private val _unsent = MutableStateFlow<Unsent?>(null)
+    /** Words that couldn't be sent and so aren't in the chat, for the message box to take back. */
+    val unsent: StateFlow<Unsent?> = _unsent
+    fun unsentShown() { _unsent.value = null }
+    /** The chat was deleted or blocked before its words were shown: a new chat there mustn't get them. */
+    private fun forgetUnsent(address: String) { _unsent.value?.let { if (it.address == address) _unsent.compareAndSet(it, null) } }
     /** What the last "Move to category" changed, so the snackbar can undo it without racing IO/Main. */
     private var lastMove: Deferred<Map<String, app.sandesh.core.CategoryOverride?>>? = null
 
@@ -256,21 +269,45 @@ class InboxViewModel(app: Application) : AndroidViewModel(app) {
         openJob?.cancel()
     }
 
+    /** Sends a message that failed again, from the SIM picked now; it moves to the end of the chat. */
+    fun resend(address: String, message: Message, subId: Int?) {
+        if (!message.isFailed) return
+        viewModelScope.launch(Dispatchers.IO) {
+            runCatching {
+                if (message.isMms) MmsSender.resend(getApplication(), splitRecipients(address), message, subId)
+                else SmsSender.send(getApplication(), message.address.ifBlank { address }, message.body, subId, replaces = message.id)
+            }.onFailure { android.util.Log.w("SandeshSend", "resend failed", it) }
+            // Show it now: the reload this sets off rebuilds the index first, which is slow on a full phone.
+            refreshOpenChat()
+        }
+    }
+
+    private fun refreshOpenChat() {
+        val current = openThread ?: return
+        val updated = runCatching { store.messages(current) }.getOrNull()
+        if (updated != null && openThread == current) _messages.value = updated
+    }
+
     /** Plain texts to one person go as SMS; photos and group messages go as MMS. */
     fun send(address: String, text: String, subId: Int?, image: Uri? = null) {
         val recipients = splitRecipients(address)
         viewModelScope.launch(Dispatchers.IO) {
-            runCatching {
+            val saved = runCatching {
                 if (image != null || recipients.size > 1) MmsSender.send(getApplication(), recipients, text, image, subId)
-                else recipients.firstOrNull()?.let { SmsSender.send(getApplication(), it, text, subId) }
-            }.onFailure { android.util.Log.w("SandeshSend", "send failed", it) }
+                else recipients.firstOrNull()?.let { SmsSender.send(getApplication(), it, text, subId) } ?: false
+            }.onFailure { android.util.Log.w("SandeshSend", "send failed", it) }.getOrDefault(false)
+            // The photo couldn't be read, say. The words were cleared on Send, so give them back.
+            if (!saved && text.isNotBlank()) {
+                if (drafts.of(address) == null) drafts.save(address, text)
+                _unsent.value = Unsent(address, text)
+            }
         }
     }
 
     /** Block the sender (Android then drops their SMS and calls) and remove the conversation. */
     fun block(address: String, threadId: Long) {
         viewModelScope.launch(Dispatchers.IO) {
-            if (app.sandesh.data.Blocking.block(getApplication(), address)) {
+            if (app.sandesh.data.Blocking.block(getApplication(), address).also { if (it) { drafts.save(address, ""); forgetUnsent(address) } }) {
                 removeThreads(listOf(threadId)) // only once the block has really taken effect
             } else {
                 withContext(Dispatchers.Main) {
@@ -282,11 +319,11 @@ class InboxViewModel(app: Application) : AndroidViewModel(app) {
 
     /** Deletes threads and invokes [onMovedToBin] on Main only if moving into Recently deleted actually succeeded. */
     fun deleteThreads(ids: Collection<Long>, onMovedToBin: ((Int) -> Unit)? = null) {
-        val job = viewModelScope.async(Dispatchers.IO) { removeThreads(ids) }
+        val job = viewModelScope.async(Dispatchers.IO) { removeChats(ids) }
         lastDelete = job
         if (onMovedToBin != null && useBin()) {
             viewModelScope.launch {
-                val batches = runCatching { job.await() }.getOrDefault(emptyList())
+                val batches = runCatching { job.await().batches }.getOrDefault(emptyList())
                 if (batches.isNotEmpty()) onMovedToBin(batches.size)
             }
         }
@@ -300,11 +337,7 @@ class InboxViewModel(app: Application) : AndroidViewModel(app) {
             } else {
                 runCatching { store.deleteMessages(messages) }
             }
-            val current = openThread
-            if (current != null) {
-                val updated = runCatching { store.messages(current) }.getOrNull()
-                if (updated != null && openThread == current) _messages.value = updated
-            }
+            refreshOpenChat()
         }
     }
 
@@ -315,6 +348,21 @@ class InboxViewModel(app: Application) : AndroidViewModel(app) {
         if (useBin()) return toBin { bin.moveThreads(store, ids) }.orEmpty()
         ids.forEach { runCatching { store.deleteThread(it) } }
         return emptyList()
+    }
+
+    /** [removeThreads], and the half-written replies with them; Undo brings both back. */
+    private suspend fun removeChats(ids: Collection<Long>): DeletedChats {
+        // Read first: once a chat is gone, so is who it was with.
+        val written = ids.mapNotNull { id ->
+            val address = runCatching { store.addressOf(id) }.getOrDefault("")
+            drafts.of(address)?.let { Triple(id, address, it) }
+        }
+        val batches = removeThreads(ids)
+        // A chat that couldn't be deleted keeps its draft.
+        val gone = written.filter { (id) -> runCatching { store.messages(id).isEmpty() }.getOrDefault(false) }
+            .associate { (_, address, text) -> address to text }
+        gone.keys.forEach { drafts.save(it, ""); forgetUnsent(it) }
+        return DeletedChats(batches, gone)
     }
 
     /** Runs a move into Recently deleted. If the copy fails nothing is deleted, and the user is told. */
@@ -339,13 +387,17 @@ class InboxViewModel(app: Application) : AndroidViewModel(app) {
 
     /** Puts deleted chats back where they were, with their original dates. */
     fun restoreDeleted(batches: Collection<Long>) {
-        viewModelScope.launch(Dispatchers.IO) {
-            val n = runCatching { bin.restore(batches) }.getOrElse { 0 }
-            if (n == 0) withContext(Dispatchers.Main) {
-                android.widget.Toast.makeText(getApplication(), "Couldn't put that back", android.widget.Toast.LENGTH_LONG).show()
-            }
-            loadDeleted()
+        viewModelScope.launch(Dispatchers.IO) { putBack(batches) }
+    }
+
+    /** Whether anything came back. */
+    private suspend fun putBack(batches: Collection<Long>): Boolean {
+        val n = runCatching { bin.restore(batches) }.getOrElse { 0 }
+        if (n == 0) withContext(Dispatchers.Main) {
+            android.widget.Toast.makeText(getApplication(), "Couldn't put that back", android.widget.Toast.LENGTH_LONG).show()
         }
+        loadDeleted()
+        return n > 0
     }
 
     /** Undoes the last delete, from the snackbar. */
@@ -353,8 +405,10 @@ class InboxViewModel(app: Application) : AndroidViewModel(app) {
         val pending = lastDelete ?: return
         lastDelete = null
         viewModelScope.launch(Dispatchers.IO) {
-            val batches = runCatching { pending.await() }.getOrDefault(emptyList())
-            if (batches.isNotEmpty()) restoreDeleted(batches)
+            val deleted = runCatching { pending.await() }.getOrNull() ?: return@launch
+            if (deleted.batches.isNotEmpty() && putBack(deleted.batches)) {
+                deleted.drafts.forEach { (address, text) -> if (drafts.of(address) == null) drafts.save(address, text) }
+            }
         }
     }
 
@@ -437,7 +491,7 @@ class InboxViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun delete(threadId: Long) {
-        viewModelScope.launch(Dispatchers.IO) { removeThreads(listOf(threadId)) }
+        viewModelScope.launch(Dispatchers.IO) { removeChats(listOf(threadId)) }
     }
 
     /** Thread id for a new conversation with [address] (created if needed). */

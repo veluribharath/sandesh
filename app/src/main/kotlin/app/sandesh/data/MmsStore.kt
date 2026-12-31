@@ -136,6 +136,20 @@ class MmsStore(private val context: Context) {
         json?.let(RichCardText::extract)?.takeIf { it.isNotBlank() }
     }.getOrNull()
 
+    /** Removes a failed MMS that is being sent again; false if it's gone or no longer failed. See [MessageStore.deleteFailed]. */
+    fun deleteFailed(mmsId: Long): Boolean = resolver.delete(
+        Telephony.Mms.CONTENT_URI,
+        "${Telephony.Mms._ID} = ? AND ${Telephony.Mms.MESSAGE_BOX} = ?",
+        arrayOf(mmsId.toString(), BOX_FAILED.toString()),
+    ) > 0
+
+    fun isFailed(mmsId: Long): Boolean = runCatching {
+        resolver.query(
+            Telephony.Mms.CONTENT_URI, arrayOf(Telephony.Mms._ID),
+            "${Telephony.Mms._ID} = ? AND ${Telephony.Mms.MESSAGE_BOX} = ?", arrayOf(mmsId.toString(), BOX_FAILED.toString()), null,
+        )?.use { it.count > 0 }
+    }.getOrNull() ?: false
+
     /** Who sent an incoming MMS. */
     fun sender(mmsId: Long): String? {
         return runCatching {

@@ -74,7 +74,8 @@ class InboxViewModelTest {
 
     private fun start(bin: Boolean): InboxViewModel {
         Prefs.get(context).setFeature(Feature.RECENTLY_DELETED, bin)
-        vm = androidx.lifecycle.ViewModelProvider(owner, androidx.lifecycle.ViewModelProvider.AndroidViewModelFactory.getInstance(context))[InboxViewModel::class.java]
+        // Not getInstance(): that keeps the first test's app, and its files, for every later test.
+        vm = androidx.lifecycle.ViewModelProvider(owner, androidx.lifecycle.ViewModelProvider.AndroidViewModelFactory(context))[InboxViewModel::class.java]
         waitUntil { vm.conversations.value?.size == 2 }
         return vm
     }
@@ -195,6 +196,89 @@ class InboxViewModelTest {
         waitUntil { app.sandesh.data.SpamFilter.get(context).verdict("+919811111111", "anything") == null }
     }
 
+    @Test fun aFailedMessageCanBeSentAgainAndMovesToTheEnd() {
+        start(bin = false)
+        RecordingSmsManager.refuse = true
+        vm.send("+919811111111", "Yes, home now", subId = 1)
+        waitUntil { db.count("sms", "type = ${Telephony.Sms.MESSAGE_TYPE_FAILED}") == 1 }
+        vm.open(friendThread)
+        waitUntil { vm.messages.value.size == 3 }
+        val failed = vm.messages.value.last()
+        assertTrue(failed.isFailed)
+
+        RecordingSmsManager.refuse = false
+        vm.resend("+919811111111", failed, subId = 2)
+        waitUntil { vm.messages.value.size == 3 && vm.messages.value.last().type == Telephony.Sms.MESSAGE_TYPE_OUTBOX }
+        assertEquals("Yes, home now", vm.messages.value.last().body)
+        assertEquals("from the SIM picked now", 2, RecordingSmsManager.texts.single().subId)
+        // The index ends up without the old one too: search finds the message once.
+        waitUntil { MessageStore(context).conversations(); MessageStore(context).searchMessages("home now").size == 1 }
+    }
+
+    @Test fun onlyAFailedMessageCanBeSentAgain() {
+        start(bin = false)
+        vm.open(friendThread)
+        waitUntil { vm.messages.value.size == 2 }
+        vm.messages.value.forEach { vm.resend("+919811111111", it, subId = null) }
+        Thread.sleep(200)
+        shadowOf(Looper.getMainLooper()).idle()
+        assertTrue(RecordingSmsManager.texts.isEmpty())
+        assertEquals(3, db.count("sms"))
+    }
+
+    @Test fun deletingAChatTakesItsDraftAndUndoBringsBothBack() {
+        start(bin = true)
+        val drafts = app.sandesh.data.Drafts.get(context)
+        drafts.save("+919811111111", "Reaching by")
+        drafts.save("+919822222222", "Someone else's")
+        vm.deleteThreads(listOf(friendThread))
+        waitUntil { drafts.of("+919811111111") == null }
+        assertEquals("Someone else's", drafts.of("+919822222222"))
+        vm.undoDelete()
+        waitUntil { drafts.of("+919811111111") == "Reaching by" }
+        waitUntil { db.count("sms", "address = '+919811111111'") == 2 }
+    }
+
+    @Test fun undoBringsBackItsOwnChatsDraftWhateverWasDeletedSince() {
+        start(bin = true)
+        val bank = db.threadFor(listOf("AX-HDFCBK"))
+        val drafts = app.sandesh.data.Drafts.get(context)
+        drafts.save("+919811111111", "Reaching by")
+        drafts.save("AX-HDFCBK", "Another chat's")
+        vm.deleteThreads(listOf(friendThread))
+        waitUntil { drafts.of("+919811111111") == null }
+        vm.delete(bank) // from inside the chat, which offers no Undo
+        waitUntil { drafts.of("AX-HDFCBK") == null }
+        vm.undoDelete()
+        waitUntil { drafts.of("+919811111111") == "Reaching by" }
+        assertEquals(null, drafts.of("AX-HDFCBK"))
+    }
+
+    @Test fun aChatThatCannotComeBackDoesNotBringItsDraft() {
+        start(bin = true)
+        val drafts = app.sandesh.data.Drafts.get(context)
+        drafts.save("+919811111111", "Reaching by")
+        vm.deleteThreads(listOf(friendThread))
+        waitUntil { drafts.of("+919811111111") == null }
+        waitUntil { vm.deleted.value.isNotEmpty() }
+        vm.emptyDeleted()
+        waitUntil { vm.deleted.value.isEmpty() }
+        vm.undoDelete()
+        waitUntil { org.robolectric.shadows.ShadowToast.getTextOfLatestToast() == "Couldn't put that back" }
+        assertEquals(null, drafts.of("+919811111111"))
+    }
+
+    @Test fun wordsSentWithAPhotoThatCannotBeReadComeBack() {
+        start(bin = false)
+        vm.send("+919811111111", "See you at 7", subId = null, image = android.net.Uri.parse("content://nowhere/photo"))
+        waitUntil { vm.unsent.value?.text == "See you at 7" }
+        waitUntil { app.sandesh.data.Drafts.get(context).of("+919811111111") == "See you at 7" }
+        assertEquals(0, db.count("pdu"))
+        // Never shown, and then the chat goes: they must not turn up in a later chat with the same person.
+        vm.deleteThreads(listOf(friendThread))
+        waitUntil { vm.unsent.value == null }
+    }
+
     @Test fun searchFindsEveryMatchingMessage() {
         start(bin = false)
         vm.search("call")
@@ -206,7 +290,10 @@ class InboxViewModelTest {
     @Test fun blockingASenderRemovesTheirChat() {
         val blocked = app.sandesh.testing.FakeBlockedNumbersProvider.install()
         start(bin = false)
+        val drafts = app.sandesh.data.Drafts.get(context)
+        drafts.save("+919811111111", "Reaching by")
         vm.block("+919811111111", friendThread)
+        waitUntil { drafts.of("+919811111111") == null }
         waitUntil { db.count("sms", "address = '+919811111111'") == 0 }
         assertEquals(setOf("+919811111111"), blocked.blocked)
     }
