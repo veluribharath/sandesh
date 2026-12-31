@@ -54,7 +54,7 @@ class OtpExtractorTest {
     @Test fun onlySureOtpsCanBeDeleted() {
         assertTrue(OtpExtractor.isSurelyOtp("482913 is your OTP for login. Do not share."))
         assertTrue(OtpExtractor.isSurelyOtp("Your code is 7781."))
-        // A bare "code" still sorts into OTPs, but is never deleted automatically.
+        // A bare "code" is never enough to delete a message.
         assertFalse(OtpExtractor.isSurelyOtp("Use code 2025 at checkout"))
     }
 
