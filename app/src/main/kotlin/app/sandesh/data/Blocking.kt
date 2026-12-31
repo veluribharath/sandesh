@@ -28,6 +28,7 @@ object Blocking {
 
     private fun removeFromPhoneList(context: Context, address: String) {
         runCatching {
+            if (!BlockedNumberContract.canCurrentUserBlockNumbers(context)) return // a work profile, say
             val key = SenderKey.of(address)
             val table = BlockedNumberContract.BlockedNumbers.CONTENT_URI
             val columns = arrayOf(BlockedNumberContract.BlockedNumbers.COLUMN_ID, BlockedNumberContract.BlockedNumbers.COLUMN_ORIGINAL_NUMBER)

@@ -367,7 +367,8 @@ fun ConversationScreen(
             val bin = if (deleteToBin) " (it waits in Recently deleted for 30 days)" else ""
             Text(
                 if (sender is Sender.Business) "Their texts will go to Spam without a sound, whichever ${sender.entity} sender ID they use. " +
-                    "Only one-time codes and alerts about your account or money will still reach you.\n\n" +
+                    (if (sender.type == app.sandesh.core.MessageType.GOVERNMENT) "Only government notices, one-time codes and alerts about your account or money will still reach you.\n\n"
+                    else "Only one-time codes and alerts about your account or money will still reach you.\n\n") +
                     "This conversation will be deleted$bin. You can unblock them in Settings."
                 else "You won't get their messages or calls, and this conversation will be deleted$bin. You can unblock them in Settings.",
             )

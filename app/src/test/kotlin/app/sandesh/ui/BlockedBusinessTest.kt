@@ -4,6 +4,7 @@ import android.content.ComponentName
 import androidx.activity.ComponentActivity
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -55,6 +56,32 @@ class BlockedBusinessTest {
         compose.onNodeWithContentDescription("More options").performClick()
         compose.onNodeWithText("Block").performClick()
         compose.onNodeWithText("You won't get their messages or calls", substring = true).assertExists()
+    }
+
+    @Test fun blockingAGovernmentSenderSaysItsNoticesStillArrive() {
+        chat("AX-SOMEGV-G")
+        compose.onNodeWithContentDescription("More options").performClick()
+        compose.onNodeWithText("Block").performClick()
+        compose.onNodeWithText("Only government notices, one-time codes", substring = true).assertExists()
+    }
+
+    @Test fun settingsHidesTheRowWithNothingBlockedAndSumsUpALongList() {
+        val blocked = androidx.compose.runtime.mutableStateListOf<String>()
+        compose.setContent {
+            SandeshTheme(Prefs.inMemory()) {
+                SettingsScreen(Prefs.inMemory(), true, emptyList(), "0", blockedBusinesses = blocked.toList(), onUnblockBusiness = { blocked -= it })
+            }
+        }
+        compose.onNodeWithText("Blocked businesses").assertDoesNotExist()
+        blocked += listOf("AAAAAA", "BBBBBB", "CCCCCC")
+        compose.waitForIdle()
+        compose.onNode(hasScrollToNodeAction()).performScrollToNode(hasText("Blocked businesses"))
+        compose.onNodeWithText("and 1 more", substring = true).assertExists()
+        compose.onNodeWithText("Blocked businesses").performClick()
+        compose.onAllNodesWithText("Unblock")[1].performClick()
+        compose.waitForIdle()
+        assertEquals(listOf("AAAAAA", "CCCCCC"), blocked.toList())
+        compose.onNodeWithText("Only one-time codes", substring = true).assertExists() // still open for the rest
     }
 
     @Test fun aBlockedBusinessChatOffersUnblock() {

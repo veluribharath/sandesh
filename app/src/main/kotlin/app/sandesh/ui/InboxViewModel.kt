@@ -322,7 +322,8 @@ class InboxViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch(Dispatchers.IO) {
             if (app.sandesh.data.Blocking.block(getApplication(), address).also { if (it) { drafts.save(address, ""); forgetUnsent(address) } }) {
                 removeThreads(listOf(threadId)) // only once the block has really taken effect
-                reload(reclassifyOnly = true) // a business's chats under its other IDs go to Spam
+                // A business's chats under its other IDs go to Spam. A full reload, as a chat has gone too.
+                if (app.sandesh.data.SpamFilter.isBusiness(address)) reload()
             } else {
                 withContext(Dispatchers.Main) {
                     android.widget.Toast.makeText(getApplication(), "Couldn't block this sender on this phone", android.widget.Toast.LENGTH_LONG).show()

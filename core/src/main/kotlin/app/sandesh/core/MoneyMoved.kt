@@ -74,6 +74,9 @@ internal object MoneyMoved {
     fun reported(body: String): Boolean =
         moved.containsMatchIn(body) && amount.containsMatchIn(body) && !notYet.containsMatchIn(body)
 
+    /** Money that went out, stated as a fact and not as what an offer is for. */
+    fun reportedSpend(body: String): Boolean = reported(body) && statesSpend(body)
+
     /** [reported], on an account or card named by its digits, as banks do, and not an advert. */
     fun reportedOnAccount(body: String): Boolean =
         reported(body) && account.containsMatchIn(body) && !loanPitch.containsMatchIn(body) &&

@@ -360,16 +360,25 @@ class InboxViewModelTest {
         assertEquals(setOf("+919811111111"), blocked.blocked)
     }
 
-    @Test fun blockingABusinessHidesItsOtherSenderIdAndUnblockingBringsItBack() {
+    @Test fun blockingABusinessHidesItsOtherSenderIdAndUnblockingBringsItBack() = blockABusiness(bin = false)
+
+    @Test fun aBlockedBusinesssChatWaitsInRecentlyDeleted() {
+        blockABusiness(bin = true)
+        waitUntil { vm.deleted.value.map { it.address } == listOf("AX-HDFCBK") }
+    }
+
+    private fun blockABusiness(bin: Boolean) {
         app.sandesh.testing.FakeBlockedNumbersProvider.install()
         val store = MessageStore(context)
+        start(bin)
         store.insertIncoming("VM-HDFCBK", "Mega sale! Flat 50% off on gold loans. Apply now.", 4_000, null)
-        start(bin = false)
-        fun other() = vm.conversations.value?.firstOrNull { it.address == "VM-HDFCBK" }
-        waitUntil { other()?.isSpam == false }
+        vm.reload()
+        fun chat(address: String) = vm.conversations.value?.firstOrNull { it.address == address }
+        waitUntil { chat("VM-HDFCBK")?.isSpam == false && chat("AX-HDFCBK") != null }
         vm.block("AX-HDFCBK", store.threadIdFor("AX-HDFCBK"))
-        waitUntil { db.count("sms", "address = 'AX-HDFCBK'") == 0 && other()?.isSpam == true }
+        waitUntil { db.count("sms", "address = 'AX-HDFCBK'") == 0 && chat("VM-HDFCBK")?.isSpam == true }
+        waitUntil { chat("AX-HDFCBK") == null }
         vm.unblockBusiness("AX-HDFCBK")
-        waitUntil { other()?.isSpam == false }
+        waitUntil { chat("VM-HDFCBK")?.isSpam == false }
     }
 }
