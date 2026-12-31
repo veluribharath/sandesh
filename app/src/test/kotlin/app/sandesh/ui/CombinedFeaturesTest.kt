@@ -63,7 +63,7 @@ class CombinedFeaturesTest {
         FakeBlockedNumbersProvider.install()
         MessageStore(context).insertIncoming(friend, "Are you home?", 1_000, null)
         Prefs.get(context).setFeature(Feature.RECENTLY_DELETED, true)
-        vm = ViewModelProvider(owner, ViewModelProvider.AndroidViewModelFactory.getInstance(context))[InboxViewModel::class.java]
+        vm = ViewModelProvider(owner, ViewModelProvider.AndroidViewModelFactory(context))[InboxViewModel::class.java]
         waitUntil { vm.conversations.value?.size == 1 }
     }
 
