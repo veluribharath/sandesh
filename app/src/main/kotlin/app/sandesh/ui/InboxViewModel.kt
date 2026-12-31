@@ -251,6 +251,16 @@ class InboxViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    /**
+     * The chat on screen came back in front (the phone was unlocked, or another app closed): what
+     * arrived meanwhile is being read now. A chat that is only just opening is left to [open].
+     */
+    fun backInFront(threadId: Long) {
+        if (openThread != threadId) return
+        Notifications.cancelThread(getApplication(), threadId)
+        viewModelScope.launch(Dispatchers.IO) { runCatching { store.markThreadRead(threadId) } }
+    }
+
     fun close() {
         openThread = null
         openJob?.cancel()
@@ -312,8 +322,10 @@ class InboxViewModel(app: Application) : AndroidViewModel(app) {
 
     /** Deletes whole chats: into Recently deleted when that's on, otherwise for good. */
     private suspend fun removeThreads(ids: Collection<Long>): List<Long> {
-        if (useBin()) return toBin { bin.moveThreads(store, ids) }.orEmpty()
-        ids.forEach { runCatching { store.deleteThread(it) } }
+        // After the delete: a chat that couldn't be deleted keeps its notification.
+        val clear = { id: Long -> Notifications.cancelThread(getApplication(), id) }
+        if (useBin()) return toBin { bin.moveThreads(store, ids) }?.also { ids.forEach(clear) }.orEmpty()
+        ids.forEach { id -> runCatching { store.deleteThread(id) }.onSuccess { clear(id) } }
         return emptyList()
     }
 
@@ -367,7 +379,13 @@ class InboxViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun markRead(ids: Collection<Long>) {
-        viewModelScope.launch(Dispatchers.IO) { ids.forEach { runCatching { store.markThreadRead(it) } } }
+        viewModelScope.launch(Dispatchers.IO) {
+            ids.forEach {
+                // Or the next text's notification would show these again as new.
+                Notifications.cancelThread(getApplication(), it)
+                runCatching { store.markThreadRead(it) }
+            }
+        }
     }
 
     /** Puts these chats' senders in [to] from now on, or back to automatic sorting when null. */

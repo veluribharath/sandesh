@@ -10,12 +10,16 @@ import android.content.pm.PackageManager
 import android.os.Build
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
+import androidx.core.app.Person
 import androidx.core.app.RemoteInput
 import androidx.core.content.ContextCompat
 import app.sandesh.MainActivity
 import app.sandesh.core.Category
 import app.sandesh.core.OtpExtractor
+import app.sandesh.core.Sender
+import app.sandesh.core.SenderParser
 import app.sandesh.data.Contacts
+import app.sandesh.data.splitRecipients
 import app.sandesh.otp.CopyOtpReceiver
 import app.sandesh.sms.NotificationActionReceiver
 
@@ -30,6 +34,8 @@ object Notifications {
     /** A code has its own notification, so the bank's next text can't replace it and its Copy button. */
     const val TAG_OTP = "otp"
     const val TAG_MMS_ERROR = "mms_err"
+    /** Notification.FLAG_LIFETIME_EXTENDED_BY_DIRECT_REPLY, set by Android 15+ but missing from the public SDK. */
+    private const val FLAG_KEPT_AFTER_REPLY = 0x00010000
 
     private val channels = mapOf(
         Category.PERSONAL to Triple("personal", "Personal messages", NotificationManager.IMPORTANCE_HIGH),
@@ -52,6 +58,7 @@ object Notifications {
     }
 
     /** Cancels a thread's notification cleanly (its code, its latest text and the legacy untagged one). */
+    @Synchronized // so a text being added to the notification can't bring back what was just cleared
     fun cancelThread(context: Context, threadId: Long) {
         val nm = NotificationManagerCompat.from(context)
         val id = idFor(threadId)
@@ -144,8 +151,50 @@ object Notifications {
         }
         builder.addAction(0, "Mark as read", actionIntent(context, NotificationActionReceiver.ACTION_MARK_READ, threadId, address, subId, mutable = false))
 
-        NotificationManagerCompat.from(context).notify(if (otp != null) TAG_OTP else TAG_MESSAGE, id, builder.build())
+        // The chat was opened while this was being put together: it's being read, so no sound either.
+        if (VisibleChat.isShowing(threadId)) return
+        val nm = NotificationManagerCompat.from(context)
+        // Looked up before the lock: contacts can be slow, and opening a chat waits for the lock.
+        val groupTitle = if (group) splitRecipients(chatAddress).joinToString(", ") { Contacts.displayName(context, it) } else null
+        when {
+            otp != null -> nm.notify(TAG_OTP, id, builder.build())
+            // Two texts can arrive on two threads at once; one at a time, so neither misses the other.
+            group || category == Category.PERSONAL || SenderParser.parse(address) is Sender.Person -> synchronized(this) {
+                builder.setStyle(chatStyle(context, address, name, body, id, groupTitle))
+                nm.notify(TAG_MESSAGE, id, builder.build())
+            }
+            else -> nm.notify(TAG_MESSAGE, id, builder.build())
+        }
+        // Or it was opened just now, during the call above.
+        if (VisibleChat.isShowing(threadId)) cancelThread(context, threadId)
     }
+
+    /** This text under the ones the chat's notification already shows, so none is lost when several arrive. */
+    private fun chatStyle(
+        context: Context, address: String, name: String, body: String, id: Int, groupTitle: String?,
+    ): NotificationCompat.MessagingStyle {
+        val style = NotificationCompat.MessagingStyle(Person.Builder().setName("You").build())
+        if (groupTitle != null) {
+            style.isGroupConversation = true
+            style.conversationTitle = groupTitle
+        }
+        // Read back from the notification itself: once it's swiped away or the chat is read,
+        // the next text starts afresh. Android keeps the newest 25.
+        shownMessages(context, id).forEach(style::addMessage)
+        val sender = Person.Builder().setName(name.ifBlank { "Unknown" }).setKey(address).build()
+        return style.addMessage(body, System.currentTimeMillis(), sender)
+    }
+
+    private fun shownMessages(context: Context, id: Int): List<NotificationCompat.MessagingStyle.Message> = runCatching {
+        val shown = context.getSystemService(NotificationManager::class.java).activeNotifications
+            .firstOrNull { it.tag == TAG_MESSAGE && it.id == id }?.notification
+        when {
+            shown == null -> emptyList()
+            // Android 15 can keep a notification up for a while after a quick reply; its texts have been answered.
+            shown.flags and FLAG_KEPT_AFTER_REPLY != 0 -> emptyList()
+            else -> NotificationCompat.MessagingStyle.extractMessagingStyleFromNotification(shown)?.messages.orEmpty()
+        }
+    }.getOrDefault(emptyList())
 
     /** An MMS notification arrived but the download failed (often: mobile data is off). */
     fun showMmsFailed(context: Context, from: String?) {

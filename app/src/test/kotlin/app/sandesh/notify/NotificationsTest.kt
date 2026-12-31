@@ -5,6 +5,7 @@ import android.app.Notification
 import android.app.NotificationManager
 import android.content.ClipboardManager
 import android.content.Intent
+import androidx.core.app.NotificationCompat
 import app.sandesh.MainActivity
 import app.sandesh.core.Category
 import app.sandesh.data.SavedOverrides
@@ -170,6 +171,80 @@ class NotificationsTest {
         assertEquals(2, all.size)
         Notifications.cancelThread(context, 17)
         assertEquals(listOf("other chat"), all.map { it.extras.getCharSequence(Notification.EXTRA_TEXT).toString() })
+    }
+
+    private val Notification.texts get() =
+        NotificationCompat.MessagingStyle.extractMessagingStyleFromNotification(this)?.messages?.map { it.text.toString() }
+
+    @Test fun severalTextsFromAPersonAllShowUntilTheChatIsRead() {
+        Notifications.showIncoming(context, "+919811111111", "Reached the station", threadId = 17)
+        Notifications.showIncoming(context, "+919811111111", "Train is late", threadId = 17)
+        Notifications.showIncoming(context, "+919822222222", "Other chat", threadId = 18)
+        // Even once the person is moved to Bank, their texts join up.
+        SavedOverrides.move(context, listOf("+919811111111" to Category.PERSONAL), Category.TRANSACTIONS)
+        Notifications.showIncoming(context, "+919811111111", "Rs.500 debited from A/c XX1234 on 01-12-25", threadId = 17)
+        val n = all.single { it.texts!!.size > 1 }
+        assertEquals(listOf("Reached the station", "Train is late", "Rs.500 debited from A/c XX1234 on 01-12-25"), n.texts)
+        assertEquals("+919811111111", n.title)
+        assertEquals("transactions", n.channelId)
+        assertEquals(listOf("Other chat"), all.single { it !== n }.texts)
+
+        Notifications.cancelThread(context, 17)
+        Notifications.showIncoming(context, "+919811111111", "Boarding now", threadId = 17)
+        assertTrue("texts already read don't come back", all.any { it.texts == listOf("Boarding now") })
+    }
+
+    @Test fun textsAnsweredWithAQuickReplyDontComeBack() {
+        Notifications.showIncoming(context, "+919811111111", "Coming?", threadId = 17)
+        // What Android 15 does to a notification it keeps up after a quick reply.
+        all.single().flags = all.single().flags or 0x00010000
+        Notifications.showIncoming(context, "+919811111111", "Great", threadId = 17)
+        assertEquals(listOf("Great"), all.single().texts)
+    }
+
+    @Test fun aPersonsCodeStaysApartFromTheirOtherTexts() {
+        Notifications.showIncoming(context, "+919811111111", "Sending the code", threadId = 17)
+        Notifications.showIncoming(context, "+919811111111", "482913 is your OTP for login. Do not share it.", threadId = 17)
+        Notifications.showIncoming(context, "+919811111111", "Got it?", threadId = 17)
+        assertEquals("Copy 482913", all.single { it.channelId == "otp" }.actionTitles.first())
+        assertEquals(listOf("Sending the code", "Got it?"), all.single { it.channelId == "personal" }.texts)
+    }
+
+    @Test fun aGroupShowsWhoSaidWhat() {
+        val everyone = "+919811111111, +919822222222"
+        Notifications.showIncoming(context, "+919811111111", "Dinner at 8?", threadId = 19, group = true, chatAddress = everyone)
+        Notifications.showIncoming(context, "+919822222222", "Yes", threadId = 19, group = true, chatAddress = everyone)
+        val style = NotificationCompat.MessagingStyle.extractMessagingStyleFromNotification(all.single())!!
+        assertEquals(everyone, style.conversationTitle.toString())
+        assertEquals(
+            listOf("+919811111111" to "Dinner at 8?", "+919822222222" to "Yes"),
+            style.messages.map { it.person!!.name.toString() to it.text.toString() },
+        )
+    }
+
+    @Test fun hiddenOnTheLockScreenStaysHiddenWithSeveralTexts() {
+        Prefs.get(context).updateHideOnLockScreen(true)
+        repeat(2) { Notifications.showIncoming(context, "+919811111111", "Private $it", threadId = 15) }
+        val n = all.single()
+        assertEquals(listOf("Private 0", "Private 1"), n.texts)
+        assertEquals("New message", n.publicVersion.extras.getCharSequence(Notification.EXTRA_TITLE).toString())
+        assertNull(n.publicVersion.texts)
+    }
+
+    @Test fun aBankOrShopShowsOnlyItsNewestText() {
+        for ((id, sender) in listOf(7L to "AX-HDFCBK-S", 8L to "AD-MYNTRA-P")) {
+            Notifications.showIncoming(context, sender, "Rs.499.00 debited from A/c XX1234", threadId = id)
+            Notifications.showIncoming(context, sender, "Rs.250.00 debited from A/c XX1234", threadId = id)
+        }
+        assertEquals(List(2) { "Rs.250.00 debited from A/c XX1234" }, all.map { it.extras.getCharSequence(Notification.EXTRA_TEXT).toString() })
+        assertTrue(all.all { it.texts == null })
+    }
+
+    @Test fun aChatOpenedMeanwhileKeepsNoNotification() {
+        VisibleChat.shown(17)
+        Notifications.showIncoming(context, "+919811111111", "Hi", threadId = 17)
+        Notifications.showIncoming(context, "+919822222222", "Hello", threadId = 18)
+        assertEquals(listOf("Hello"), all.single().texts)
     }
 
     @Test fun theBanksNextTextLeavesTheOtpAndItsCopyButton() {

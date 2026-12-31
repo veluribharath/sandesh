@@ -8,8 +8,10 @@ import android.provider.Telephony
 import app.sandesh.core.AttachmentLabel
 import app.sandesh.core.mms.PduParser
 import app.sandesh.data.Blocking
+import app.sandesh.data.MessageStore
 import app.sandesh.data.MmsStore
 import app.sandesh.notify.Notifications
+import app.sandesh.notify.VisibleChat
 
 /** The MMS service finished downloading: validate, check blocking, save the MMS, and notify. */
 class MmsDownloadedReceiver : BroadcastReceiver() {
@@ -62,7 +64,9 @@ class MmsDownloadedReceiver : BroadcastReceiver() {
                 )
                 if (uri != null) {
                     val threadId = runCatching { Telephony.Threads.getOrCreateThreadId(app, others) }.getOrNull()
-                    if (threadId != null) {
+                    if (threadId != null && VisibleChat.isShowing(threadId)) {
+                        runCatching { MessageStore(app).markThreadRead(threadId) } // being read as it arrives
+                    } else if (threadId != null) {
                         val text = pdu.text.ifBlank { AttachmentLabel.of(pdu.attachments.map { it.contentType }).ifEmpty { "MMS" } }
                         Notifications.showIncoming(
                             app, from, text, threadId,
